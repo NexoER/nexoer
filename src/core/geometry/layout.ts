@@ -199,3 +199,33 @@ export function getNextNodePosition(
 
   return snapPosition(origin);
 }
+
+/**
+ * Calcula a largura ideal do retângulo de uma entidade conforme o tamanho do nome.
+ */
+export function getEntityWidth(name: string): number {
+  const estimated = Math.ceil(name.trim().length * 9 + 36);
+  return Math.min(320, Math.max(ENTITY_WIDTH, estimated));
+}
+
+/**
+ * Calcula a largura ideal do losango de um relacionamento conforme o tamanho do nome.
+ */
+export function getRelationshipWidth(name: string): number {
+  const estimated = Math.ceil(name.trim().length * 9 + 52);
+  return Math.min(300, Math.max(RELATIONSHIP_WIDTH, estimated));
+}
+
+/**
+ * Gera um nome sequencial único (`Prefixo_1`, `Prefixo_2`, ...) evitando colisão com nomes existentes.
+ */
+export function getNextUniqueName(prefix: string, existingNames: readonly string[]): string {
+  const taken = new Set(existingNames.map((n) => n.trim().toLocaleLowerCase('pt-BR')));
+  for (let i = 1; i < 10000; i++) {
+    const candidate = `${prefix}_${i}`;
+    if (!taken.has(candidate.toLocaleLowerCase('pt-BR'))) {
+      return candidate;
+    }
+  }
+  return `${prefix}_${Date.now()}`;
+}

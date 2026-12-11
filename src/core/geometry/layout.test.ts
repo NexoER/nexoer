@@ -7,8 +7,11 @@ import {
   RELATIONSHIP_WIDTH,
   getCardinalityLabelPosition,
   getDiamondAnchor,
+  getEntityWidth,
   getNextNodePosition,
+  getNextUniqueName,
   getRectAnchor,
+  getRelationshipWidth,
   getSelfLoopPoints,
   snapPosition,
   snapToGrid,
@@ -78,5 +81,18 @@ describe('geometry layout', () => {
 
     const third = getNextNodePosition([first, second]);
     expect(third).toEqual({ x: 240, y: 220 });
+  });
+
+  it('calcula largura dinâmica de entidade/relacionamento e gera nomes únicos após exclusões', () => {
+    expect(getEntityWidth('Cliente')).toBe(ENTITY_WIDTH);
+    expect(getEntityWidth('ContaBancariaInternacional')).toBeGreaterThan(ENTITY_WIDTH);
+    expect(getEntityWidth('X'.repeat(80))).toBe(320);
+
+    expect(getRelationshipWidth('Usa')).toBe(RELATIONSHIP_WIDTH);
+    expect(getRelationshipWidth('PertenceAoDepartamento')).toBeGreaterThan(RELATIONSHIP_WIDTH);
+    expect(getRelationshipWidth('Y'.repeat(80))).toBe(300);
+
+    expect(getNextUniqueName('Entidade', ['Entidade_2'])).toBe('Entidade_1');
+    expect(getNextUniqueName('Entidade', ['entidade_1', 'ENTIDADE_2'])).toBe('Entidade_3');
   });
 });
