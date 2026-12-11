@@ -80,3 +80,9 @@ export {
   type ValidationSeverity,
   type ValidationTargetKind,
 } from './semantics/validator.ts';
+
+export {
+  deserializeDiagram,
+  serializeDiagram,
+  type DeserializeResult,
+} from './io/serializer.ts';

@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addAttribute,
+  addEntity,
+  addRelationship,
+  addSpecialization,
+  connectEntityToRelationship,
+} from '../commands/commands.ts';
+import { createEmptyDiagram } from '../model/diagram.ts';
+import { deserializeDiagram, serializeDiagram } from './serializer.ts';
+
+function buildFullDiagram() {
+  let diagram = createEmptyDiagram('Sistema Completo', {
+    id: 'diag_full',
+    now: '2026-12-11T16:00:00.000Z',
+  });
+  diagram = addEntity(diagram, { id: 'e_pessoa', name: 'Pessoa', position: { x: 100, y: 50 } });
+  diagram = addEntity(diagram, { id: 'e_aluno', name: 'Aluno', position: { x: 100, y: 200 } });
+  diagram = addEntity(diagram, {
+    id: 'e_dep',
+    name: 'Dependente',
+    kind: 'weak',
+    position: { x: 400, y: 200 },
+  });
+
+  diagram = addRelationship(diagram, {
+    id: 'r_possui',
+    name: 'Possui',
+    identifying: true,
+    position: { x: 250, y: 200 },
+  });
+  diagram = connectEntityToRelationship(diagram, {
+    id: 'c_1',
+    relationshipId: 'r_possui',
+    entityId: 'e_aluno',
+    cardinality: { min: '1', max: '1' },
+    role: 'responsável',
+  });
+  diagram = connectEntityToRelationship(diagram, {
+    id: 'c_2',
+    relationshipId: 'r_possui',
+    entityId: 'e_dep',
+    cardinality: { min: '0', max: 'n' },
+  });
+
+  diagram = addEntity(diagram, {
+    id: 'e_assoc',
+    name: 'Vínculo',
+    kind: 'associative',
+    associatedRelationshipId: 'r_possui',
+    position: { x: 250, y: 200 },
+  });
+
+  diagram = addAttribute(diagram, {
+    id: 'a_end',
+    ownerId: 'e_pessoa',
+    ownerKind: 'entity',
+    name: 'endereco',
+    position: { x: 40, y: 50 },
+  });
+  diagram = addAttribute(diagram, {
+    id: 'a_rua',
+    ownerId: 'a_end',
+    ownerKind: 'attribute',
+    name: 'rua',
+    position: { x: 10, y: 20 },
+  });
+
+  diagram = addSpecialization(diagram, {
+    id: 's_1',
+    parentEntityId: 'e_pessoa',
+    childEntityIds: ['e_aluno'],
+    total: false,
+    disjoint: true,
+    position: { x: 100, y: 120 },
+  });
+
+  return diagram;
+}
+
+describe('serializer', () => {
+  it('faz round-trip completo preservando todas as entidades, atributos, conexões e especializações', () => {
+    const original = buildFullDiagram();
+    const json = serializeDiagram(original);
+    const parsed = deserializeDiagram(json);
+
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.diagram).toEqual(original);
+    }
+  });
+
+  it('rejeita JSON inválido e raiz não-objeto', () => {
+    expect(deserializeDiagram('{ invalido')).toEqual({
+      ok: false,
+      error: 'O arquivo não contém um JSON válido.',
+    });
+
+    expect(deserializeDiagram('[]')).toEqual({
+      ok: false,
+      error: 'A raiz do arquivo precisa ser um objeto JSON.',
+    });
+  });
+
+  it('rejeita versão de schema incompatível e metadados inválidos', () => {
+    const base = buildFullDiagram();
+    const wrongVersion = { ...base, schemaVersion: 99 };
+    const resultVersion = deserializeDiagram(JSON.stringify(wrongVersion));
+    expect(resultVersion.ok).toBe(false);
+    if (!resultVersion.ok) {
+      expect(resultVersion.error).toContain('schema');
+    }
+
+    const missingName = { ...base, name: '   ' };
+    const resultMeta = deserializeDiagram(JSON.stringify(missingName));
+    expect(resultMeta.ok).toBe(false);
+  });
+
+  it('rejeita posições inválidas, enums inválidos e IDs duplicados', () => {
+    const base = buildFullDiagram();
+
+    const badPosition = {
+      ...base,
+      entities: [{ ...base.entities[0]!, position: { x: 'abc', y: 10 } }],
+    };
+    expect(deserializeDiagram(JSON.stringify(badPosition)).ok).toBe(false);
+
+    const badKind = {
+      ...base,
+      entities: [{ ...base.entities[0]!, kind: 'unknown' }],
+    };
+    expect(deserializeDiagram(JSON.stringify(badKind)).ok).toBe(false);
+
+    const duplicateIds = {
+      ...base,
+      entities: [base.entities[0]!, base.entities[0]!],
+    };
+    const dupResult = deserializeDiagram(JSON.stringify(duplicateIds));
+    expect(dupResult.ok).toBe(false);
+    if (!dupResult.ok) {
+      expect(dupResult.error).toContain('duplicado');
+    }
+  });
+
+  it('rejeita referências quebradas entre entidades, relacionamentos, atributos e especializações', () => {
+    const base = buildFullDiagram();
+
+    const brokenConn = {
+      ...base,
+      relationships: [
+        {
+          ...base.relationships[0]!,
+          connections: [
+            { id: 'c_bad', entityId: 'e_fantasma', cardinality: { min: '1', max: '1' } },
+          ],
+        },
+      ],
+    };
+    expect(deserializeDiagram(JSON.stringify(brokenConn)).ok).toBe(false);
+
+    const brokenAttr = {
+      ...base,
+      attributes: [{ ...base.attributes[0]!, ownerId: 'e_fantasma' }],
+    };
+    expect(deserializeDiagram(JSON.stringify(brokenAttr)).ok).toBe(false);
+
+    const brokenSpec = {
+      ...base,
+      specializations: [{ ...base.specializations[0]!, parentEntityId: 'e_fantasma' }],
+    };
+    expect(deserializeDiagram(JSON.stringify(brokenSpec)).ok).toBe(false);
+  });
+});
