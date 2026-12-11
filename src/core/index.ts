@@ -86,3 +86,21 @@ export {
   serializeDiagram,
   type DeserializeResult,
 } from './io/serializer.ts';
+
+export {
+  ATTRIBUTE_RADIUS,
+  ENTITY_HEIGHT,
+  ENTITY_WIDTH,
+  GRID_SIZE,
+  RELATIONSHIP_HEIGHT,
+  RELATIONSHIP_WIDTH,
+  SPECIALIZATION_SIZE,
+  getCardinalityLabelPosition,
+  getDiamondAnchor,
+  getNextNodePosition,
+  getRectAnchor,
+  getSelfLoopPoints,
+  snapPosition,
+  snapToGrid,
+  type SelfLoopGeometry,
+} from './geometry/layout.ts';
