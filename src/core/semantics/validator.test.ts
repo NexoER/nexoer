@@ -164,4 +164,57 @@ describe('validateDiagram', () => {
     expect(firstWarning).toBeGreaterThan(0);
     expect(firstInfo).toBeGreaterThan(firstWarning);
   });
+
+  it('detecta ciclo indireto em especialização, proprietária (1,1) ausente em entidade fraca e identificador inválido', () => {
+    let diagram = createEmptyDiagram('Regras Avançadas');
+    diagram = addEntity(diagram, { id: 'e_a', name: 'EntA', position: { x: 0, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_b', name: 'EntB', position: { x: 100, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_fraca', name: 'Dependente', kind: 'weak', position: { x: 200, y: 0 } });
+
+    diagram = addAttribute(diagram, {
+      id: 'a_fraca_id',
+      ownerId: 'e_fraca',
+      ownerKind: 'entity',
+      name: 'num',
+      isIdentifier: true,
+      position: { x: 200, y: -40 },
+    });
+
+    // Relacionamento identificador sem proprietária (1,1)
+    diagram = addRelationship(diagram, {
+      id: 'r_dep',
+      name: 'Depende',
+      identifying: true,
+      position: { x: 150, y: 80 },
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      relationshipId: 'r_dep',
+      entityId: 'e_a',
+      cardinality: { min: '0', max: 'n' },
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      relationshipId: 'r_dep',
+      entityId: 'e_fraca',
+      cardinality: { min: '0', max: 'n' },
+    });
+
+    // Ciclo indireto A -> B -> A
+    diagram = addSpecialization(diagram, {
+      id: 's_ab',
+      parentEntityId: 'e_a',
+      childEntityIds: ['e_b'],
+      position: { x: 50, y: 40 },
+    });
+    diagram = addSpecialization(diagram, {
+      id: 's_ba',
+      parentEntityId: 'e_b',
+      childEntityIds: ['e_a'],
+      position: { x: 50, y: 80 },
+    });
+
+    const codes = validateDiagram(diagram).map((i) => i.code);
+    expect(codes).toContain('SPECIALIZATION_CYCLE');
+    expect(codes).toContain('WEAK_ENTITY_OWNER_CARDINALITY');
+    expect(codes).toContain('INVALID_IDENTIFIER_OWNER');
+  });
 });

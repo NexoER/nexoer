@@ -29,12 +29,18 @@ const VALID_OWNER_KINDS: ReadonlySet<AttributeOwnerKind> = new Set([
 const VALID_CARDINALITY_MIN: ReadonlySet<CardinalityMin> = new Set(['0', '1']);
 const VALID_CARDINALITY_MAX: ReadonlySet<CardinalityMax> = new Set(['1', 'n']);
 
+const MAX_JSON_SIZE = 2 * 1024 * 1024;
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isValidIsoDate(value: unknown): value is string {
+  return isNonEmptyString(value) && !Number.isNaN(Date.parse(value));
 }
 
 function parsePosition(value: unknown, context: string): Position | string {
@@ -70,12 +76,11 @@ function parseCardinality(value: unknown, context: string): Cardinality | string
   };
 }
 
-function parseEntities(raw: unknown): readonly ConceptualEntity[] | string {
+function parseEntities(raw: unknown, globalIds: Set<string>): readonly ConceptualEntity[] | string {
   if (!Array.isArray(raw)) {
     return 'Campo "entities" deve ser uma lista.';
   }
 
-  const seenIds = new Set<string>();
   const entities: ConceptualEntity[] = [];
 
   for (let i = 0; i < raw.length; i++) {
@@ -83,8 +88,8 @@ function parseEntities(raw: unknown): readonly ConceptualEntity[] | string {
     const label = `Entidade[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
     if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
-    if (seenIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
-    seenIds.add(item.id);
+    if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
+    globalIds.add(item.id);
 
     if (!isNonEmptyString(item.name)) return `${label}: campo "name" obrigatório.`;
     if (typeof item.kind !== 'string' || !VALID_ENTITY_KINDS.has(item.kind as EntityKind)) {
@@ -101,9 +106,13 @@ function parseEntities(raw: unknown): readonly ConceptualEntity[] | string {
       return `${label}: campo "associatedRelationshipId" inválido.`;
     }
 
+    if (item.kind !== 'associative' && item.associatedRelationshipId !== undefined) {
+      return `${label}: apenas entidades associativas podem referenciar um relacionamento.`;
+    }
+
     entities.push({
       id: item.id,
-      name: item.name,
+      name: item.name.trim(),
       kind: item.kind as EntityKind,
       position,
       ...(typeof item.associatedRelationshipId === 'string'
@@ -115,12 +124,14 @@ function parseEntities(raw: unknown): readonly ConceptualEntity[] | string {
   return entities;
 }
 
-function parseRelationships(raw: unknown): readonly ConceptualRelationship[] | string {
+function parseRelationships(
+  raw: unknown,
+  globalIds: Set<string>,
+): readonly ConceptualRelationship[] | string {
   if (!Array.isArray(raw)) {
     return 'Campo "relationships" deve ser uma lista.';
   }
 
-  const seenRelIds = new Set<string>();
   const relationships: ConceptualRelationship[] = [];
 
   for (let i = 0; i < raw.length; i++) {
@@ -128,8 +139,8 @@ function parseRelationships(raw: unknown): readonly ConceptualRelationship[] | s
     const label = `Relacionamento[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
     if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
-    if (seenRelIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
-    seenRelIds.add(item.id);
+    if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
+    globalIds.add(item.id);
 
     if (!isNonEmptyString(item.name)) return `${label}: campo "name" obrigatório.`;
     if (typeof item.identifying !== 'boolean') {
@@ -143,15 +154,14 @@ function parseRelationships(raw: unknown): readonly ConceptualRelationship[] | s
       return `${label}: campo "connections" deve ser uma lista.`;
     }
 
-    const seenConnIds = new Set<string>();
     const connections: RelationshipConnection[] = [];
     for (let j = 0; j < item.connections.length; j++) {
       const conn = item.connections[j];
       const connLabel = `${label}.connections[${j}]`;
       if (!isRecord(conn)) return `${connLabel}: formato inválido.`;
       if (!isNonEmptyString(conn.id)) return `${connLabel}: campo "id" obrigatório.`;
-      if (seenConnIds.has(conn.id)) return `${connLabel}: id duplicado "${conn.id}".`;
-      seenConnIds.add(conn.id);
+      if (globalIds.has(conn.id)) return `${connLabel}: id duplicado "${conn.id}".`;
+      globalIds.add(conn.id);
 
       if (!isNonEmptyString(conn.entityId)) return `${connLabel}: campo "entityId" obrigatório.`;
       const cardinality = parseCardinality(conn.cardinality, connLabel);
@@ -172,7 +182,7 @@ function parseRelationships(raw: unknown): readonly ConceptualRelationship[] | s
 
     relationships.push({
       id: item.id,
-      name: item.name,
+      name: item.name.trim(),
       identifying: item.identifying,
       position,
       connections,
@@ -182,12 +192,14 @@ function parseRelationships(raw: unknown): readonly ConceptualRelationship[] | s
   return relationships;
 }
 
-function parseAttributes(raw: unknown): readonly ConceptualAttribute[] | string {
+function parseAttributes(
+  raw: unknown,
+  globalIds: Set<string>,
+): readonly ConceptualAttribute[] | string {
   if (!Array.isArray(raw)) {
     return 'Campo "attributes" deve ser uma lista.';
   }
 
-  const seenIds = new Set<string>();
   const attributes: ConceptualAttribute[] = [];
 
   for (let i = 0; i < raw.length; i++) {
@@ -195,8 +207,8 @@ function parseAttributes(raw: unknown): readonly ConceptualAttribute[] | string 
     const label = `Atributo[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
     if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
-    if (seenIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
-    seenIds.add(item.id);
+    if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
+    globalIds.add(item.id);
 
     if (!isNonEmptyString(item.ownerId)) return `${label}: campo "ownerId" obrigatório.`;
     if (
@@ -221,7 +233,7 @@ function parseAttributes(raw: unknown): readonly ConceptualAttribute[] | string 
       id: item.id,
       ownerId: item.ownerId,
       ownerKind: item.ownerKind as AttributeOwnerKind,
-      name: item.name,
+      name: item.name.trim(),
       isIdentifier: item.isIdentifier as boolean,
       isPartialKey: item.isPartialKey as boolean,
       isMultivalued: item.isMultivalued as boolean,
@@ -234,12 +246,14 @@ function parseAttributes(raw: unknown): readonly ConceptualAttribute[] | string 
   return attributes;
 }
 
-function parseSpecializations(raw: unknown): readonly ConceptualSpecialization[] | string {
+function parseSpecializations(
+  raw: unknown,
+  globalIds: Set<string>,
+): readonly ConceptualSpecialization[] | string {
   if (!Array.isArray(raw)) {
     return 'Campo "specializations" deve ser uma lista.';
   }
 
-  const seenIds = new Set<string>();
   const specializations: ConceptualSpecialization[] = [];
 
   for (let i = 0; i < raw.length; i++) {
@@ -247,8 +261,8 @@ function parseSpecializations(raw: unknown): readonly ConceptualSpecialization[]
     const label = `Especialização[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
     if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
-    if (seenIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
-    seenIds.add(item.id);
+    if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
+    globalIds.add(item.id);
 
     if (!isNonEmptyString(item.parentEntityId)) {
       return `${label}: campo "parentEntityId" obrigatório.`;
@@ -257,11 +271,19 @@ function parseSpecializations(raw: unknown): readonly ConceptualSpecialization[]
       return `${label}: campo "childEntityIds" deve ser uma lista.`;
     }
 
+    const seenChildren = new Set<string>();
     const childEntityIds: string[] = [];
     for (const childId of item.childEntityIds) {
       if (!isNonEmptyString(childId)) {
         return `${label}: item inválido em "childEntityIds".`;
       }
+      if (childId === item.parentEntityId) {
+        return `${label}: a entidade pai não pode constar em "childEntityIds".`;
+      }
+      if (seenChildren.has(childId)) {
+        return `${label}: entidade filha duplicada "${childId}".`;
+      }
+      seenChildren.add(childId);
       childEntityIds.push(childId);
     }
 
@@ -288,7 +310,7 @@ function parseSpecializations(raw: unknown): readonly ConceptualSpecialization[]
 function validateReferences(diagram: ConceptualDiagram): string | undefined {
   const entityIds = new Set(diagram.entities.map((e) => e.id));
   const relationshipIds = new Set(diagram.relationships.map((r) => r.id));
-  const attributeIds = new Set(diagram.attributes.map((a) => a.id));
+  const attributeById = new Map(diagram.attributes.map((a) => [a.id, a]));
 
   for (const entity of diagram.entities) {
     if (
@@ -314,8 +336,20 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
     if (attr.ownerKind === 'relationship' && !relationshipIds.has(attr.ownerId)) {
       return `Atributo "${attr.name}" referencia relacionamento inexistente ("${attr.ownerId}").`;
     }
-    if (attr.ownerKind === 'attribute' && !attributeIds.has(attr.ownerId)) {
-      return `Sub-atributo "${attr.name}" referencia atributo inexistente ("${attr.ownerId}").`;
+    if (attr.ownerKind === 'attribute') {
+      if (!attributeById.has(attr.ownerId)) {
+        return `Sub-atributo "${attr.name}" referencia atributo inexistente ("${attr.ownerId}").`;
+      }
+      const visited = new Set<string>([attr.id]);
+      let cursor: ConceptualAttribute | undefined = attributeById.get(attr.ownerId);
+      while (cursor) {
+        if (visited.has(cursor.id)) {
+          return `Ciclo detectado na hierarquia do sub-atributo "${attr.name}".`;
+        }
+        visited.add(cursor.id);
+        cursor =
+          cursor.ownerKind === 'attribute' ? attributeById.get(cursor.ownerId) : undefined;
+      }
     }
   }
 
@@ -344,6 +378,13 @@ export function serializeDiagram(diagram: ConceptualDiagram): string {
  * Lê e valida um texto JSON no formato .nexoer.json, retornando erros legíveis caso esteja inválido.
  */
 export function deserializeDiagram(raw: string): DeserializeResult {
+  if (raw.length > MAX_JSON_SIZE) {
+    return {
+      ok: false,
+      error: 'O arquivo excede o tamanho máximo suportado (2 MB).',
+    };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -371,8 +412,8 @@ export function deserializeDiagram(raw: string): DeserializeResult {
   if (
     !isNonEmptyString(parsed.id) ||
     !isNonEmptyString(parsed.name) ||
-    !isNonEmptyString(parsed.createdAt) ||
-    !isNonEmptyString(parsed.updatedAt)
+    !isValidIsoDate(parsed.createdAt) ||
+    !isValidIsoDate(parsed.updatedAt)
   ) {
     return {
       ok: false,
@@ -380,22 +421,24 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     };
   }
 
-  const entities = parseEntities(parsed.entities);
+  const globalIds = new Set<string>([parsed.id]);
+
+  const entities = parseEntities(parsed.entities, globalIds);
   if (typeof entities === 'string') return { ok: false, error: entities };
 
-  const relationships = parseRelationships(parsed.relationships);
+  const relationships = parseRelationships(parsed.relationships, globalIds);
   if (typeof relationships === 'string') return { ok: false, error: relationships };
 
-  const attributes = parseAttributes(parsed.attributes);
+  const attributes = parseAttributes(parsed.attributes, globalIds);
   if (typeof attributes === 'string') return { ok: false, error: attributes };
 
-  const specializations = parseSpecializations(parsed.specializations);
+  const specializations = parseSpecializations(parsed.specializations, globalIds);
   if (typeof specializations === 'string') return { ok: false, error: specializations };
 
   const diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: parsed.id,
-    name: parsed.name,
+    name: parsed.name.trim(),
     createdAt: parsed.createdAt,
     updatedAt: parsed.updatedAt,
     entities,

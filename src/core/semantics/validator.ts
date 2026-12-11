@@ -1,6 +1,7 @@
 import {
   getAttributesOf,
   getConnectionsOfEntity,
+  getEntityById,
   getIdentifierAttributes,
   getRelationshipById,
   type ConceptualAttribute,
@@ -78,8 +79,8 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
 
     if (entity.kind === 'weak') {
       const connections = getConnectionsOfEntity(diagram, entity.id);
-      const hasIdentifyingRel = connections.some((ref) => ref.relationship.identifying);
-      if (!hasIdentifyingRel) {
+      const identifyingRefs = connections.filter((ref) => ref.relationship.identifying);
+      if (identifyingRefs.length === 0) {
         issues.push({
           id: `WEAK_ENTITY_NO_IDENTIFYING_REL:${entity.id}`,
           code: 'WEAK_ENTITY_NO_IDENTIFYING_REL',
@@ -91,6 +92,31 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
             'Uma entidade fraca depende de uma entidade forte para existir e precisa estar ligada a um relacionamento identificador.',
           suggestion: `Conecte "${entity.name}" a um relacionamento e marque o relacionamento como identificador.`,
         });
+      } else {
+        const hasValidStrongOwner = identifyingRefs.some((ref) =>
+          ref.relationship.connections.some((conn) => {
+            if (conn.entityId === entity.id) return false;
+            const owner = getEntityById(diagram, conn.entityId);
+            return (
+              owner?.kind === 'strong' &&
+              conn.cardinality.min === '1' &&
+              conn.cardinality.max === '1'
+            );
+          }),
+        );
+        if (!hasValidStrongOwner) {
+          issues.push({
+            id: `WEAK_ENTITY_OWNER_CARDINALITY:${entity.id}`,
+            code: 'WEAK_ENTITY_OWNER_CARDINALITY',
+            severity: 'warning',
+            targetKind: 'entity',
+            targetId: entity.id,
+            title: `Entidade fraca "${entity.name}" sem proprietária forte (1,1)`,
+            explanation:
+              'Na notação Heuser, cada ocorrência da entidade fraca pertence a exatamente uma entidade forte proprietária, indicada por cardinalidade (1,1) na ponta da entidade forte.',
+            suggestion: `Conecte o relacionamento identificador de "${entity.name}" a uma entidade forte com cardinalidade (1,1).`,
+          });
+        }
       }
 
       const hasPartialKey = getAttributesOf(diagram, entity.id, 'entity').some(
@@ -200,6 +226,27 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
   const byOwnerAndName = new Map<string, ConceptualAttribute[]>();
 
   for (const attr of diagram.attributes) {
+    if (attr.isIdentifier) {
+      const ownerEntity =
+        attr.ownerKind === 'entity' ? getEntityById(diagram, attr.ownerId) : undefined;
+      if (attr.ownerKind !== 'entity' || ownerEntity?.kind === 'weak') {
+        issues.push({
+          id: `INVALID_IDENTIFIER_OWNER:${attr.id}`,
+          code: 'INVALID_IDENTIFIER_OWNER',
+          severity: 'warning',
+          targetKind: 'attribute',
+          targetId: attr.id,
+          title: `Identificador "${attr.name}" em elemento não adequado`,
+          explanation:
+            'Atributos identificadores completos (●) pertencem a entidades fortes ou associativas. Entidades fracas usam chave parcial, e relacionamentos/sub-atributos não possuem chave própria.',
+          suggestion:
+            ownerEntity?.kind === 'weak'
+              ? `Troque "${attr.name}" para chave parcial ou torne "${ownerEntity.name}" uma entidade forte.`
+              : `Desmarque "Identificador" em "${attr.name}".`,
+        });
+      }
+    }
+
     const normalized = normalizeName(attr.name);
     if (!normalized) continue;
     const groupKey = `${attr.ownerKind}:${attr.ownerId}:${normalized}`;
@@ -226,7 +273,41 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
   }
 }
 
+function hasIndirectSpecializationCycle(
+  startEntityId: string,
+  directChildren: readonly string[],
+  childrenByParent: ReadonlyMap<string, readonly string[]>,
+): boolean {
+  const visited = new Set<string>();
+  const stack = directChildren.filter((id) => id !== startEntityId);
+
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current === startEntityId) return true;
+    if (visited.has(current)) continue;
+    visited.add(current);
+
+    for (const next of childrenByParent.get(current) ?? []) {
+      if (next === startEntityId) return true;
+      if (!visited.has(next)) {
+        stack.push(next);
+      }
+    }
+  }
+
+  return false;
+}
+
 function validateSpecializations(diagram: ConceptualDiagram, issues: ValidationIssue[]): void {
+  const childrenByParent = new Map<string, string[]>();
+  for (const spec of diagram.specializations) {
+    const list = childrenByParent.get(spec.parentEntityId) ?? [];
+    for (const childId of spec.childEntityIds) {
+      list.push(childId);
+    }
+    childrenByParent.set(spec.parentEntityId, list);
+  }
+
   for (const spec of diagram.specializations) {
     if (spec.childEntityIds.length === 0) {
       issues.push({
@@ -253,6 +334,20 @@ function validateSpecializations(diagram: ConceptualDiagram, issues: ValidationI
         explanation:
           'Uma entidade não pode herdar de si mesma dentro da mesma hierarquia de especialização.',
         suggestion: 'Remova a entidade pai da lista de entidades filhas da especialização.',
+      });
+    } else if (
+      hasIndirectSpecializationCycle(spec.parentEntityId, spec.childEntityIds, childrenByParent)
+    ) {
+      issues.push({
+        id: `SPECIALIZATION_CYCLE:${spec.id}`,
+        code: 'SPECIALIZATION_CYCLE',
+        severity: 'error',
+        targetKind: 'specialization',
+        targetId: spec.id,
+        title: 'Ciclo detectado na hierarquia de especialização',
+        explanation:
+          'Existe uma dependência circular entre entidades na especialização (ex.: A especializa B e B especializa A).',
+        suggestion: 'Quebre o ciclo removendo a ligação circular entre as especializações.',
       });
     }
   }

@@ -170,4 +170,46 @@ describe('serializer', () => {
     };
     expect(deserializeDiagram(JSON.stringify(brokenSpec)).ok).toBe(false);
   });
+
+  it('rejeita ciclos em sub-atributos, especialização inválida, data ruim e arquivo acima de 2 MB', () => {
+    const base = buildFullDiagram();
+
+    // Auto-ciclo em sub-atributo
+    const selfCycleAttr = {
+      ...base,
+      attributes: [{ ...base.attributes[0]!, ownerKind: 'attribute', ownerId: base.attributes[0]!.id }],
+    };
+    const selfCycleRes = deserializeDiagram(JSON.stringify(selfCycleAttr));
+    expect(selfCycleRes.ok).toBe(false);
+    if (!selfCycleRes.ok) {
+      expect(selfCycleRes.error).toContain('Ciclo');
+    }
+
+    // Ciclo indireto A -> B -> A em sub-atributos
+    const indirectCycle = {
+      ...base,
+      attributes: [
+        { ...base.attributes[0]!, id: 'a_1', ownerKind: 'attribute', ownerId: 'a_2' },
+        { ...base.attributes[1]!, id: 'a_2', ownerKind: 'attribute', ownerId: 'a_1' },
+      ],
+    };
+    expect(deserializeDiagram(JSON.stringify(indirectCycle)).ok).toBe(false);
+
+    // Child duplicado em especialização
+    const dupChildSpec = {
+      ...base,
+      specializations: [
+        { ...base.specializations[0]!, childEntityIds: ['e_aluno', 'e_aluno'] },
+      ],
+    };
+    expect(deserializeDiagram(JSON.stringify(dupChildSpec)).ok).toBe(false);
+
+    // Data inválida
+    const badDate = { ...base, createdAt: 'data-invalida' };
+    expect(deserializeDiagram(JSON.stringify(badDate)).ok).toBe(false);
+
+    // Arquivo acima de 2 MB
+    const huge = ' '.repeat(2 * 1024 * 1024 + 10);
+    expect(deserializeDiagram(huge).ok).toBe(false);
+  });
 });
