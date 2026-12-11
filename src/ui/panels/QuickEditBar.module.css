@@ -1,0 +1,177 @@
+.panel {
+  width: 330px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background-color: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  overflow-y: auto;
+}
+
+@media (max-width: 920px) {
+  .panel {
+    width: 100%;
+    max-height: 44vh;
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.input,
+.select {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.connectionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+
+.connectionTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.smallBtn {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.smallBtn:hover {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.emptyNote {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.readingGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.readingTitle {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-relationship);
+}
+
+.readingList {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.issueCard {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  border-left-width: 4px;
+  background-color: var(--bg-canvas);
+  font-size: 0.81rem;
+}
+
+.issueError {
+  border-left-color: var(--color-error);
+  background-color: var(--color-error-soft);
+}
+
+.issueWarning {
+  border-left-color: var(--color-warning);
+  background-color: var(--color-warning-soft);
+}
+
+.issueInfo {
+  border-left-color: var(--color-entity);
+  background-color: var(--color-entity-soft);
+}
+
+.issueTitle {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.issueSuggestion {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.okBadge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-relationship-soft);
+  border: 1px solid var(--color-relationship);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
