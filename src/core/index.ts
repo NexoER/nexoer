@@ -66,3 +66,10 @@ export {
   undoHistory,
   type HistoryState,
 } from './commands/history.ts';
+
+export {
+  describeCardinality,
+  readDiagramCardinalities,
+  readRelationshipCardinalities,
+  type CardinalityReading,
+} from './semantics/cardinalityReader.ts';
