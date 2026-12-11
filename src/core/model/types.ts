@@ -1,0 +1,84 @@
+/**
+ * Versão do formato de serialização do diagrama conceitual (.nexoer.json).
+ */
+export const CURRENT_SCHEMA_VERSION = 1 as const;
+
+export type EntityKind = 'strong' | 'weak' | 'associative';
+export type AttributeOwnerKind = 'entity' | 'relationship' | 'attribute';
+export type CardinalityMin = '0' | '1';
+export type CardinalityMax = '1' | 'n';
+
+export interface Cardinality {
+  readonly min: CardinalityMin;
+  readonly max: CardinalityMax;
+}
+
+export interface Position {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ConceptualEntity {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: EntityKind;
+  readonly position: Position;
+  readonly associatedRelationshipId?: string;
+}
+
+export interface ConceptualAttribute {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly ownerKind: AttributeOwnerKind;
+  readonly name: string;
+  readonly isIdentifier: boolean;
+  readonly isPartialKey: boolean;
+  readonly isMultivalued: boolean;
+  readonly isDerived: boolean;
+  readonly isOptional: boolean;
+  readonly position: Position;
+}
+
+export interface RelationshipConnection {
+  readonly id: string;
+  readonly entityId: string;
+  readonly cardinality: Cardinality;
+  readonly role?: string;
+}
+
+export interface ConceptualRelationship {
+  readonly id: string;
+  readonly name: string;
+  readonly identifying: boolean;
+  readonly position: Position;
+  readonly connections: readonly RelationshipConnection[];
+}
+
+export interface ConceptualSpecialization {
+  readonly id: string;
+  readonly parentEntityId: string;
+  readonly childEntityIds: readonly string[];
+  readonly total: boolean;
+  readonly disjoint: boolean;
+  readonly position: Position;
+}
+
+/**
+ * Representação semântica do diagrama conceitual (EER), independente de estilo visual.
+ */
+export interface ConceptualDiagram {
+  readonly schemaVersion: typeof CURRENT_SCHEMA_VERSION;
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly entities: readonly ConceptualEntity[];
+  readonly relationships: readonly ConceptualRelationship[];
+  readonly attributes: readonly ConceptualAttribute[];
+  readonly specializations: readonly ConceptualSpecialization[];
+}
+
+export interface CreateDiagramOptions {
+  readonly id?: string;
+  readonly now?: string;
+}

@@ -1,0 +1,259 @@
+import { describe, expect, it } from 'vitest';
+import { createEmptyDiagram } from '../model/diagram.ts';
+import {
+  addAttribute,
+  addEntity,
+  addRelationship,
+  addSpecialization,
+  connectEntityToRelationship,
+  disconnectEntityFromRelationship,
+  moveAttribute,
+  moveEntity,
+  moveRelationship,
+  moveSpecialization,
+  removeAttribute,
+  removeEntity,
+  removeRelationship,
+  removeSpecialization,
+  renameDiagram,
+  updateAttribute,
+  updateConnection,
+  updateEntity,
+  updateRelationship,
+  updateSpecialization,
+} from './commands.ts';
+
+const T0 = '2026-12-11T15:00:00.000Z';
+const T1 = '2026-12-11T15:01:00.000Z';
+
+describe('commands', () => {
+  it('renomeia diagrama e mantém estado anterior imutável', () => {
+    const initial = createEmptyDiagram('Antigo', { id: 'diag_1', now: T0 });
+    const renamed = renameDiagram(initial, 'Sistema Acadêmico', T1);
+
+    expect(initial.name).toBe('Antigo');
+    expect(renamed.name).toBe('Sistema Acadêmico');
+    expect(renamed.updatedAt).toBe(T1);
+
+    expect(renameDiagram(renamed, '   ', T1)).toBe(renamed);
+    expect(renameDiagram(renamed, 'Sistema Acadêmico', T1)).toBe(renamed);
+  });
+
+  it('executa CRUD de entidades e cascata na remoção', () => {
+    let diagram = createEmptyDiagram('Teste', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'ent_pessoa', name: 'Pessoa', position: { x: 10, y: 20 } }, T1);
+    diagram = addEntity(diagram, { id: 'ent_aluno', name: 'Aluno', position: { x: 100, y: 20 } }, T1);
+    diagram = addEntity(
+      diagram,
+      { id: 'ent_prof', name: 'Professor', position: { x: 200, y: 20 } },
+      T1,
+    );
+
+    diagram = addAttribute(
+      diagram,
+      {
+        id: 'attr_end',
+        ownerId: 'ent_aluno',
+        ownerKind: 'entity',
+        name: 'endereco',
+        position: { x: 100, y: 0 },
+      },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      {
+        id: 'attr_rua',
+        ownerId: 'attr_end',
+        ownerKind: 'attribute',
+        name: 'rua',
+        position: { x: 110, y: -20 },
+      },
+      T1,
+    );
+
+    diagram = addRelationship(diagram, { id: 'rel_1', name: 'Orienta', position: { x: 150, y: 80 } }, T1);
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c_1', relationshipId: 'rel_1', entityId: 'ent_aluno', cardinality: { min: '1', max: '1' } },
+      T1,
+    );
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c_2', relationshipId: 'rel_1', entityId: 'ent_prof', cardinality: { min: '0', max: 'n' } },
+      T1,
+    );
+
+    diagram = addSpecialization(
+      diagram,
+      {
+        id: 'spec_1',
+        parentEntityId: 'ent_pessoa',
+        childEntityIds: ['ent_aluno', 'ent_prof'],
+        total: true,
+        disjoint: true,
+        position: { x: 100, y: 60 },
+      },
+      T1,
+    );
+
+    const moved = moveEntity(diagram, 'ent_aluno', { x: 120, y: 30 }, T1);
+    expect(moved.entities.find((e) => e.id === 'ent_aluno')?.position).toEqual({ x: 120, y: 30 });
+    expect(diagram.entities.find((e) => e.id === 'ent_aluno')?.position).toEqual({ x: 100, y: 20 });
+
+    const updated = updateEntity(moved, 'ent_aluno', { name: 'Discente', kind: 'weak' }, T1);
+    expect(updated.entities.find((e) => e.id === 'ent_aluno')?.name).toBe('Discente');
+    expect(updated.entities.find((e) => e.id === 'ent_aluno')?.kind).toBe('weak');
+
+    // Remover ent_aluno deve apagar seus atributos, sub-atributos, conexão c_1 e removê-lo da especialização
+    const afterRemoveAluno = removeEntity(updated, 'ent_aluno', T1);
+    expect(afterRemoveAluno.entities.map((e) => e.id)).toEqual(['ent_pessoa', 'ent_prof']);
+    expect(afterRemoveAluno.attributes).toHaveLength(0);
+    expect(afterRemoveAluno.relationships[0]?.connections.map((c) => c.id)).toEqual(['c_2']);
+    expect(afterRemoveAluno.specializations[0]?.childEntityIds).toEqual(['ent_prof']);
+
+    // Remover entidade pai remove a especialização inteira
+    const afterRemovePessoa = removeEntity(afterRemoveAluno, 'ent_pessoa', T1);
+    expect(afterRemovePessoa.specializations).toHaveLength(0);
+  });
+
+  it('executa CRUD de atributos compostos e remoção recursiva', () => {
+    let diagram = createEmptyDiagram('Atributos', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'ent_1', name: 'Cliente', position: { x: 0, y: 0 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'attr_comp', ownerId: 'ent_1', ownerKind: 'entity', name: 'nomeCompleto', position: { x: 10, y: 10 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'attr_sub', ownerId: 'attr_comp', ownerKind: 'attribute', name: 'sobrenome', position: { x: 20, y: 20 } },
+      T1,
+    );
+
+    diagram = updateAttribute(diagram, 'attr_sub', { isOptional: true, isDerived: false }, T1);
+    diagram = moveAttribute(diagram, 'attr_sub', { x: 30, y: 40 }, T1);
+    expect(diagram.attributes.find((a) => a.id === 'attr_sub')?.isOptional).toBe(true);
+    expect(diagram.attributes.find((a) => a.id === 'attr_sub')?.position).toEqual({ x: 30, y: 40 });
+
+    const afterRemove = removeAttribute(diagram, 'attr_comp', T1);
+    expect(afterRemove.attributes).toHaveLength(0);
+  });
+
+  it('suporta auto-relacionamento com papéis e limpa entidade associativa ao remover relacionamento', () => {
+    let diagram = createEmptyDiagram('RH', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'ent_func', name: 'Funcionário', position: { x: 100, y: 100 } }, T1);
+    diagram = addRelationship(
+      diagram,
+      { id: 'rel_gerencia', name: 'Gerencia', identifying: false, position: { x: 240, y: 100 } },
+      T1,
+    );
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'ent_assoc',
+        name: 'Supervisão',
+        kind: 'associative',
+        associatedRelationshipId: 'rel_gerencia',
+        position: { x: 240, y: 100 },
+      },
+      T1,
+    );
+
+    diagram = connectEntityToRelationship(
+      diagram,
+      {
+        id: 'c_gestor',
+        relationshipId: 'rel_gerencia',
+        entityId: 'ent_func',
+        cardinality: { min: '0', max: 'n' },
+        role: 'gestor',
+      },
+      T1,
+    );
+    diagram = connectEntityToRelationship(
+      diagram,
+      {
+        id: 'c_sub',
+        relationshipId: 'rel_gerencia',
+        entityId: 'ent_func',
+        cardinality: { min: '0', max: '1' },
+        role: 'subordinado',
+      },
+      T1,
+    );
+
+    diagram = updateRelationship(diagram, 'rel_gerencia', { identifying: true }, T1);
+    diagram = moveRelationship(diagram, 'rel_gerencia', { x: 260, y: 110 }, T1);
+    diagram = updateConnection(
+      diagram,
+      'rel_gerencia',
+      'c_sub',
+      { cardinality: { min: '1', max: '1' }, role: null },
+      T1,
+    );
+
+    const rel = diagram.relationships[0]!;
+    expect(rel.identifying).toBe(true);
+    expect(rel.position).toEqual({ x: 260, y: 110 });
+    expect(rel.connections.find((c) => c.id === 'c_gestor')?.role).toBe('gestor');
+    expect(rel.connections.find((c) => c.id === 'c_sub')?.role).toBeUndefined();
+    expect(rel.connections.find((c) => c.id === 'c_sub')?.cardinality).toEqual({ min: '1', max: '1' });
+
+    const disconnected = disconnectEntityFromRelationship(diagram, 'rel_gerencia', 'c_gestor', T1);
+    expect(disconnected.relationships[0]?.connections).toHaveLength(1);
+
+    const withoutRel = removeRelationship(disconnected, 'rel_gerencia', T1);
+    expect(withoutRel.relationships).toHaveLength(0);
+    expect(withoutRel.entities.find((e) => e.id === 'ent_assoc')?.associatedRelationshipId).toBeUndefined();
+  });
+
+  it('atualiza, move e remove especialização e retorna no-op para IDs inexistentes', () => {
+    let diagram = createEmptyDiagram('Herança', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'ent_p', name: 'Veículo', position: { x: 0, y: 0 } }, T1);
+    diagram = addEntity(diagram, { id: 'ent_c1', name: 'Carro', position: { x: -50, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'ent_c2', name: 'Moto', position: { x: 50, y: 100 } }, T1);
+    diagram = addSpecialization(
+      diagram,
+      { id: 'spec_1', parentEntityId: 'ent_p', childEntityIds: ['ent_c1'], position: { x: 0, y: 50 } },
+      T1,
+    );
+
+    diagram = updateSpecialization(
+      diagram,
+      'spec_1',
+      { childEntityIds: ['ent_c1', 'ent_c2', 'inexistente'], total: true, disjoint: false },
+      T1,
+    );
+    diagram = moveSpecialization(diagram, 'spec_1', { x: 10, y: 60 }, T1);
+
+    expect(diagram.specializations[0]?.childEntityIds).toEqual(['ent_c1', 'ent_c2']);
+    expect(diagram.specializations[0]?.total).toBe(true);
+    expect(diagram.specializations[0]?.disjoint).toBe(false);
+    expect(diagram.specializations[0]?.position).toEqual({ x: 10, y: 60 });
+
+    // No-op em IDs inexistentes
+    expect(updateEntity(diagram, 'nope', { name: 'X' }, T1)).toBe(diagram);
+    expect(removeEntity(diagram, 'nope', T1)).toBe(diagram);
+    expect(
+      addAttribute(
+        diagram,
+        { ownerId: 'nope', ownerKind: 'entity', name: 'x', position: { x: 0, y: 0 } },
+        T1,
+      ),
+    ).toBe(diagram);
+    expect(updateAttribute(diagram, 'nope', { name: 'x' }, T1)).toBe(diagram);
+    expect(removeAttribute(diagram, 'nope', T1)).toBe(diagram);
+    expect(updateRelationship(diagram, 'nope', { name: 'x' }, T1)).toBe(diagram);
+    expect(removeRelationship(diagram, 'nope', T1)).toBe(diagram);
+    expect(
+      connectEntityToRelationship(diagram, { relationshipId: 'nope', entityId: 'ent_p' }, T1),
+    ).toBe(diagram);
+    expect(updateConnection(diagram, 'nope', 'c1', { role: 'a' }, T1)).toBe(diagram);
+    expect(disconnectEntityFromRelationship(diagram, 'nope', 'c1', T1)).toBe(diagram);
+    expect(removeSpecialization(diagram, 'nope', T1)).toBe(diagram);
+
+    const removedSpec = removeSpecialization(diagram, 'spec_1', T1);
+    expect(removedSpec.specializations).toHaveLength(0);
+  });
+});

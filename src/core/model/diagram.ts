@@ -1,55 +1,27 @@
-/**
- * Versão do formato de serialização do diagrama conceitual (.nexoer.json).
- */
-export const CURRENT_SCHEMA_VERSION = 1 as const;
+import {
+  CURRENT_SCHEMA_VERSION,
+  type AttributeOwnerKind,
+  type Cardinality,
+  type ConceptualAttribute,
+  type ConceptualDiagram,
+  type ConceptualEntity,
+  type ConceptualRelationship,
+  type CreateDiagramOptions,
+  type RelationshipConnection,
+} from './types.ts';
 
-export type EntityKind = 'strong' | 'weak' | 'associative';
+export * from './types.ts';
 
-export interface Position {
-  readonly x: number;
-  readonly y: number;
-}
-
-export interface ConceptualEntity {
-  readonly id: string;
-  readonly name: string;
-  readonly kind: EntityKind;
-  readonly position: Position;
-}
-
-export interface ConceptualRelationship {
-  readonly id: string;
-  readonly name: string;
-  readonly position: Position;
-  readonly identifying: boolean;
-}
-
-export interface ConceptualSpecialization {
-  readonly id: string;
-  readonly parentEntityId: string;
-  readonly childEntityIds: readonly string[];
-  readonly total: boolean;
-  readonly disjoint: boolean;
-  readonly position: Position;
+export interface EntityConnectionRef {
+  readonly relationship: ConceptualRelationship;
+  readonly connection: RelationshipConnection;
 }
 
 /**
- * Representação semântica do diagrama conceitual (EER), independente de estilo visual.
+ * Gera um identificador curto único com prefixo semântico.
  */
-export interface ConceptualDiagram {
-  readonly schemaVersion: typeof CURRENT_SCHEMA_VERSION;
-  readonly id: string;
-  readonly name: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly entities: readonly ConceptualEntity[];
-  readonly relationships: readonly ConceptualRelationship[];
-  readonly specializations: readonly ConceptualSpecialization[];
-}
-
-export interface CreateDiagramOptions {
-  readonly id?: string;
-  readonly now?: string;
+export function createId(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
@@ -61,7 +33,7 @@ export function createEmptyDiagram(
 ): ConceptualDiagram {
   const normalizedName = name.trim() || 'Diagrama sem título';
   const now = options.now ?? new Date().toISOString();
-  const id = options.id ?? `diag_${Math.random().toString(36).slice(2, 10)}`;
+  const id = options.id ?? createId('diag');
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -71,6 +43,77 @@ export function createEmptyDiagram(
     updatedAt: now,
     entities: [],
     relationships: [],
+    attributes: [],
     specializations: [],
   };
+}
+
+/**
+ * Busca uma entidade pelo ID.
+ */
+export function getEntityById(
+  diagram: ConceptualDiagram,
+  entityId: string,
+): ConceptualEntity | undefined {
+  return diagram.entities.find((entity) => entity.id === entityId);
+}
+
+/**
+ * Busca um relacionamento pelo ID.
+ */
+export function getRelationshipById(
+  diagram: ConceptualDiagram,
+  relationshipId: string,
+): ConceptualRelationship | undefined {
+  return diagram.relationships.find((rel) => rel.id === relationshipId);
+}
+
+/**
+ * Lista todos os atributos pertencentes a um dono (entidade, relacionamento ou atributo composto).
+ */
+export function getAttributesOf(
+  diagram: ConceptualDiagram,
+  ownerId: string,
+  ownerKind?: AttributeOwnerKind,
+): readonly ConceptualAttribute[] {
+  return diagram.attributes.filter(
+    (attr) => attr.ownerId === ownerId && (ownerKind === undefined || attr.ownerKind === ownerKind),
+  );
+}
+
+/**
+ * Lista os atributos identificadores (chave primária / ●) de uma entidade.
+ */
+export function getIdentifierAttributes(
+  diagram: ConceptualDiagram,
+  entityId: string,
+): readonly ConceptualAttribute[] {
+  return diagram.attributes.filter(
+    (attr) => attr.ownerKind === 'entity' && attr.ownerId === entityId && attr.isIdentifier,
+  );
+}
+
+/**
+ * Retorna todas as ligações de uma entidade com relacionamentos do diagrama.
+ */
+export function getConnectionsOfEntity(
+  diagram: ConceptualDiagram,
+  entityId: string,
+): readonly EntityConnectionRef[] {
+  const refs: EntityConnectionRef[] = [];
+  for (const relationship of diagram.relationships) {
+    for (const connection of relationship.connections) {
+      if (connection.entityId === entityId) {
+        refs.push({ relationship, connection });
+      }
+    }
+  }
+  return refs;
+}
+
+/**
+ * Formata uma cardinalidade na notação clássica `(min,max)`.
+ */
+export function formatCardinality(cardinality: Cardinality): string {
+  return `(${cardinality.min},${cardinality.max})`;
 }
