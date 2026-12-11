@@ -1,0 +1,67 @@
+.canvasWrapper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.svgPanning {
+  cursor: grabbing;
+}
+
+.svgConnectMode {
+  cursor: crosshair;
+}
+
+.nodeGroup {
+  cursor: move;
+}
+
+.nodeGroup:focus-visible {
+  outline: none;
+}
+
+.nodeGroupConnectable {
+  cursor: pointer;
+}
+
+.selectionRing {
+  fill: none;
+  stroke: var(--color-entity);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.connectSourceRing {
+  fill: none;
+  stroke: var(--color-relationship);
+  stroke-width: 2.5;
+}
+
+.cardinalityBadgeBg {
+  fill: var(--bg-canvas);
+  fill-opacity: 0.9;
+}
+
+.hintOverlay {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
