@@ -4,6 +4,12 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [Não lançado]
+
+### Adicionado
+- Geometria pura de grade, âncoras nas bordas de retângulos e losangos, posicionamento de cardinalidades e curvas de auto-relacionamento (`src/core/geometry/layout.ts`).
+- Estado de sessão da aplicação com histórico undo/redo, seleção, viewport (pan/zoom) e diagrama inicial de exemplo (`src/app/store.ts`, `src/app/sampleDiagram.ts`).
+
 ## [0.2.0] - 2026-12-11
 
 ### Adicionado
