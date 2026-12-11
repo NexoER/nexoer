@@ -9,6 +9,7 @@ import {
   disconnectEntityFromRelationship,
   getEntityById,
   getNextNodePosition,
+  getNextUniqueName,
   getRelationshipById,
   moveAttribute,
   moveEntity,
@@ -19,6 +20,7 @@ import {
   removeRelationship,
   removeSpecialization,
   renameDiagram,
+  snapPosition,
   updateAttribute,
   updateConnection,
   updateEntity,
@@ -27,8 +29,14 @@ import {
   type Position,
 } from '../core/index.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
-import { useAppSession, type Selection, type SelectionKind } from '../app/store.ts';
+import {
+  selectionExists,
+  useAppSession,
+  type Selection,
+  type SelectionKind,
+} from '../app/store.ts';
 import { HeuserCanvas } from './canvas/HeuserCanvas.tsx';
+import { DraftTextInput } from './components/DraftTextInput.tsx';
 import { QuickEditBar } from './panels/QuickEditBar.tsx';
 import { Toolbar } from './panels/Toolbar.tsx';
 import styles from './App.module.css';
@@ -37,6 +45,12 @@ function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+function canBackspaceDeleteTarget(target: EventTarget | null): boolean {
+  if (target === null) return false;
+  if (target === document.body) return true;
+  return target instanceof SVGElement;
 }
 
 export function App() {
@@ -53,6 +67,7 @@ export function App() {
     viewport,
     panBy,
     zoomBy,
+    zoomAt,
     resetViewport,
     snapEnabled,
     toggleSnap,
@@ -64,7 +79,16 @@ export function App() {
 
   const [connectMode, setConnectMode] = useState(false);
   const [connectSource, setConnectSource] = useState<Selection | null>(null);
+  const [connectWarning, setConnectWarning] = useState<string | null>(null);
   const isDark = theme === 'dark';
+
+  const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
+
+  useEffect(() => {
+    if (connectSource !== null && validConnectSource === null) {
+      setConnectSource(null);
+    }
+  }, [connectSource, validConnectSource]);
 
   const handleDeleteSelected = useCallback(() => {
     if (!selection) return;
@@ -102,7 +126,10 @@ export function App() {
         return;
       }
 
-      if (event.key === 'Delete' || event.key === 'Backspace') {
+      if (
+        event.key === 'Delete' ||
+        (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
+      ) {
         if (selection) {
           event.preventDefault();
           handleDeleteSelected();
@@ -113,6 +140,7 @@ export function App() {
       if (event.key === 'Escape') {
         setConnectMode(false);
         setConnectSource(null);
+        setConnectWarning(null);
         clearSelection();
       }
     };
@@ -121,18 +149,29 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [clearSelection, handleDeleteSelected, redo, selection, undo]);
 
+  const getViewportSpawnOrigin = (): Position => {
+    return snapPosition({
+      x: (340 - viewport.panX) / viewport.zoom,
+      y: (220 - viewport.panY) / viewport.zoom,
+    });
+  };
+
   const handleAddEntity = () => {
     const id = createId('ent');
     const existingPositions = [
       ...diagram.entities.map((e) => e.position),
       ...diagram.relationships.map((r) => r.position),
     ];
-    const pos = getNextNodePosition(existingPositions, { x: 160, y: 160 });
-    const name = `Entidade_${diagram.entities.length + 1}`;
+    const pos = getNextNodePosition(existingPositions, getViewportSpawnOrigin());
+    const name = getNextUniqueName(
+      'Entidade',
+      diagram.entities.map((e) => e.name),
+    );
     dispatch((current) => addEntity(current, { id, name, position: pos }));
     setSelection({ kind: 'entity', id });
     setConnectMode(false);
     setConnectSource(null);
+    setConnectWarning(null);
   };
 
   const handleAddRelationship = () => {
@@ -141,12 +180,17 @@ export function App() {
       ...diagram.entities.map((e) => e.position),
       ...diagram.relationships.map((r) => r.position),
     ];
-    const pos = getNextNodePosition(existingPositions, { x: 380, y: 180 });
-    const name = `Relacao_${diagram.relationships.length + 1}`;
+    const origin = getViewportSpawnOrigin();
+    const pos = getNextNodePosition(existingPositions, { x: origin.x + 180, y: origin.y });
+    const name = getNextUniqueName(
+      'Relacao',
+      diagram.relationships.map((r) => r.name),
+    );
     dispatch((current) => addRelationship(current, { id, name, position: pos }));
     setSelection({ kind: 'relationship', id });
     setConnectMode(false);
     setConnectSource(null);
+    setConnectWarning(null);
   };
 
   const handleAddAttribute = () => {
@@ -163,18 +207,24 @@ export function App() {
 
     const ownerAttrs = diagram.attributes.filter((a) => a.ownerId === selection.id);
     const id = createId('attr');
+    const col = ownerAttrs.length % 4;
+    const row = Math.floor(ownerAttrs.length / 4);
     const pos: Position = {
-      x: ownerPos.x - 40 + ownerAttrs.length * 40,
-      y: ownerPos.y - 80,
+      x: ownerPos.x - 60 + col * 60,
+      y: ownerPos.y - 80 - row * 40,
     };
 
+    const name = getNextUniqueName(
+      'attr',
+      ownerAttrs.map((a) => a.name),
+    );
     const ownerKind = selection.kind;
     dispatch((current) =>
       addAttribute(current, {
         id,
         ownerId: selection.id,
         ownerKind,
-        name: `attr_${ownerAttrs.length + 1}`,
+        name,
         position: pos,
       }),
     );
@@ -217,18 +267,25 @@ export function App() {
   };
 
   const handleConnectClick = (kind: 'entity' | 'relationship', id: string) => {
-    if (!connectSource) {
+    if (!validConnectSource) {
       setConnectSource({ kind, id });
+      setConnectWarning(null);
       return;
     }
 
-    if (connectSource.kind === kind) {
+    if (validConnectSource.kind === kind) {
       setConnectSource({ kind, id });
+      setConnectWarning(
+        kind === 'entity'
+          ? 'Origem trocada. Agora clique em um Relacionamento (losango) para ligar à Entidade.'
+          : 'Origem trocada. Agora clique em uma Entidade (retângulo) para ligar ao Relacionamento.',
+      );
       return;
     }
 
-    const entityId = connectSource.kind === 'entity' ? connectSource.id : id;
-    const relationshipId = connectSource.kind === 'relationship' ? connectSource.id : id;
+    const entityId = validConnectSource.kind === 'entity' ? validConnectSource.id : id;
+    const relationshipId =
+      validConnectSource.kind === 'relationship' ? validConnectSource.id : id;
 
     dispatch((current) =>
       connectEntityToRelationship(current, {
@@ -239,13 +296,16 @@ export function App() {
     );
     setSelection({ kind: 'relationship', id: relationshipId });
     setConnectSource(null);
-    setConnectMode(false);
+    setConnectWarning(null);
   };
 
   const handleToggleConnectMode = () => {
     setConnectMode((prev) => {
       const next = !prev;
-      if (!next) setConnectSource(null);
+      if (!next) {
+        setConnectSource(null);
+      }
+      setConnectWarning(null);
       return next;
     });
   };
@@ -257,15 +317,12 @@ export function App() {
           <img src="./logo.svg" alt="" className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
           <span className={styles.badge}>v0.3.0</span>
-          <input
-            type="text"
+          <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
+            resetKey={diagram.id}
             value={diagram.name}
-            onChange={(e) => {
-              const value = e.target.value;
-              dispatch((current) => renameDiagram(current, value));
-            }}
+            onCommit={(name) => dispatch((current) => renameDiagram(current, name))}
           />
         </div>
 
@@ -306,11 +363,13 @@ export function App() {
           loadDiagram(createStarterDiagram());
           setConnectMode(false);
           setConnectSource(null);
+          setConnectWarning(null);
         }}
         onNewDiagram={() => {
           resetToEmptyDiagram();
           setConnectMode(false);
           setConnectSource(null);
+          setConnectWarning(null);
         }}
       />
 
@@ -321,17 +380,19 @@ export function App() {
           viewport={viewport}
           snapEnabled={snapEnabled}
           connectMode={connectMode}
-          connectSource={connectSource}
+          connectSource={validConnectSource}
+          connectWarning={connectWarning}
           onSelect={setSelection}
           onMoveNode={handleMoveNode}
           onPanBy={panBy}
-          onZoomBy={zoomBy}
+          onZoomAt={zoomAt}
           onConnectClick={handleConnectClick}
         />
 
         <QuickEditBar
           diagram={diagram}
           selection={selection}
+          onSelectNode={setSelection}
           onUpdateEntity={(entityId, patch) =>
             dispatch((current) => updateEntity(current, entityId, patch))
           }

@@ -27,7 +27,9 @@
 }
 
 .nodeGroup:focus-visible {
-  outline: none;
+  outline: 2.5px solid var(--color-entity);
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .nodeGroupConnectable {
@@ -49,13 +51,14 @@
 
 .cardinalityBadgeBg {
   fill: var(--bg-canvas);
-  fill-opacity: 0.9;
+  fill-opacity: 0.92;
 }
 
 .hintOverlay {
   position: absolute;
   left: 14px;
   bottom: 14px;
+  max-width: calc(100% - 28px);
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface);
@@ -64,4 +67,10 @@
   font-size: 0.78rem;
   color: var(--text-secondary);
   pointer-events: none;
+}
+
+.hintWarning {
+  border-color: var(--color-warning);
+  background-color: var(--color-warning-soft);
+  color: var(--text-primary);
 }

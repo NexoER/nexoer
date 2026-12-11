@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   formatCardinality,
   getEntityById,
@@ -11,8 +12,10 @@ import {
   type UpdateEntityPatch,
   type UpdateRelationshipPatch,
   type UpdateSpecializationPatch,
+  type ValidationTargetKind,
 } from '../../core/index.ts';
-import type { Selection } from '../../app/store.ts';
+import type { Selection, SelectionKind } from '../../app/store.ts';
+import { DraftTextInput } from '../components/DraftTextInput.tsx';
 import styles from './QuickEditBar.module.css';
 
 const CARDINALITY_OPTIONS: readonly { readonly value: string; readonly cardinality: Cardinality }[] = [
@@ -25,6 +28,7 @@ const CARDINALITY_OPTIONS: readonly { readonly value: string; readonly cardinali
 export interface QuickEditBarProps {
   readonly diagram: ConceptualDiagram;
   readonly selection: Selection | null;
+  readonly onSelectNode: (selection: Selection) => void;
   readonly onUpdateEntity: (entityId: string, patch: UpdateEntityPatch) => void;
   readonly onUpdateAttribute: (attributeId: string, patch: UpdateAttributePatch) => void;
   readonly onUpdateRelationship: (relationshipId: string, patch: UpdateRelationshipPatch) => void;
@@ -40,9 +44,19 @@ export interface QuickEditBarProps {
   ) => void;
 }
 
+function isSelectableKind(kind: ValidationTargetKind): kind is SelectionKind {
+  return (
+    kind === 'entity' ||
+    kind === 'relationship' ||
+    kind === 'attribute' ||
+    kind === 'specialization'
+  );
+}
+
 export function QuickEditBar({
   diagram,
   selection,
+  onSelectNode,
   onUpdateEntity,
   onUpdateAttribute,
   onUpdateRelationship,
@@ -67,8 +81,15 @@ export function QuickEditBar({
       ? diagram.specializations.find((s) => s.id === selection.id)
       : undefined;
 
-  const readings = readDiagramCardinalities(diagram);
-  const issues = validateDiagram(diagram);
+  const readings = useMemo(() => readDiagramCardinalities(diagram), [diagram]);
+  const issues = useMemo(() => validateDiagram(diagram), [diagram]);
+
+  const attrOwnerEntity =
+    selectedAttribute?.ownerKind === 'entity'
+      ? getEntityById(diagram, selectedAttribute.ownerId)
+      : undefined;
+  const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
+  const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
 
   return (
     <aside className={styles.panel} aria-label="Inspetor e validação didática">
@@ -85,11 +106,11 @@ export function QuickEditBar({
           <>
             <label className={styles.field}>
               <span className={styles.label}>Nome da entidade</span>
-              <input
-                type="text"
+              <DraftTextInput
                 className={styles.input}
+                resetKey={selectedEntity.id}
                 value={selectedEntity.name}
-                onChange={(e) => onUpdateEntity(selectedEntity.id, { name: e.target.value })}
+                onCommit={(name) => onUpdateEntity(selectedEntity.id, { name })}
               />
             </label>
 
@@ -136,35 +157,47 @@ export function QuickEditBar({
           <>
             <label className={styles.field}>
               <span className={styles.label}>Nome do atributo</span>
-              <input
-                type="text"
+              <DraftTextInput
                 className={styles.input}
+                resetKey={selectedAttribute.id}
                 value={selectedAttribute.name}
-                onChange={(e) => onUpdateAttribute(selectedAttribute.id, { name: e.target.value })}
+                onCommit={(name) => onUpdateAttribute(selectedAttribute.id, { name })}
               />
             </label>
 
-            <label className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                checked={selectedAttribute.isIdentifier}
-                onChange={(e) =>
-                  onUpdateAttribute(selectedAttribute.id, { isIdentifier: e.target.checked })
-                }
-              />
-              <span>Identificador (●)</span>
-            </label>
+            {isEntityAttribute && (
+              <>
+                <label
+                  className={`${styles.checkboxRow} ${!canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedAttribute.isIdentifier}
+                    disabled={!canUseIdentifier}
+                    onChange={(e) =>
+                      onUpdateAttribute(selectedAttribute.id, { isIdentifier: e.target.checked })
+                    }
+                  />
+                  <span>
+                    Identificador (●){!canUseIdentifier ? ' — entidade fraca usa chave parcial' : ''}
+                  </span>
+                </label>
 
-            <label className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                checked={selectedAttribute.isPartialKey}
-                onChange={(e) =>
-                  onUpdateAttribute(selectedAttribute.id, { isPartialKey: e.target.checked })
-                }
-              />
-              <span>Chave parcial (entidade fraca)</span>
-            </label>
+                <label
+                  className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedAttribute.isPartialKey}
+                    disabled={selectedAttribute.isIdentifier}
+                    onChange={(e) =>
+                      onUpdateAttribute(selectedAttribute.id, { isPartialKey: e.target.checked })
+                    }
+                  />
+                  <span>Chave parcial (entidade fraca)</span>
+                </label>
+              </>
+            )}
 
             <label className={styles.checkboxRow}>
               <input
@@ -177,10 +210,13 @@ export function QuickEditBar({
               <span>Multivalorado (1,n)</span>
             </label>
 
-            <label className={styles.checkboxRow}>
+            <label
+              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
+            >
               <input
                 type="checkbox"
                 checked={selectedAttribute.isOptional}
+                disabled={selectedAttribute.isIdentifier}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isOptional: e.target.checked })
                 }
@@ -188,10 +224,13 @@ export function QuickEditBar({
               <span>Opcional (0,1)</span>
             </label>
 
-            <label className={styles.checkboxRow}>
+            <label
+              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
+            >
               <input
                 type="checkbox"
                 checked={selectedAttribute.isDerived}
+                disabled={selectedAttribute.isIdentifier}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isDerived: e.target.checked })
                 }
@@ -205,13 +244,11 @@ export function QuickEditBar({
           <>
             <label className={styles.field}>
               <span className={styles.label}>Nome do relacionamento</span>
-              <input
-                type="text"
+              <DraftTextInput
                 className={styles.input}
+                resetKey={selectedRelationship.id}
                 value={selectedRelationship.name}
-                onChange={(e) =>
-                  onUpdateRelationship(selectedRelationship.id, { name: e.target.value })
-                }
+                onCommit={(name) => onUpdateRelationship(selectedRelationship.id, { name })}
               />
             </label>
 
@@ -273,14 +310,15 @@ export function QuickEditBar({
 
                     <label className={styles.field}>
                       <span className={styles.label}>Papel (opcional)</span>
-                      <input
-                        type="text"
+                      <DraftTextInput
                         className={styles.input}
+                        resetKey={conn.id}
+                        allowEmpty
                         placeholder="ex.: gestor"
                         value={conn.role ?? ''}
-                        onChange={(e) =>
+                        onCommit={(role) =>
                           onUpdateConnection(selectedRelationship.id, conn.id, {
-                            role: e.target.value || null,
+                            role: role || null,
                           })
                         }
                       />
@@ -367,33 +405,49 @@ export function QuickEditBar({
         )}
       </section>
 
-      <section className={styles.section}>
+      <section className={styles.section} aria-live="polite">
         <h2 className={styles.heading}>Validador didático ({issues.length})</h2>
         {issues.length === 0 ? (
           <span className={styles.okBadge}>Nenhum problema encontrado</span>
         ) : (
-          issues.map((issue) => {
-            const severityClass =
-              issue.severity === 'error'
-                ? styles.issueError
-                : issue.severity === 'warning'
-                  ? styles.issueWarning
-                  : styles.issueInfo;
-            const prefix =
-              issue.severity === 'error'
-                ? 'Erro'
-                : issue.severity === 'warning'
-                  ? 'Aviso'
-                  : 'Dica';
-            return (
-              <div key={issue.id} className={`${styles.issueCard} ${severityClass}`}>
-                <span className={styles.issueTitle}>
-                  [{prefix}] {issue.title}
-                </span>
-                <p className={styles.issueSuggestion}>{issue.suggestion}</p>
-              </div>
-            );
-          })
+          <ul className={styles.issueList}>
+            {issues.map((issue) => {
+              const severityClass =
+                issue.severity === 'error'
+                  ? styles.issueError
+                  : issue.severity === 'warning'
+                    ? styles.issueWarning
+                    : styles.issueInfo;
+              const prefix =
+                issue.severity === 'error'
+                  ? 'Erro'
+                  : issue.severity === 'warning'
+                    ? 'Aviso'
+                    : 'Dica';
+              const targetKind = issue.targetKind;
+              const selectable = isSelectableKind(targetKind);
+
+              return (
+                <li key={issue.id}>
+                  <button
+                    type="button"
+                    className={`${styles.issueButton} ${severityClass}`}
+                    disabled={!selectable}
+                    onClick={() => {
+                      if (selectable) {
+                        onSelectNode({ kind: targetKind, id: issue.targetId });
+                      }
+                    }}
+                  >
+                    <span className={styles.issueTitle}>
+                      [{prefix}] {issue.title}
+                    </span>
+                    <p className={styles.issueSuggestion}>{issue.suggestion}</p>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
     </aside>
