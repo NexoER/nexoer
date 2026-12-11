@@ -12,6 +12,15 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 - Canvas SVG interativo na notação Heuser/brModelo com suporte a entidades (forte, fraca, associativa), relacionamentos (normal e identificador), pirulitos (`○`/`●`, chave parcial, derivado, opcional, multivalorado), especialização/generalização e auto-relacionamentos (`src/ui/canvas/HeuserCanvas.tsx`).
 - Barra de ferramentas, painel de edição rápida com leitura natural e validador didático ao vivo, além de atalhos de teclado (`Ctrl+Z`, `Ctrl+Y`, `Delete`, `Esc`).
 
+### Corrigido
+- Edição de nomes com rascunho local (`DraftTextInput`), permitindo digitar espaços, limpar campos sem travar e gravar uma única entrada no histórico ao confirmar.
+- Movimentação em cascata mantendo atributos, sub-atributos e o par entidade associativa / relacionamento encapsulado juntos ao arrastar.
+- Representação da entidade associativa envolvendo o losango na notação Heuser/brModelo, sufixo `(0,n)` para atributo opcional multivalorado e linha dupla real na especialização total.
+- Zoom ancorado sob o cursor com sensibilidade suavizada no scroll, largura dinâmica para nomes longos e criação de nós no centro da área visível com nomes únicos.
+- Limpeza automática de seleção e origem de conexão após `Ctrl+Z` ou exclusão, além de preservação do histórico ao usar `Novo` ou `Exemplo`.
+- Validação e serialização reforçadas contra ciclos em sub-atributos, ciclos indiretos em especializações, colisões de ID e regras de entidade fraca/identificador.
+- Acessibilidade: foco visível por teclado nos nós do canvas, `aria-pressed`, movimentação pelas setas, `aria-label` em português, contraste WCAG AA na leitura de relacionamentos e avisos do validador clicáveis.
+
 ## [0.2.0] - 2026-12-11
 
 ### Adicionado
