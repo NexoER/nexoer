@@ -56,3 +56,13 @@ export {
   type UpdateRelationshipPatch,
   type UpdateSpecializationPatch,
 } from './commands/commands.ts';
+
+export {
+  canRedo,
+  canUndo,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type HistoryState,
+} from './commands/history.ts';

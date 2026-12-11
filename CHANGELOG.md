@@ -4,6 +4,13 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [Não lançado]
+
+### Adicionado
+- Modelo semântico EER completo na notação Heuser/brModelo (`src/core/model/`), cobrindo entidades (forte, fraca, associativa), atributos (identificador, chave parcial, composto, multivalorado, derivado, opcional), relacionamentos com cardinalidades `(min,max)` e papéis, além de especialização/generalização.
+- Comandos imutáveis para criar, editar, mover, conectar e remover elementos em cascata (`src/core/commands/commands.ts`).
+- Pilha genérica de histórico undo/redo (`src/core/commands/history.ts`).
+
 ## [0.1.0] - 2026-12-11
 
 ### Adicionado
