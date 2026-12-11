@@ -1,45 +1,49 @@
 # NexoER
 
-Modelador de dados open-source pensado para **aprendizado, ensino em sala de aula e uso diário**.
+Editor aberto de modelagem de dados para uso em sala de aula, estudos e projetos do dia a dia.
 
-> **Status:** `v0.1.0` — Fundação do projeto. O foco do ciclo `1.0.0` é o **Modelo Conceitual (EER)** na notação **Heuser / brModelo**.
+Versão atual: `v0.1.0` (fundação do projeto). A versão `1.0.0` foca no **Modelo Conceitual (EER)** usando a notação de Heuser (a mesma adotada pelo brModelo).
 
-## Por que o NexoER existe?
+Demo publicada: https://nexoer.github.io/nexoer/
 
-Ferramentas clássicas como o brModelo padronizaram o ensino de modelagem conceitual no Brasil, mas ficaram paradas no tempo. O **NexoER** nasce como uma alternativa web moderna, gratuita, sem servidor e instalável como PWA offline — unindo um canvas fluido ao apoio pedagógico em tempo real.
+## Por que o NexoER existe
 
-## Escopo da v1.0.0 (Modelo Conceitual EER)
+O brModelo ajudou a consolidar o ensino de modelagem de dados no Brasil, mas parou de receber atualizações e atrapalha no uso diário. Alunos esbarram em problemas de instalação, interface antiga e pouca orientação na hora de errar uma cardinalidade.
 
-- **Notação Heuser / brModelo:** entidades (forte, fraca, associativa), relacionamentos (binário, ternário, auto-relacionamento, identificador), atributos em "pirulito" (`○` / `●`, composto, multivalorado, derivado, opcional), especialização/generalização (total/parcial, exclusiva/sobreposta) e cardinalidades `(min, max)`.
-- **Leitura em frase natural:** tradução automática das cardinalidades para frases em português claro para ajudar alunos a validar o modelo.
-- **Validador didático em tempo real:** aponta erros comuns de modelagem explicando o motivo e como corrigir.
-- **100% Web + PWA Offline:** roda direto no navegador sem backend, com auto-save local e exportação para **PNG**, **SVG** e **JSON** (`.nexoer.json`).
+O NexoER resolve isso rodando direto no navegador, sem precisar de servidor e com suporte a uso offline (PWA). Enquanto você desenha, a ferramenta explica as relações em português claro e aponta falhas comuns de modelagem.
+
+## O que entra na v1.0.0 (Modelo Conceitual EER)
+
+- **Notação Heuser / brModelo:** entidades (forte, fraca, associativa), relacionamentos (binário, ternário, auto-relacionamento, identificador), atributos em pirulito (`○` / `●`, composto, multivalorado, derivado, opcional), especialização/generalização (total/parcial, exclusiva/sobreposta) e cardinalidades `(min, max)`.
+- **Leitura em frase natural:** tradução das cardinalidades para frases em português simples para conferir se o modelo faz sentido.
+- **Validador didático em tempo real:** avisa sobre erros comuns de modelagem explicando o porquê e como corrigir.
+- **Uso sem servidor e exportação:** salvamento automático no navegador (PWA offline) e exportação em PNG, SVG e JSON (`.nexoer.json`).
 
 ## Arquitetura
 
-O projeto segue **Clean / Hexagonal enxuta + Fluxo Unidirecional por Comandos**, mantendo o domínio EER (`src/core/`) totalmente isolado de React e DOM. Veja os detalhes em [docs/arquitetura.md](docs/arquitetura.md).
+O código segue Clean / Hexagonal enxuta com fluxo unidirecional por comandos. Todo o domínio EER fica em `src/core/`, sem depender de React nem do navegador. Os detalhes estão em [docs/arquitetura.md](docs/arquitetura.md).
 
 ## Como rodar localmente
 
-Pré-requisitos: Node.js 22+ e npm.
+Pré-requisitos: Node.js 22 ou superior e npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Outros comandos úteis:
+Outros comandos:
 
 ```bash
-npm run typecheck   # Checagem estrita de tipos TypeScript
-npm test            # Executa os testes unitários (Vitest)
-npm run build       # Gera o build de produção em dist/
+npm run typecheck   # Checa tipos TypeScript
+npm test            # Roda os testes unitários (Vitest)
+npm run build       # Gera os arquivos de produção em dist/
 ```
 
 ## Contribuindo
 
-Contribuições são muito bem-vindas! Leia [CONTRIBUTING.md](CONTRIBUTING.md) antes de abrir seu primeiro Pull Request.
+Veja as orientações de branch, testes e estilo em [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licença
 
-Distribuído sob a licença [MIT](LICENSE).
+[MIT](LICENSE)

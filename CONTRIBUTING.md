@@ -1,27 +1,27 @@
 # Contribuindo com o NexoER
 
-Obrigado pelo interesse em ajudar a construir uma ferramenta aberta de modelagem de dados para estudantes e professores!
+Este guia reúne o que você precisa saber antes de enviar código ou documentação para o projeto.
 
-## Arquitetura e regras essenciais
+## Arquitetura e regras do código
 
-Antes de codar, leia [docs/arquitetura.md](docs/arquitetura.md). A regra de ouro do projeto é:
+Leia [docs/arquitetura.md](docs/arquitetura.md) antes de mexer na estrutura. Alguns pontos não mudam:
 
-- **`src/core/` é TypeScript puro:** nunca importe `react`, `react-dom` ou APIs do navegador (`window`, `document`, `localStorage`) dentro do núcleo de domínio. Isso garante testes rápidos e abre caminho para futuras camadas (Modelo Lógico na `2.0.0` e Físico na `3.0.0`).
-- **Idioma:** código, tipos, funções e identificadores em inglês; interface do usuário, documentação e mensagens de commit em português (PT-BR).
-- **Acessibilidade:** nunca comunique estados (seleção, erro, aviso, tipo) apenas por cor — combine forma, texto, ícone ou atributo ARIA.
+- **`src/core/` é TypeScript puro:** não importe `react`, `react-dom` nem APIs do navegador (`window`, `document`, `localStorage`) dentro do núcleo. Isso mantém os testes rápidos e prepara o terreno para o Modelo Lógico (`2.0.0`) e o Físico (`3.0.0`).
+- **Idioma:** código, tipos, funções e identificadores em inglês. Interface, documentação e mensagens de commit em português (PT-BR), com textos claros e diretos (sem jargão artificial ou frases infladas).
+- **Acessibilidade:** nenhum estado (seleção, erro, aviso, tipo de atributo) pode depender só de cor. Combine forma, texto, ícone ou atributo ARIA.
 
-## Fluxo de contribuição
+## Como enviar mudanças
 
 1. Crie uma branch a partir da `main` (ex.: `feat/entidade-fraca`, `fix/atalho-zoom`).
-2. Faça commits seguindo [Conventional Commits](https://www.conventionalcommits.org/pt-br/):
+2. Escreva commits seguindo [Conventional Commits](https://www.conventionalcommits.org/pt-br/):
    - `feat:` nova funcionalidade
    - `fix:` correção de bug
    - `docs:` documentação
    - `refactor:` refatoração sem mudança de comportamento
    - `test:` adição ou ajuste de testes
-   - `chore:` manutenção, build, dependências
-3. Escreva testes Vitest (`*.test.ts`) ao lado dos módulos alterados em `src/core/` e `src/app/`.
-4. Antes de abrir o Pull Request, garanta que todos os checks passam:
+   - `chore:` manutenção, build ou dependências
+3. Adicione testes Vitest (`*.test.ts`) ao lado dos arquivos alterados em `src/core/` e `src/app/`.
+4. Rode todas as verificações antes de abrir o Pull Request:
 
 ```bash
 npm run typecheck
@@ -31,4 +31,4 @@ npm run build
 
 ## Versionamento
 
-Seguimos **SemVer (`major.minor.patch`)** e registramos mudanças relevantes no [CHANGELOG.md](CHANGELOG.md).
+O projeto segue **SemVer (`major.minor.patch`)**. Mudanças visíveis para quem usa ou desenvolve entram no [CHANGELOG.md](CHANGELOG.md).

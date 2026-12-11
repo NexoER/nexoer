@@ -1,10 +1,10 @@
-# Arquitetura e Design System — NexoER
+# Arquitetura e Design System do NexoER
 
-Este documento define o padrão arquitetural e visual seguido pelo **NexoER**.
+Este documento descreve a organização do código e as decisões visuais seguidas pelo projeto.
 
 ## 1. Arquitetura de Software
 
-O NexoER adota uma **Arquitetura Clean / Hexagonal enxuta combinada com Fluxo Unidirecional por Comandos**.
+O NexoER usa **Clean / Hexagonal enxuta com Fluxo Unidirecional por Comandos**.
 
 ```text
 src/
@@ -13,9 +13,9 @@ src/
 │   ├── commands/  # Operações imutáveis (AddEntity, MoveNode, SetCardinality...)
 │   ├── geometry/  # Cálculos de âncoras, snap à grade e posicionamento
 │   ├── semantics/ # Leitura em frase natural e validador didático
-│   └── io/        # Serialização/validação do formato .nexoer.json
+│   └── io/        # Serialização e validação do formato .nexoer.json
 ├── app/           # Camada de aplicação (estado, histórico undo/redo, portas)
-└── ui/            # Adaptador de apresentação (React + SVG interativo + CSS)
+└── ui/            # Camada visual (React + SVG interativo + CSS)
     ├── tokens/    # Design Tokens (claro/escuro) e estilos base
     ├── canvas/    # Renderizadores SVG (notação Heuser/brModelo)
     ├── panels/    # Barra de ferramentas, inspetor e validador
@@ -24,14 +24,14 @@ src/
 
 ### Regras de dependência
 
-- **`src/core/`** não importa nada de `src/app/` nem de `src/ui/`, e não usa APIs do navegador.
-- **`src/app/`** depende de `src/core/` e define portas (ex.: persistência local, exportação de imagem) sem acoplar o domínio ao browser.
-- **`src/ui/`** consome `src/app/` e `src/core/`, despachando comandos em vez de mutar o diagrama diretamente.
-- **Modelo semântico desacoplado:** os dados do diagrama guardam *o que o modelo significa* (entidades, atributos, relacionamentos, cardinalidades, especializações) separados do estilo visual, permitindo adicionar outras notações (como elipses clássicas de Peter Chen) no futuro sem quebrar arquivos salvos.
+- **`src/core/`** não importa nada de `src/app/` nem de `src/ui/`, e não acessa APIs do navegador.
+- **`src/app/`** depende de `src/core/` e define as portas de integração (como persistência local e exportação de imagem) sem prender o domínio ao browser.
+- **`src/ui/`** consome `src/app/` e `src/core/`, disparando comandos em vez de alterar o diagrama diretamente.
+- **Modelo semântico desacoplado:** os dados guardam o significado do diagrama (entidades, atributos, relacionamentos, cardinalidades, especializações) separado do estilo visual. Isso permite adicionar outras notações no futuro, como as elipses clássicas de Peter Chen, sem quebrar arquivos antigos.
 
-## 2. Design System — "Estúdio Técnico Limpo"
+## 2. Design System: Estúdio Técnico Limpo
 
-Inspirado em ferramentas técnicas modernas (Figma / Linear) com foco em legibilidade para sala de aula e projeção em datashow.
+O visual prioriza contraste alto e leitura fácil tanto na tela do notebook quanto projetado em sala de aula.
 
 ### Paleta e Tokens Semânticos
 
@@ -55,6 +55,6 @@ Inspirado em ferramentas técnicas modernas (Figma / Linear) com foco em legibil
 
 ### Acessibilidade
 
-- **Nunca depender apenas de cor:** todo estado visual (chave identificadora `●` vs comum `○`, erro vs aviso, entidade fraca vs forte) é reforçado por forma, símbolo, texto ou atributo ARIA.
+- **Não depender apenas de cor:** estados visuais (chave identificadora `●` vs atributo comum `○`, erro vs aviso, entidade fraca vs forte) usam forma, símbolo, texto ou atributo ARIA em conjunto com a cor.
 - **Navegação por teclado:** `:focus-visible` explícito em todos os controles interativos.
-- **Suporte nativo a tema claro e escuro:** alternância manual com persistência e respeito à preferência do sistema (`prefers-color-scheme`).
+- **Tema claro e escuro:** alternância manual salva localmente, respeitando a preferência do sistema (`prefers-color-scheme`) por padrão.
