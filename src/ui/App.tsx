@@ -256,7 +256,7 @@ export function App() {
         <div className={styles.brand}>
           <img src="./logo.svg" alt="" className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v0.2.0</span>
+          <span className={styles.badge}>v0.3.0</span>
           <input
             type="text"
             className={styles.diagramNameInput}
