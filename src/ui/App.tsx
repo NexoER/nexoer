@@ -11,7 +11,7 @@ export function App() {
         <div className={styles.brand}>
           <img src="./logo.svg" alt="" className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v0.1.0</span>
+          <span className={styles.badge}>v0.2.0</span>
           <span className={styles.diagramTitle}>· {diagram.name}</span>
         </div>
 
@@ -199,8 +199,8 @@ export function App() {
           </svg>
 
           <p className={styles.legend}>
-            Núcleo puro pronto em <code>src/core/</code>. Na próxima fase entram os comandos imutáveis, o
-            leitor em frase natural, o validador didático e o canvas interativo completo.
+            Núcleo EER completo pronto em <code>src/core/</code> (modelo, comandos, undo/redo, leitura
+            natural, validador e <code>.nexoer.json</code>). Na próxima fase entra o canvas SVG interativo.
           </p>
         </section>
       </main>
