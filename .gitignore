@@ -1,0 +1,26 @@
+# Privado (não vai para o repositório público)
+_local/
+
+# Dependências e build
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Ambiente e arquivos locais
+.env
+.env.*
+*.local
+
+# Planilhas, bancos e chaves (prevenção)
+*.xlsx
+*.xls
+*.ods
+*.sqlite
+*.db
+*.key
+*.pem
+
+# Sistema
+.DS_Store
+Thumbs.db

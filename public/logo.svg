@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="NexoER">
+  <!-- Retângulo arredondado esquerdo (Entidade — Azul-Cobalto) -->
+  <rect x="8" y="10" width="14" height="44" rx="4" fill="#2563EB" />
+  <!-- Conector diagonal formando o N -->
+  <path d="M18 16L44 48" stroke="#0F172A" stroke-opacity="0.2" stroke-width="10" stroke-linecap="round" />
+  <path d="M18 16L44 48" stroke="#2563EB" stroke-width="7.5" stroke-linecap="round" />
+  <!-- Haste direita + Losango (Relacionamento — Teal) -->
+  <rect x="42" y="10" width="14" height="44" rx="4" fill="#0D9488" fill-opacity="0.16" />
+  <path d="M49 12L58 32L49 52L40 32Z" fill="#0D9488" />
+  <!-- Ponto de nexo central -->
+  <circle cx="31" cy="32" r="4" fill="#FFFFFF" stroke="#0D9488" stroke-width="2.5" />
+</svg>
