@@ -1,5 +1,6 @@
 import {
   createId,
+  type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
   type ConceptualAttribute,
@@ -124,11 +125,15 @@ export interface ConnectEntityInput {
   readonly entityId: string;
   readonly cardinality?: Cardinality;
   readonly role?: string;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
 }
 
 export interface UpdateConnectionPatch {
   readonly cardinality?: Cardinality;
   readonly role?: string | null;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
 }
 
 export interface AddSpecializationInput {
@@ -565,11 +570,20 @@ export function connectEntityToRelationship(
 
   const current = diagram.relationships[relIndex]!;
   const trimmedRole = input.role?.trim();
+  const entityAnchor =
+    input.entityAnchor && input.entityAnchor !== 'auto' ? input.entityAnchor : undefined;
+  const relationshipAnchor =
+    input.relationshipAnchor && input.relationshipAnchor !== 'auto'
+      ? input.relationshipAnchor
+      : undefined;
+
   const connection: RelationshipConnection = {
     id: input.id ?? createId('conn'),
     entityId: input.entityId,
     cardinality: input.cardinality ?? { min: '0', max: 'n' },
     ...(trimmedRole ? { role: trimmedRole } : {}),
+    ...(entityAnchor !== undefined ? { entityAnchor } : {}),
+    ...(relationshipAnchor !== undefined ? { relationshipAnchor } : {}),
   };
 
   const updated: ConceptualRelationship = {
@@ -606,11 +620,26 @@ export function updateConnection(
         ? patch.role.trim() || undefined
         : current.role;
 
+  const nextEntityAnchor =
+    patch.entityAnchor === 'auto'
+      ? undefined
+      : (patch.entityAnchor ?? current.entityAnchor);
+  const nextRelationshipAnchor =
+    patch.relationshipAnchor === 'auto'
+      ? undefined
+      : (patch.relationshipAnchor ?? current.relationshipAnchor);
+
   const updatedConn: RelationshipConnection = {
     id: current.id,
     entityId: current.entityId,
     cardinality: patch.cardinality ?? current.cardinality,
     ...(nextRole !== undefined ? { role: nextRole } : {}),
+    ...(nextEntityAnchor !== undefined && nextEntityAnchor !== 'auto'
+      ? { entityAnchor: nextEntityAnchor }
+      : {}),
+    ...(nextRelationshipAnchor !== undefined && nextRelationshipAnchor !== 'auto'
+      ? { relationshipAnchor: nextRelationshipAnchor }
+      : {}),
   };
 
   const updatedRel: ConceptualRelationship = {

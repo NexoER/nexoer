@@ -1,4 +1,4 @@
-import type { Position } from '../model/diagram.ts';
+import type { AnchorSide, Position } from '../model/diagram.ts';
 
 export const GRID_SIZE = 20;
 export const ENTITY_WIDTH = 140;
@@ -63,6 +63,31 @@ export function getRectAnchor(
 }
 
 /**
+ * Calcula o ponto de ancoragem em um retângulo respeitando um lado manual (se definido).
+ */
+export function getRectAnchorSide(
+  center: Position,
+  width: number,
+  height: number,
+  side: AnchorSide | undefined,
+  target: Position,
+): Position {
+  switch (side) {
+    case 'top':
+      return { x: center.x, y: center.y - height / 2 };
+    case 'right':
+      return { x: center.x + width / 2, y: center.y };
+    case 'bottom':
+      return { x: center.x, y: center.y + height / 2 };
+    case 'left':
+      return { x: center.x - width / 2, y: center.y };
+    case 'auto':
+    case undefined:
+      return getRectAnchor(center, width, height, target);
+  }
+}
+
+/**
  * Calcula a interseção exata do raio `center -> target` com a borda de um losango.
  */
 export function getDiamondAnchor(
@@ -87,6 +112,31 @@ export function getDiamondAnchor(
     x: center.x + dx * t,
     y: center.y + dy * t,
   };
+}
+
+/**
+ * Calcula o vértice de ancoragem em um losango respeitando um lado manual (se definido).
+ */
+export function getDiamondAnchorSide(
+  center: Position,
+  width: number,
+  height: number,
+  side: AnchorSide | undefined,
+  target: Position,
+): Position {
+  switch (side) {
+    case 'top':
+      return { x: center.x, y: center.y - height / 2 };
+    case 'right':
+      return { x: center.x + width / 2, y: center.y };
+    case 'bottom':
+      return { x: center.x, y: center.y + height / 2 };
+    case 'left':
+      return { x: center.x - width / 2, y: center.y };
+    case 'auto':
+    case undefined:
+      return getDiamondAnchor(center, width, height, target);
+  }
 }
 
 /**

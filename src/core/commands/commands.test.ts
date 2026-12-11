@@ -323,4 +323,34 @@ describe('commands', () => {
     // No-op ao mover para a mesma posição
     expect(moveEntity(diagram, 'e_1', { x: 0, y: 0 }, T1)).toBe(diagram);
   });
+
+  it('grava e limpa âncoras manuais nas conexões de relacionamento', () => {
+    let diagram = createEmptyDiagram('Âncoras', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_1', name: 'Cliente', position: { x: 0, y: 0 } }, T1);
+    diagram = addRelationship(diagram, { id: 'r_1', name: 'Faz', position: { x: 200, y: 0 } }, T1);
+    diagram = connectEntityToRelationship(
+      diagram,
+      {
+        id: 'c_1',
+        relationshipId: 'r_1',
+        entityId: 'e_1',
+        entityAnchor: 'top',
+        relationshipAnchor: 'left',
+      },
+      T1,
+    );
+
+    expect(diagram.relationships[0]?.connections[0]?.entityAnchor).toBe('top');
+    expect(diagram.relationships[0]?.connections[0]?.relationshipAnchor).toBe('left');
+
+    diagram = updateConnection(
+      diagram,
+      'r_1',
+      'c_1',
+      { entityAnchor: 'auto', relationshipAnchor: 'bottom' },
+      T1,
+    );
+    expect(diagram.relationships[0]?.connections[0]?.entityAnchor).toBeUndefined();
+    expect(diagram.relationships[0]?.connections[0]?.relationshipAnchor).toBe('bottom');
+  });
 });

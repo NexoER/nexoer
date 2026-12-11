@@ -212,4 +212,47 @@ describe('serializer', () => {
     const huge = ' '.repeat(2 * 1024 * 1024 + 10);
     expect(deserializeDiagram(huge).ok).toBe(false);
   });
+
+  it('preserva e valida âncoras manuais nas conexões durante serialização', () => {
+    const base = buildFullDiagram();
+    const withAnchors = {
+      ...base,
+      relationships: [
+        {
+          ...base.relationships[0]!,
+          connections: [
+            {
+              ...base.relationships[0]!.connections[0]!,
+              entityAnchor: 'top' as const,
+              relationshipAnchor: 'right' as const,
+            },
+            base.relationships[0]!.connections[1]!,
+          ],
+        },
+      ],
+    };
+
+    const roundTrip = deserializeDiagram(serializeDiagram(withAnchors));
+    expect(roundTrip.ok).toBe(true);
+    if (roundTrip.ok) {
+      expect(roundTrip.diagram.relationships[0]?.connections[0]?.entityAnchor).toBe('top');
+      expect(roundTrip.diagram.relationships[0]?.connections[0]?.relationshipAnchor).toBe('right');
+    }
+
+    const invalidAnchor = {
+      ...base,
+      relationships: [
+        {
+          ...base.relationships[0]!,
+          connections: [
+            {
+              ...base.relationships[0]!.connections[0]!,
+              entityAnchor: 'diagonal',
+            },
+          ],
+        },
+      ],
+    };
+    expect(deserializeDiagram(JSON.stringify(invalidAnchor)).ok).toBe(false);
+  });
 });

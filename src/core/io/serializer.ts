@@ -1,5 +1,6 @@
 import {
   CURRENT_SCHEMA_VERSION,
+  type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
   type CardinalityMax,
@@ -28,6 +29,13 @@ const VALID_OWNER_KINDS: ReadonlySet<AttributeOwnerKind> = new Set([
 ]);
 const VALID_CARDINALITY_MIN: ReadonlySet<CardinalityMin> = new Set(['0', '1']);
 const VALID_CARDINALITY_MAX: ReadonlySet<CardinalityMax> = new Set(['1', 'n']);
+const VALID_ANCHOR_SIDES: ReadonlySet<AnchorSide> = new Set([
+  'auto',
+  'top',
+  'right',
+  'bottom',
+  'left',
+]);
 
 const MAX_JSON_SIZE = 2 * 1024 * 1024;
 
@@ -171,12 +179,39 @@ function parseRelationships(
         return `${connLabel}: campo "role" deve ser texto.`;
       }
 
+      if (
+        conn.entityAnchor !== undefined &&
+        (typeof conn.entityAnchor !== 'string' ||
+          !VALID_ANCHOR_SIDES.has(conn.entityAnchor as AnchorSide))
+      ) {
+        return `${connLabel}: campo "entityAnchor" inválido.`;
+      }
+
+      if (
+        conn.relationshipAnchor !== undefined &&
+        (typeof conn.relationshipAnchor !== 'string' ||
+          !VALID_ANCHOR_SIDES.has(conn.relationshipAnchor as AnchorSide))
+      ) {
+        return `${connLabel}: campo "relationshipAnchor" inválido.`;
+      }
+
       const trimmedRole = typeof conn.role === 'string' ? conn.role.trim() : undefined;
+      const entityAnchor =
+        typeof conn.entityAnchor === 'string' && conn.entityAnchor !== 'auto'
+          ? (conn.entityAnchor as AnchorSide)
+          : undefined;
+      const relationshipAnchor =
+        typeof conn.relationshipAnchor === 'string' && conn.relationshipAnchor !== 'auto'
+          ? (conn.relationshipAnchor as AnchorSide)
+          : undefined;
+
       connections.push({
         id: conn.id,
         entityId: conn.entityId,
         cardinality,
         ...(trimmedRole ? { role: trimmedRole } : {}),
+        ...(entityAnchor !== undefined ? { entityAnchor } : {}),
+        ...(relationshipAnchor !== undefined ? { relationshipAnchor } : {}),
       });
     }
 

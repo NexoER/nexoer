@@ -7,10 +7,12 @@ import {
   RELATIONSHIP_WIDTH,
   getCardinalityLabelPosition,
   getDiamondAnchor,
+  getDiamondAnchorSide,
   getEntityWidth,
   getNextNodePosition,
   getNextUniqueName,
   getRectAnchor,
+  getRectAnchorSide,
   getRelationshipWidth,
   getSelfLoopPoints,
   snapPosition,
@@ -94,5 +96,20 @@ describe('geometry layout', () => {
 
     expect(getNextUniqueName('Entidade', ['Entidade_2'])).toBe('Entidade_1');
     expect(getNextUniqueName('Entidade', ['entidade_1', 'ENTIDADE_2'])).toBe('Entidade_3');
+  });
+
+  it('calcula âncoras manuais nos quatro lados de retângulo e losango', () => {
+    const center = { x: 100, y: 100 };
+    const farLeft = { x: 0, y: 100 };
+
+    expect(getRectAnchorSide(center, 140, 60, 'top', farLeft)).toEqual({ x: 100, y: 70 });
+    expect(getRectAnchorSide(center, 140, 60, 'right', farLeft)).toEqual({ x: 170, y: 100 });
+    expect(getRectAnchorSide(center, 140, 60, 'bottom', farLeft)).toEqual({ x: 100, y: 130 });
+    expect(getRectAnchorSide(center, 140, 60, 'auto', farLeft)).toEqual({ x: 30, y: 100 });
+
+    expect(getDiamondAnchorSide(center, 128, 80, 'top', farLeft)).toEqual({ x: 100, y: 60 });
+    expect(getDiamondAnchorSide(center, 128, 80, 'bottom', farLeft)).toEqual({ x: 100, y: 140 });
+    expect(getDiamondAnchorSide(center, 128, 80, 'right', farLeft)).toEqual({ x: 164, y: 100 });
+    expect(getDiamondAnchorSide(center, 128, 80, 'auto', farLeft)).toEqual({ x: 36, y: 100 });
   });
 });

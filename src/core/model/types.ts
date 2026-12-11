@@ -7,6 +7,7 @@ export type EntityKind = 'strong' | 'weak' | 'associative';
 export type AttributeOwnerKind = 'entity' | 'relationship' | 'attribute';
 export type CardinalityMin = '0' | '1';
 export type CardinalityMax = '1' | 'n';
+export type AnchorSide = 'auto' | 'top' | 'right' | 'bottom' | 'left';
 
 export interface Cardinality {
   readonly min: CardinalityMin;
@@ -44,6 +45,8 @@ export interface RelationshipConnection {
   readonly entityId: string;
   readonly cardinality: Cardinality;
   readonly role?: string;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
 }
 
 export interface ConceptualRelationship {
