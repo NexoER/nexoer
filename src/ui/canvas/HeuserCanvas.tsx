@@ -15,8 +15,10 @@ import {
   formatCardinality,
   getCardinalityLabelPosition,
   getDiamondAnchor,
+  getDiamondAnchorSide,
   getEntityWidth,
   getRectAnchor,
+  getRectAnchorSide,
   getRelationshipWidth,
   getSelfLoopPoints,
   snapPosition,
@@ -315,7 +317,20 @@ export function HeuserCanvas({
     };
   };
 
-  const handleBackgroundPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+  const handleSvgPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.button === 1) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setPanState({
+        pointerId: event.pointerId,
+        lastClientX: event.clientX,
+        lastClientY: event.clientY,
+        moved: false,
+      });
+      return;
+    }
+
     if (event.button !== 0) return;
     if (event.target !== svgRef.current) return;
 
@@ -558,10 +573,16 @@ export function HeuserCanvas({
       <svg
         ref={svgRef}
         className={svgClassName}
-        onPointerDown={handleBackgroundPointerDown}
+        onPointerDown={handleSvgPointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
         role="region"
         aria-label={`Canvas do diagrama ${diagram.name}`}
       >
@@ -760,13 +781,20 @@ export function HeuserCanvas({
                 );
               }
 
-              const start = getRectAnchor(
+              const start = getRectAnchorSide(
                 entityBox.pos,
                 entityBox.width,
                 entityBox.height,
+                conn.entityAnchor,
                 relPos,
               );
-              const end = getDiamondAnchor(relPos, relWidth, RELATIONSHIP_HEIGHT, entityBox.pos);
+              const end = getDiamondAnchorSide(
+                relPos,
+                relWidth,
+                RELATIONSHIP_HEIGHT,
+                conn.relationshipAnchor,
+                entityBox.pos,
+              );
               const labelPos = getCardinalityLabelPosition(relPos, start);
 
               return (
@@ -1004,9 +1032,11 @@ export function HeuserCanvas({
           ? connectWarning
           : connectMode
             ? connectSource
-              ? 'Clique no destino (Entidade ou Relacionamento) para ligar · Esc sai do modo conectar'
-              : 'Modo conectar ativo: clique em uma Entidade e depois em um Relacionamento (ou vice-versa)'
-            : 'Arraste elementos para mover · Arraste o fundo para deslocar · Scroll para zoom · Setas movem o item focado'}
+              ? connectSource.kind === 'entity'
+                ? 'Clique em outra Entidade (cria relacionamento automático), na mesma (auto-relacionamento) ou em um Relacionamento · Esc sai'
+                : 'Clique em uma Entidade para concluir a ligação · Esc sai do modo conectar'
+              : 'Modo conectar ativo: clique em Entidade → Entidade (losango automático) ou Entidade ↔ Relacionamento'
+            : 'Arraste elementos para mover · Botão do meio (scroll) ou fundo para deslocar a tela · Scroll para zoom · Setas movem o item focado'}
       </div>
     </div>
   );

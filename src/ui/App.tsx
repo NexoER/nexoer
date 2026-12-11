@@ -273,12 +273,54 @@ export function App() {
       return;
     }
 
+    if (validConnectSource.kind === 'entity' && kind === 'entity') {
+      const entityA = getEntityById(diagram, validConnectSource.id);
+      const entityB = getEntityById(diagram, id);
+      if (!entityA || !entityB) return;
+
+      const existingPositions = [
+        ...diagram.entities.map((e) => e.position),
+        ...diagram.relationships.map((r) => r.position),
+      ];
+      const desiredOrigin =
+        entityA.id === entityB.id
+          ? snapPosition({ x: entityA.position.x + 200, y: entityA.position.y })
+          : snapPosition({
+              x: (entityA.position.x + entityB.position.x) / 2,
+              y: (entityA.position.y + entityB.position.y) / 2,
+            });
+      const relPos = getNextNodePosition(existingPositions, desiredOrigin);
+      const relId = createId('rel');
+      const relName = getNextUniqueName(
+        'Relacao',
+        diagram.relationships.map((r) => r.name),
+      );
+
+      dispatch((current) => {
+        let next = addRelationship(current, { id: relId, name: relName, position: relPos });
+        next = connectEntityToRelationship(next, {
+          relationshipId: relId,
+          entityId: entityA.id,
+          cardinality: { min: '0', max: 'n' },
+        });
+        next = connectEntityToRelationship(next, {
+          relationshipId: relId,
+          entityId: entityB.id,
+          cardinality: { min: '0', max: 'n' },
+        });
+        return next;
+      });
+
+      setSelection({ kind: 'relationship', id: relId });
+      setConnectSource(null);
+      setConnectWarning(null);
+      return;
+    }
+
     if (validConnectSource.kind === kind) {
       setConnectSource({ kind, id });
       setConnectWarning(
-        kind === 'entity'
-          ? 'Origem trocada. Agora clique em um Relacionamento (losango) para ligar à Entidade.'
-          : 'Origem trocada. Agora clique em uma Entidade (retângulo) para ligar ao Relacionamento.',
+        'Origem trocada. Agora clique em uma Entidade (retângulo) para ligar ao Relacionamento.',
       );
       return;
     }

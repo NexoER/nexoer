@@ -4,6 +4,7 @@ import {
   getEntityById,
   readDiagramCardinalities,
   validateDiagram,
+  type AnchorSide,
   type Cardinality,
   type ConceptualDiagram,
   type EntityKind,
@@ -23,6 +24,14 @@ const CARDINALITY_OPTIONS: readonly { readonly value: string; readonly cardinali
   { value: '1,1', cardinality: { min: '1', max: '1' } },
   { value: '0,n', cardinality: { min: '0', max: 'n' } },
   { value: '1,n', cardinality: { min: '1', max: 'n' } },
+];
+
+const ANCHOR_OPTIONS: readonly { readonly value: AnchorSide; readonly label: string }[] = [
+  { value: 'auto', label: 'Automático' },
+  { value: 'top', label: 'Topo' },
+  { value: 'right', label: 'Direita' },
+  { value: 'bottom', label: 'Base' },
+  { value: 'left', label: 'Esquerda' },
 ];
 
 export interface QuickEditBarProps {
@@ -322,6 +331,44 @@ export function QuickEditBar({
                           })
                         }
                       />
+                    </label>
+
+                    <label className={styles.field}>
+                      <span className={styles.label}>Saída na entidade</span>
+                      <select
+                        className={styles.select}
+                        value={conn.entityAnchor ?? 'auto'}
+                        onChange={(e) =>
+                          onUpdateConnection(selectedRelationship.id, conn.id, {
+                            entityAnchor: e.target.value as AnchorSide,
+                          })
+                        }
+                      >
+                        {ANCHOR_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className={styles.field}>
+                      <span className={styles.label}>Saída no relacionamento</span>
+                      <select
+                        className={styles.select}
+                        value={conn.relationshipAnchor ?? 'auto'}
+                        onChange={(e) =>
+                          onUpdateConnection(selectedRelationship.id, conn.id, {
+                            relationshipAnchor: e.target.value as AnchorSide,
+                          })
+                        }
+                      >
+                        {ANCHOR_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                   </div>
                 );
