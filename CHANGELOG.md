@@ -10,6 +10,8 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 - Modelo semântico EER completo na notação Heuser/brModelo (`src/core/model/`), cobrindo entidades (forte, fraca, associativa), atributos (identificador, chave parcial, composto, multivalorado, derivado, opcional), relacionamentos com cardinalidades `(min,max)` e papéis, além de especialização/generalização.
 - Comandos imutáveis para criar, editar, mover, conectar e remover elementos em cascata (`src/core/commands/commands.ts`).
 - Pilha genérica de histórico undo/redo (`src/core/commands/history.ts`).
+- Leitor em frase natural das cardinalidades na convenção Heuser (`src/core/semantics/cardinalityReader.ts`).
+- Validador didático em tempo real com explicações e sugestões de correção (`src/core/semantics/validator.ts`).
 
 ## [0.1.0] - 2026-12-11
 

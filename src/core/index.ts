@@ -66,3 +66,17 @@ export {
   undoHistory,
   type HistoryState,
 } from './commands/history.ts';
+
+export {
+  describeCardinality,
+  readDiagramCardinalities,
+  readRelationshipCardinalities,
+  type CardinalityReading,
+} from './semantics/cardinalityReader.ts';
+
+export {
+  validateDiagram,
+  type ValidationIssue,
+  type ValidationSeverity,
+  type ValidationTargetKind,
+} from './semantics/validator.ts';
