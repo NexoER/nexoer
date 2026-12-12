@@ -35,8 +35,10 @@ import {
   updateRelationship,
   updateSpecialization,
   type ConceptualDiagram,
+  type ExportSvgTheme,
   type Position,
 } from '../core/index.ts';
+import { exportDiagramPngFile, exportDiagramSvgFile } from '../app/exportImage.ts';
 import { downloadDiagramJson, readDiagramFromFile, validateIncomingFiles } from '../app/fileIo.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
 import {
@@ -124,7 +126,8 @@ export function App() {
   const [connectSource, setConnectSource] = useState<Selection | null>(null);
   const [connectWarning, setConnectWarning] = useState<string | null>(null);
 
-  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -132,10 +135,17 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fileMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const fileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exportMenuContainerRef = useRef<HTMLDivElement | null>(null);
+  const exportMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const dragDepthRef = useRef(0);
 
   const isDark = theme === 'dark';
+  const isDiagramEmpty =
+    diagram.entities.length === 0 &&
+    diagram.relationships.length === 0 &&
+    diagram.attributes.length === 0 &&
+    diagram.specializations.length === 0;
   const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
 
   useEffect(() => {
@@ -179,7 +189,7 @@ export function App() {
     (next: ConceptualDiagram, feedbackMessage: string) => {
       loadDiagram(next);
       resetConnectState();
-      setFileMenuOpen(false);
+      setOpenMenu(null);
       setFileError(null);
       showToast(feedbackMessage, true);
     },
@@ -190,14 +200,49 @@ export function App() {
     commitActiveInputIfNeeded();
     const latest = getLatestDiagram();
     const filename = downloadDiagramJson(latest);
-    setFileMenuOpen(false);
+    setOpenMenu(null);
     setFileError(null);
     showToast(`Arquivo salvo: ${filename}`);
   }, [commitActiveInputIfNeeded, getLatestDiagram, showToast]);
 
+  const handleExportSvg = useCallback(
+    (exportTheme: ExportSvgTheme) => {
+      commitActiveInputIfNeeded();
+      const latest = getLatestDiagram();
+      const filename = exportDiagramSvgFile(latest, exportTheme);
+      setOpenMenu(null);
+      setFileError(null);
+      showToast(`SVG exportado: ${filename}`);
+    },
+    [commitActiveInputIfNeeded, getLatestDiagram, showToast],
+  );
+
+  const handleExportPng = useCallback(
+    async (exportTheme: ExportSvgTheme) => {
+      commitActiveInputIfNeeded();
+      const latest = getLatestDiagram();
+      setOpenMenu(null);
+      setFileError(null);
+      setIsExporting(true);
+      try {
+        const filename = await exportDiagramPngFile(latest, exportTheme);
+        showToast(`PNG exportado: ${filename}`);
+      } catch (error) {
+        setFileError(
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível exportar a imagem PNG neste navegador.',
+        );
+      } finally {
+        setIsExporting(false);
+      }
+    },
+    [commitActiveInputIfNeeded, getLatestDiagram, showToast],
+  );
+
   const handleTriggerOpenFile = useCallback(() => {
     commitActiveInputIfNeeded();
-    setFileMenuOpen(false);
+    setOpenMenu(null);
     fileInputRef.current?.click();
   }, [commitActiveInputIfNeeded]);
 
@@ -241,7 +286,7 @@ export function App() {
     commitActiveInputIfNeeded();
     resetToEmptyDiagram();
     resetConnectState();
-    setFileMenuOpen(false);
+    setOpenMenu(null);
     setFileError(null);
     showToast('Novo diagrama criado. Pressione Ctrl+Z para voltar ao anterior.', true);
   }, [commitActiveInputIfNeeded, resetConnectState, resetToEmptyDiagram, showToast]);
@@ -272,21 +317,20 @@ export function App() {
   }, [clearSelection, dispatch, selection]);
 
   useEffect(() => {
-    if (!fileMenuOpen) return;
+    if (!openMenu) return;
 
     const handlePointerDownOutside = (event: MouseEvent) => {
-      if (
-        fileMenuContainerRef.current &&
-        event.target instanceof Node &&
-        !fileMenuContainerRef.current.contains(event.target)
-      ) {
-        setFileMenuOpen(false);
+      if (!(event.target instanceof Node)) return;
+      const inFile = fileMenuContainerRef.current?.contains(event.target) ?? false;
+      const inExport = exportMenuContainerRef.current?.contains(event.target) ?? false;
+      if (!inFile && !inExport) {
+        setOpenMenu(null);
       }
     };
 
     document.addEventListener('mousedown', handlePointerDownOutside);
     return () => document.removeEventListener('mousedown', handlePointerDownOutside);
-  }, [fileMenuOpen]);
+  }, [openMenu]);
 
   useEffect(() => {
     const resetDragState = () => {
@@ -319,10 +363,12 @@ export function App() {
         return;
       }
 
-      if (event.key === 'Escape' && fileMenuOpen) {
+      if (event.key === 'Escape' && openMenu !== null) {
         event.preventDefault();
-        setFileMenuOpen(false);
-        fileMenuButtonRef.current?.focus();
+        const menuToFocus = openMenu;
+        setOpenMenu(null);
+        if (menuToFocus === 'file') fileMenuButtonRef.current?.focus();
+        else exportMenuButtonRef.current?.focus();
         return;
       }
 
@@ -361,10 +407,10 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     clearSelection,
-    fileMenuOpen,
     handleDeleteSelected,
     handleSaveFile,
     handleTriggerOpenFile,
+    openMenu,
     redo,
     resetConnectState,
     selection,
@@ -673,14 +719,14 @@ export function App() {
               type="button"
               className={styles.topbarButton}
               aria-haspopup="menu"
-              aria-expanded={fileMenuOpen}
-              onClick={() => setFileMenuOpen((prev) => !prev)}
+              aria-expanded={openMenu === 'file'}
+              onClick={() => setOpenMenu((prev) => (prev === 'file' ? null : 'file'))}
             >
               <span>Arquivo</span>
               <span aria-hidden="true">▾</span>
             </button>
 
-            {fileMenuOpen && (
+            {openMenu === 'file' && (
               <div
                 className={styles.dropdownMenu}
                 role="menu"
@@ -725,6 +771,83 @@ export function App() {
           >
             Salvar
           </button>
+
+          <div className={styles.menuContainer} ref={exportMenuContainerRef}>
+            <button
+              ref={exportMenuButtonRef}
+              type="button"
+              className={styles.topbarButton}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'export'}
+              disabled={isDiagramEmpty || isExporting}
+              title={
+                isDiagramEmpty
+                  ? 'Adicione elementos ao diagrama antes de exportar'
+                  : 'Exportar imagem PNG 2x ou SVG vetorial'
+              }
+              onClick={() => setOpenMenu((prev) => (prev === 'export' ? null : 'export'))}
+            >
+              <span>{isExporting ? 'Exportando...' : 'Exportar'}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+
+            {openMenu === 'export' && (
+              <div
+                className={styles.dropdownMenu}
+                role="menu"
+                aria-label="Menu de exportação"
+                onKeyDown={handleMenuKeyDown}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    void handleExportPng('light');
+                  }}
+                >
+                  <span>PNG — Colorido Claro (2x)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    void handleExportPng('bw');
+                  }}
+                >
+                  <span>PNG — Preto e Branco (ABNT / Prova)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    void handleExportPng('dark');
+                  }}
+                >
+                  <span>PNG — Tema Escuro (2x)</span>
+                </button>
+                <div className={styles.menuDivider} role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => handleExportSvg('light')}
+                >
+                  <span>SVG — Vetorial Colorido</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => handleExportSvg('bw')}
+                >
+                  <span>SVG — Vetorial Preto e Branco</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
