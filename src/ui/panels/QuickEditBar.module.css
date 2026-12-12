@@ -98,11 +98,11 @@
 }
 
 .smallBtn {
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   cursor: pointer;
 }
 

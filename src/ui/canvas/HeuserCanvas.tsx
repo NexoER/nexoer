@@ -138,6 +138,13 @@ export function HeuserCanvas({
   const [marqueeState, setMarqueeState] = useState<MarqueeState | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
 
+  const dragNodeRef = useRef<DragNodeState | null>(null);
+  const marqueeStateRef = useRef<MarqueeState | null>(null);
+  const panStateRef = useRef<PanState | null>(null);
+  dragNodeRef.current = dragNode;
+  marqueeStateRef.current = marqueeState;
+  panStateRef.current = panState;
+
   const isPanArmed = panMode || spacePressed;
 
   useEffect(() => {
@@ -161,11 +168,40 @@ export function HeuserCanvas({
   }, []);
 
   useEffect(() => {
+    const cancelActiveGestures = () => {
+      const svgEl = svgRef.current;
+      const activePointerId =
+        dragNodeRef.current?.pointerId ??
+        marqueeStateRef.current?.pointerId ??
+        panStateRef.current?.pointerId;
+      if (activePointerId !== undefined && svgEl?.hasPointerCapture(activePointerId)) {
+        svgEl.releasePointerCapture(activePointerId);
+      }
+      setDragNode(null);
+      setMarqueeState(null);
+      setPanState(null);
+    };
+
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.code !== 'Space' || event.repeat) return;
+      if (
+        event.key === 'Escape' &&
+        (dragNodeRef.current !== null ||
+          marqueeStateRef.current !== null ||
+          panStateRef.current !== null)
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        cancelActiveGestures();
+        return;
+      }
+
+      if (event.code !== 'Space') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (isSpacePanBlockedTarget(event.target)) return;
       event.preventDefault();
-      setSpacePressed(true);
+      if (!event.repeat) {
+        setSpacePressed(true);
+      }
     };
 
     const handleKeyUp = (event: globalThis.KeyboardEvent) => {
@@ -176,13 +212,14 @@ export function HeuserCanvas({
 
     const handleBlur = () => {
       setSpacePressed(false);
+      cancelActiveGestures();
     };
 
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
@@ -273,7 +310,7 @@ export function HeuserCanvas({
   };
 
   const handleSvgPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if (document.activeElement instanceof HTMLInputElement) {
+    if (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement) {
       document.activeElement.blur();
     }
 
@@ -314,7 +351,11 @@ export function HeuserCanvas({
     if (event.button !== 0) return;
     event.stopPropagation();
 
-    if (document.activeElement instanceof HTMLInputElement) {
+    if (event.pointerType === 'mouse') {
+      // Evita foco de teclado residual no <g> após clique de mouse para que Espaço+arraste funcione imediatamente
+      event.preventDefault();
+    }
+    if (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement) {
       document.activeElement.blur();
     }
 
@@ -612,6 +653,7 @@ export function HeuserCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={handlePointerCancel}
         onMouseDown={(e) => {
           if (e.button === 1) e.preventDefault();
         }}
