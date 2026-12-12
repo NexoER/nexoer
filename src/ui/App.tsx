@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import {
   addAttribute,
   addEntity,
@@ -26,12 +34,15 @@ import {
   updateEntity,
   updateRelationship,
   updateSpecialization,
+  type ConceptualDiagram,
   type Position,
 } from '../core/index.ts';
+import { downloadDiagramJson, readDiagramFromFile, validateIncomingFiles } from '../app/fileIo.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
 import {
   selectionExists,
   useAppSession,
+  type AutosaveStatus,
   type Selection,
   type SelectionKind,
 } from '../app/store.ts';
@@ -40,6 +51,11 @@ import { DraftTextInput } from './components/DraftTextInput.tsx';
 import { QuickEditBar } from './panels/QuickEditBar.tsx';
 import { Toolbar } from './panels/Toolbar.tsx';
 import styles from './App.module.css';
+
+interface ToastState {
+  readonly message: string;
+  readonly canUndoAction?: boolean;
+}
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -53,9 +69,30 @@ function canBackspaceDeleteTarget(target: EventTarget | null): boolean {
   return target instanceof SVGElement;
 }
 
+function hasDraggedFiles(dataTransfer: DataTransfer | null): boolean {
+  if (!dataTransfer) return false;
+  return Array.from(dataTransfer.types).includes('Files');
+}
+
+function formatAutosaveLabel(status: AutosaveStatus): string {
+  switch (status) {
+    case 'saving':
+      return 'Salvando...';
+    case 'saved':
+      return 'Salvo no navegador';
+    case 'unavailable':
+      return 'Auto-save indisponível';
+    case 'paused-conflict':
+      return 'Outra aba editou';
+    case 'idle':
+      return 'Rascunho local';
+  }
+}
+
 export function App() {
   const {
     diagram,
+    getLatestDiagram,
     canUndo,
     canRedo,
     undo,
@@ -75,13 +112,30 @@ export function App() {
     resetToEmptyDiagram,
     theme,
     toggleTheme,
+    autosaveStatus,
+    storageWarning,
+    dismissStorageWarning,
+    externalConflict,
+    acceptExternalConflict,
+    keepCurrentTabVersion,
   } = useAppSession();
 
   const [connectMode, setConnectMode] = useState(false);
   const [connectSource, setConnectSource] = useState<Selection | null>(null);
   const [connectWarning, setConnectWarning] = useState<string | null>(null);
-  const isDark = theme === 'dark';
 
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileMenuContainerRef = useRef<HTMLDivElement | null>(null);
+  const fileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const dragDepthRef = useRef(0);
+
+  const isDark = theme === 'dark';
   const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
 
   useEffect(() => {
@@ -89,6 +143,116 @@ export function App() {
       setConnectSource(null);
     }
   }, [connectSource, validConnectSource]);
+
+  const showToast = useCallback((message: string, canUndoAction = false) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, canUndoAction });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 5500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const commitActiveInputIfNeeded = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement && isEditableElement(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }, []);
+
+  const resetConnectState = useCallback(() => {
+    setConnectMode(false);
+    setConnectSource(null);
+    setConnectWarning(null);
+  }, []);
+
+  const applyLoadedDiagram = useCallback(
+    (next: ConceptualDiagram, feedbackMessage: string) => {
+      loadDiagram(next);
+      resetConnectState();
+      setFileMenuOpen(false);
+      setFileError(null);
+      showToast(feedbackMessage, true);
+    },
+    [loadDiagram, resetConnectState, showToast],
+  );
+
+  const handleSaveFile = useCallback(() => {
+    commitActiveInputIfNeeded();
+    const latest = getLatestDiagram();
+    const filename = downloadDiagramJson(latest);
+    setFileMenuOpen(false);
+    setFileError(null);
+    showToast(`Arquivo salvo: ${filename}`);
+  }, [commitActiveInputIfNeeded, getLatestDiagram, showToast]);
+
+  const handleTriggerOpenFile = useCallback(() => {
+    commitActiveInputIfNeeded();
+    setFileMenuOpen(false);
+    fileInputRef.current?.click();
+  }, [commitActiveInputIfNeeded]);
+
+  const handleOpenFileList = useCallback(
+    async (files: readonly File[]) => {
+      const precheckError = validateIncomingFiles(files);
+      if (precheckError) {
+        setFileError(precheckError);
+        return;
+      }
+
+      const result = await readDiagramFromFile(files[0]!);
+      if (!result.ok) {
+        setFileError(result.error);
+        return;
+      }
+
+      applyLoadedDiagram(
+        result.diagram,
+        `Diagrama "${result.diagram.name}" aberto. Pressione Ctrl+Z para desfazer.`,
+      );
+    },
+    [applyLoadedDiagram],
+  );
+
+  const handleFileInputChange = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const files = event.target.files ? Array.from(event.target.files) : [];
+      try {
+        if (files.length > 0) {
+          await handleOpenFileList(files);
+        }
+      } finally {
+        event.target.value = '';
+      }
+    },
+    [handleOpenFileList],
+  );
+
+  const handleNewDiagram = useCallback(() => {
+    commitActiveInputIfNeeded();
+    resetToEmptyDiagram();
+    resetConnectState();
+    setFileMenuOpen(false);
+    setFileError(null);
+    showToast('Novo diagrama criado. Pressione Ctrl+Z para voltar ao anterior.', true);
+  }, [commitActiveInputIfNeeded, resetConnectState, resetToEmptyDiagram, showToast]);
+
+  const handleLoadExample = useCallback(() => {
+    commitActiveInputIfNeeded();
+    applyLoadedDiagram(
+      createStarterDiagram(),
+      'Exemplo "Loja Online" carregado. Pressione Ctrl+Z para desfazer.',
+    );
+  }, [applyLoadedDiagram, commitActiveInputIfNeeded]);
 
   const handleDeleteSelected = useCallback(() => {
     if (!selection) return;
@@ -108,11 +272,61 @@ export function App() {
   }, [clearSelection, dispatch, selection]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (isEditableElement(event.target)) return;
+    if (!fileMenuOpen) return;
 
+    const handlePointerDownOutside = (event: MouseEvent) => {
+      if (
+        fileMenuContainerRef.current &&
+        event.target instanceof Node &&
+        !fileMenuContainerRef.current.contains(event.target)
+      ) {
+        setFileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    return () => document.removeEventListener('mousedown', handlePointerDownOutside);
+  }, [fileMenuOpen]);
+
+  useEffect(() => {
+    const resetDragState = () => {
+      dragDepthRef.current = 0;
+      setIsDraggingFile(false);
+    };
+
+    window.addEventListener('blur', resetDragState);
+    window.addEventListener('dragend', resetDragState);
+    return () => {
+      window.removeEventListener('blur', resetDragState);
+      window.removeEventListener('dragend', resetDragState);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+
+      if (mod && !event.altKey && key === 's') {
+        event.preventDefault();
+        handleSaveFile();
+        return;
+      }
+
+      if (mod && !event.altKey && key === 'o') {
+        event.preventDefault();
+        handleTriggerOpenFile();
+        return;
+      }
+
+      if (event.key === 'Escape' && fileMenuOpen) {
+        event.preventDefault();
+        setFileMenuOpen(false);
+        fileMenuButtonRef.current?.focus();
+        return;
+      }
+
+      if (isEditableElement(event.target)) return;
 
       if (mod && key === 'z' && !event.shiftKey) {
         event.preventDefault();
@@ -138,16 +352,77 @@ export function App() {
       }
 
       if (event.key === 'Escape') {
-        setConnectMode(false);
-        setConnectSource(null);
-        setConnectWarning(null);
+        resetConnectState();
         clearSelection();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clearSelection, handleDeleteSelected, redo, selection, undo]);
+  }, [
+    clearSelection,
+    fileMenuOpen,
+    handleDeleteSelected,
+    handleSaveFile,
+    handleTriggerOpenFile,
+    redo,
+    resetConnectState,
+    selection,
+    undo,
+  ]);
+
+  const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+    );
+    if (items.length === 0) return;
+
+    const currentIndex = items.findIndex((item) => item === document.activeElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  };
+
+  const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFile(true);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFile(false);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingFile(false);
+    const files = Array.from(event.dataTransfer.files);
+    void handleOpenFileList(files);
+  };
 
   const getViewportSpawnOrigin = (): Position => {
     return snapPosition({
@@ -169,9 +444,7 @@ export function App() {
     );
     dispatch((current) => addEntity(current, { id, name, position: pos }));
     setSelection({ kind: 'entity', id });
-    setConnectMode(false);
-    setConnectSource(null);
-    setConnectWarning(null);
+    resetConnectState();
   };
 
   const handleAddRelationship = () => {
@@ -188,9 +461,7 @@ export function App() {
     );
     dispatch((current) => addRelationship(current, { id, name, position: pos }));
     setSelection({ kind: 'relationship', id });
-    setConnectMode(false);
-    setConnectSource(null);
-    setConnectWarning(null);
+    resetConnectState();
   };
 
   const handleAddAttribute = () => {
@@ -353,7 +624,23 @@ export function App() {
   };
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".nexoer.json,.json,application/json"
+        hidden
+        onChange={(event) => {
+          void handleFileInputChange(event);
+        }}
+      />
+
       <header className={styles.topbar}>
         <div className={styles.brand}>
           <img src="./logo.svg" alt="" className={styles.logo} />
@@ -369,18 +656,142 @@ export function App() {
         </div>
 
         <div className={styles.actions}>
+          <span
+            className={`${styles.autosaveStatus} ${
+              autosaveStatus === 'unavailable' || autosaveStatus === 'paused-conflict'
+                ? styles.autosaveWarn
+                : ''
+            }`}
+            aria-live="polite"
+          >
+            {formatAutosaveLabel(autosaveStatus)}
+          </span>
+
+          <div className={styles.menuContainer} ref={fileMenuContainerRef}>
+            <button
+              ref={fileMenuButtonRef}
+              type="button"
+              className={styles.topbarButton}
+              aria-haspopup="menu"
+              aria-expanded={fileMenuOpen}
+              onClick={() => setFileMenuOpen((prev) => !prev)}
+            >
+              <span>Arquivo</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+
+            {fileMenuOpen && (
+              <div
+                className={styles.dropdownMenu}
+                role="menu"
+                aria-label="Menu de arquivo"
+                onKeyDown={handleMenuKeyDown}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleNewDiagram}
+                >
+                  <span>Novo diagrama</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleTriggerOpenFile}
+                >
+                  <span>Abrir arquivo...</span>
+                  <span className={styles.menuShortcut}>Ctrl+O</span>
+                </button>
+                <div className={styles.menuDivider} role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleLoadExample}
+                >
+                  <span>Carregar exemplo (Loja Online)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            className={styles.themeButton}
+            className={`${styles.topbarButton} ${styles.topbarButtonPrimary}`}
+            onClick={handleSaveFile}
+            title="Baixar arquivo .nexoer.json (Ctrl+S)"
+          >
+            Salvar
+          </button>
+
+          <button
+            type="button"
+            className={styles.topbarButton}
             onClick={toggleTheme}
             aria-pressed={isDark}
             aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+            title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
           >
             <span aria-hidden="true">{isDark ? '☀' : '☾'}</span>
-            <span>{isDark ? 'Tema Claro' : 'Tema Escuro'}</span>
+            <span>{isDark ? 'Claro' : 'Escuro'}</span>
           </button>
         </div>
       </header>
+
+      {externalConflict && (
+        <div className={`${styles.banner} ${styles.bannerWarning}`} role="alert">
+          <span>
+            Este diagrama foi alterado em outra aba do navegador. O auto-save desta aba foi pausado
+            para evitar sobrescrever o trabalho.
+          </span>
+          <div className={styles.bannerActions}>
+            <button
+              type="button"
+              className={styles.bannerButton}
+              onClick={() => {
+                acceptExternalConflict();
+                resetConnectState();
+                showToast('Versão da outra aba carregada. Pressione Ctrl+Z para desfazer.', true);
+              }}
+            >
+              Carregar outra aba
+            </button>
+            <button
+              type="button"
+              className={styles.bannerButton}
+              onClick={() => {
+                keepCurrentTabVersion();
+                showToast('Versão desta aba mantida e salva no navegador.');
+              }}
+            >
+              Manter esta aba
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(storageWarning || fileError) && (
+        <div
+          className={`${styles.banner} ${fileError ? styles.bannerError : styles.bannerWarning}`}
+          role="alert"
+        >
+          <span>{fileError ?? storageWarning}</span>
+          <div className={styles.bannerActions}>
+            <button
+              type="button"
+              className={styles.bannerButton}
+              onClick={() => {
+                if (fileError) setFileError(null);
+                else dismissStorageWarning();
+              }}
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
 
       <Toolbar
         selection={selection}
@@ -401,18 +812,6 @@ export function App() {
         onZoomOut={() => zoomBy(-0.1)}
         onZoomIn={() => zoomBy(0.1)}
         onResetView={resetViewport}
-        onLoadExample={() => {
-          loadDiagram(createStarterDiagram());
-          setConnectMode(false);
-          setConnectSource(null);
-          setConnectWarning(null);
-        }}
-        onNewDiagram={() => {
-          resetToEmptyDiagram();
-          setConnectMode(false);
-          setConnectSource(null);
-          setConnectWarning(null);
-        }}
       />
 
       <main className={styles.studioMain}>
@@ -457,6 +856,38 @@ export function App() {
           }
         />
       </main>
+
+      {toast && (
+        <div className={styles.toast} role="status" aria-live="polite">
+          <span>{toast.message}</span>
+          {toast.canUndoAction && canUndo && (
+            <button
+              type="button"
+              className={styles.toastAction}
+              onClick={() => {
+                undo();
+                setToast(null);
+              }}
+            >
+              Desfazer
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.toastClose}
+            aria-label="Fechar aviso"
+            onClick={() => setToast(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {isDraggingFile && (
+        <div className={styles.dropOverlay} aria-hidden="true">
+          <div className={styles.dropCard}>Solte o arquivo .nexoer.json para abrir</div>
+        </div>
+      )}
     </div>
   );
 }

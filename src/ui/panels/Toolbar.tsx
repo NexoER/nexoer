@@ -20,8 +20,6 @@ export interface ToolbarProps {
   readonly onZoomOut: () => void;
   readonly onZoomIn: () => void;
   readonly onResetView: () => void;
-  readonly onLoadExample: () => void;
-  readonly onNewDiagram: () => void;
 }
 
 export function Toolbar({
@@ -43,8 +41,6 @@ export function Toolbar({
   onZoomOut,
   onZoomIn,
   onResetView,
-  onLoadExample,
-  onNewDiagram,
 }: ToolbarProps) {
   const canAddAttribute =
     selection !== null &&
@@ -156,17 +152,6 @@ export function Toolbar({
         </button>
         <button type="button" className={styles.btn} onClick={onResetView}>
           Resetar vista
-        </button>
-      </div>
-
-      <span className={styles.separator} aria-hidden="true" />
-
-      <div className={styles.group}>
-        <button type="button" className={styles.btn} onClick={onLoadExample}>
-          Exemplo
-        </button>
-        <button type="button" className={styles.btn} onClick={onNewDiagram}>
-          Novo
         </button>
       </div>
     </nav>
