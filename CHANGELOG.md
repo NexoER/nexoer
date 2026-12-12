@@ -4,6 +4,23 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [0.4.0] - 2026-12-12
+
+### Adicionado
+- Auto-save local no navegador (`nexoer:v1:autosave`) com debounce de 400 ms, flush síncrono ao ocultar ou fechar a aba, restauração automática no carregamento e cópia de segurança caso o conteúdo salvo esteja corrompido (`src/app/storage.ts`).
+- Detecção de conflito entre múltiplas abas abertas (`tabId`), pausando a sobrescrita silenciosa e oferecendo escolha entre carregar a versão da outra aba (com suporte a `Ctrl+Z`) ou manter a atual.
+- Menu acessível **Arquivo** (*Novo diagrama*, *Abrir arquivo*, *Carregar exemplo*), botão **Salvar** e menu **Exportar** na barra superior, além de atalhos globais `Ctrl+S` e `Ctrl+O` e abertura de `.nexoer.json` por arrastar-e-soltar no estúdio (`src/app/fileIo.ts`, `src/ui/App.tsx`).
+- Sanitizador multiplataforma de nomes de arquivo (`toSafeFilename`) tratando caracteres proibidos, sufixos duplicados, limite de 80 caracteres e nomes reservados do Windows (`src/core/io/filename.ts`).
+- Campo opcional `notes` nos elementos EER (preparado para o Dicionário de Dados da `0.5.0`), migrador de schema com aviso claro para arquivos de versões futuras e suporte a BOM UTF-8 na importação (`src/core/io/serializer.ts`).
+- Cena geométrica EER compartilhada (`src/core/geometry/scene.ts`) e gerador puro de SVG autocontido (`src/core/io/svgExporter.ts`) com cálculo exato de bounding box e três temas: **Colorido Claro**, **Tema Escuro** e **Preto e Branco (ABNT / Prova)**.
+- Rasterizador seguro SVG → PNG em alta resolução (2x) com fundo sólido opaco e limite de segurança de `8192px` / `32 MP` (`src/app/exportImage.ts`).
+- Campos `"id": "./"` e `"scope": "./"` em `public/manifest.webmanifest` preparando o escopo PWA no subcaminho do GitHub Pages.
+
+### Corrigido
+- Acesso seguro ao `localStorage` (`safeStorage`) evitando erro `SecurityError` em navegadores com armazenamento bloqueado ou iframes restritos (como Moodle/Canvas).
+- Espaçamento da linha dupla na especialização total ajustado para manter nitidez em impressão P&B e zoom padrão.
+- Reorganização da `Toolbar` removendo `Exemplo` e `Novo` para manter a barra em uma única linha em telas `1366×768`.
+
 ## [0.3.0] - 2026-12-11
 
 ### Adicionado
