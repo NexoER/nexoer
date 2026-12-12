@@ -92,6 +92,9 @@ export function filterValidSelections(
   items: readonly Selection[],
 ): readonly Selection[] {
   if (items.length === 0) return items;
+  if (items.every((item) => selectionExists(diagram, item))) {
+    return items;
+  }
   return items.filter((item) => selectionExists(diagram, item));
 }
 

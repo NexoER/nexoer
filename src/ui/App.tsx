@@ -382,7 +382,7 @@ export function App() {
   useEffect(() => {
     if (!openMenu) return;
 
-    const handlePointerDownOutside = (event: MouseEvent) => {
+    const handlePointerDownOutside = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       const inFile = fileMenuContainerRef.current?.contains(event.target) ?? false;
       const inExport = exportMenuContainerRef.current?.contains(event.target) ?? false;
@@ -391,8 +391,8 @@ export function App() {
       }
     };
 
-    document.addEventListener('mousedown', handlePointerDownOutside);
-    return () => document.removeEventListener('mousedown', handlePointerDownOutside);
+    document.addEventListener('pointerdown', handlePointerDownOutside, true);
+    return () => document.removeEventListener('pointerdown', handlePointerDownOutside, true);
   }, [openMenu]);
 
   useEffect(() => {

@@ -115,5 +115,39 @@ describe('buildDiagramScene', () => {
       ]),
     );
     expect(hits.some((h) => h.id === 'e2')).toBe(false);
+
+    // Área vazia retorna []
+    expect(findNodesInBox(scene, { minX: -500, minY: -500, maxX: -400, maxY: -400 })).toEqual([]);
+
+    // Cobre relacionamentos, especializações e entidades associativas vinculadas
+    let rich = createEmptyDiagram('Todos os Tipos');
+    rich = addEntity(rich, { id: 'e_p', name: 'Pessoa', position: { x: 100, y: 100 } });
+    rich = addEntity(rich, { id: 'e_f', name: 'Aluno', position: { x: 100, y: 300 } });
+    rich = addRelationship(rich, { id: 'r1', name: 'Matricula', position: { x: 320, y: 100 } });
+    rich = addEntity(rich, {
+      id: 'e_assoc',
+      name: 'Inscricao',
+      kind: 'associative',
+      associatedRelationshipId: 'r1',
+      position: { x: 320, y: 100 },
+    });
+    rich = addSpecialization(rich, {
+      id: 's1',
+      parentEntityId: 'e_p',
+      childEntityIds: ['e_f'],
+      position: { x: 100, y: 200 },
+    });
+
+    const richScene = buildDiagramScene(rich);
+    const richHits = findNodesInBox(richScene, { minX: 50, minY: 50, maxX: 420, maxY: 230 });
+    expect(richHits).toEqual(
+      expect.arrayContaining([
+        { kind: 'entity', id: 'e_p' },
+        { kind: 'entity', id: 'e_assoc' },
+        { kind: 'relationship', id: 'r1' },
+        { kind: 'specialization', id: 's1' },
+      ]),
+    );
+    expect(richHits.some((h) => h.id === 'e_f')).toBe(false);
   });
 });

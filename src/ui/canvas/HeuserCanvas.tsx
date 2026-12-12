@@ -177,6 +177,9 @@ export function HeuserCanvas({
       if (activePointerId !== undefined && svgEl?.hasPointerCapture(activePointerId)) {
         svgEl.releasePointerCapture(activePointerId);
       }
+      dragNodeRef.current = null;
+      marqueeStateRef.current = null;
+      panStateRef.current = null;
       setDragNode(null);
       setMarqueeState(null);
       setPanState(null);

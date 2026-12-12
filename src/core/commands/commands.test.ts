@@ -7,6 +7,7 @@ import {
   addSpecialization,
   connectEntityToRelationship,
   disconnectEntityFromRelationship,
+  expandCascadedTargets,
   moveAttribute,
   moveEntity,
   moveRelationship,
@@ -460,5 +461,58 @@ describe('commands', () => {
     expect(cleared.entities).toHaveLength(0);
     expect(cleared.relationships).toHaveLength(0);
     expect(cleared.attributes).toHaveLength(0);
+  });
+
+  it('expandCascadedTargets, translateNodes e removeNodes cobrem especializações, cascatas implícitas e guardas no-op', () => {
+    let diagram = createEmptyDiagram('Cascata Completa', { id: 'diag_casc', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_pai', name: 'Pessoa', position: { x: 100, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'e_filho', name: 'Aluno', position: { x: 100, y: 260 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_end', ownerId: 'e_pai', ownerKind: 'entity', name: 'endereco', position: { x: 40, y: 80 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_rua', ownerId: 'a_end', ownerKind: 'attribute', name: 'rua', position: { x: 10, y: 60 } },
+      T1,
+    );
+    diagram = addSpecialization(
+      diagram,
+      { id: 's1', parentEntityId: 'e_pai', childEntityIds: ['e_filho'], position: { x: 100, y: 180 } },
+      T1,
+    );
+
+    const expanded = expandCascadedTargets(diagram, [
+      { kind: 'entity', id: 'e_pai' },
+      { kind: 'specialization', id: 's1' },
+      { kind: 'entity', id: 'inexistente' },
+    ]);
+    expect(expanded.entityIds).toEqual(new Set(['e_pai']));
+    expect(expanded.attributeIds).toEqual(new Set(['a_end', 'a_rua']));
+    expect(expanded.specializationIds).toEqual(new Set(['s1']));
+
+    // Guardas de no-op preservam referência
+    expect(translateNodes(diagram, [], 20, 20, T1)).toBe(diagram);
+    expect(translateNodes(diagram, [{ kind: 'entity', id: 'e_pai' }], 0, 0, T1)).toBe(diagram);
+    expect(translateNodes(diagram, [{ kind: 'entity', id: 'e_pai' }], Number.NaN, 10, T1)).toBe(diagram);
+    expect(translateNodes(diagram, [{ kind: 'entity', id: 'inexistente' }], 20, 20, T1)).toBe(diagram);
+    expect(removeNodes(diagram, [{ kind: 'specialization', id: 'inexistente' }], T1)).toBe(diagram);
+
+    const moved = translateNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e_pai' },
+        { kind: 'specialization', id: 's1' },
+      ],
+      30,
+      -10,
+      T1,
+    );
+    expect(moved.attributes.find((a) => a.id === 'a_rua')?.position).toEqual({ x: 40, y: 50 });
+    expect(moved.specializations.find((s) => s.id === 's1')?.position).toEqual({ x: 130, y: 170 });
+
+    const removedSpec = removeNodes(moved, [{ kind: 'specialization', id: 's1' }], T1);
+    expect(removedSpec.specializations).toHaveLength(0);
   });
 });
