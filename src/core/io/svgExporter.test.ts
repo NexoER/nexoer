@@ -104,4 +104,39 @@ describe('svgExporter', () => {
     expect(result.svg).toContain('text-decoration="underline"');
     expect(result.svg).toContain('(t,s)');
   });
+
+  it('remove noncharacters XML 1.0 (\\uFFFE/\\uFFFF) e desenha moldura associativa antes das conexões', () => {
+    expect(escapeXml('A\uFFFEB\uFFFFC\u0085D')).toBe('ABCD');
+
+    let diagram = createEmptyDiagram('Associativa');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Aluno', position: { x: 100, y: 120 } });
+    diagram = addEntity(diagram, { id: 'e2', name: 'Curso', position: { x: 460, y: 120 } });
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 280, y: 120 } });
+    diagram = connectEntityToRelationship(diagram, {
+      id: 'c1',
+      relationshipId: 'r1',
+      entityId: 'e1',
+      cardinality: { min: '0', max: 'n' },
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      id: 'c2',
+      relationshipId: 'r1',
+      entityId: 'e2',
+      cardinality: { min: '0', max: 'n' },
+    });
+    diagram = addEntity(diagram, {
+      id: 'e_assoc',
+      name: 'Inscricao',
+      kind: 'associative',
+      associatedRelationshipId: 'r1',
+      position: { x: 280, y: 120 },
+    });
+
+    const { svg } = renderDiagramToSvgString(diagram, { theme: 'light' });
+    const assocIndex = svg.indexOf('>Inscricao</text>');
+    const connLineIndex = svg.indexOf('<line x1=');
+    expect(assocIndex).toBeGreaterThan(-1);
+    expect(connLineIndex).toBeGreaterThan(-1);
+    expect(assocIndex).toBeLessThan(connLineIndex);
+  });
 });

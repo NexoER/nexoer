@@ -295,18 +295,27 @@ export function moveEntity(
   const current = diagram.entities.find((entity) => entity.id === entityId);
   if (!current) return diagram;
 
-  const dx = position.x - current.position.x;
-  const dy = position.y - current.position.y;
-  if (dx === 0 && dy === 0) return diagram;
-
-  const movedAttrIds = new Set(collectCascadeAttributeIds(diagram.attributes, entityId, 'entity'));
   const linkedRelId =
     current.kind === 'associative' ? current.associatedRelationshipId : undefined;
-  const hasLinkedRel =
-    linkedRelId !== undefined && diagram.relationships.some((rel) => rel.id === linkedRelId);
+  const linkedRel = linkedRelId
+    ? diagram.relationships.find((rel) => rel.id === linkedRelId)
+    : undefined;
+  const anchorOrigin = linkedRel ? linkedRel.position : current.position;
 
-  if (hasLinkedRel && linkedRelId) {
-    for (const attrId of collectCascadeAttributeIds(diagram.attributes, linkedRelId, 'relationship')) {
+  const dx = position.x - anchorOrigin.x;
+  const dy = position.y - anchorOrigin.y;
+  if (
+    dx === 0 &&
+    dy === 0 &&
+    current.position.x === position.x &&
+    current.position.y === position.y
+  ) {
+    return diagram;
+  }
+
+  const movedAttrIds = new Set(collectCascadeAttributeIds(diagram.attributes, entityId, 'entity'));
+  if (linkedRel) {
+    for (const attrId of collectCascadeAttributeIds(diagram.attributes, linkedRel.id, 'relationship')) {
       movedAttrIds.add(attrId);
     }
   }
@@ -316,14 +325,11 @@ export function moveEntity(
     entities: diagram.entities.map((entity) =>
       entity.id === entityId ? { ...entity, position } : entity,
     ),
-    relationships:
-      hasLinkedRel && linkedRelId
-        ? diagram.relationships.map((rel) =>
-            rel.id === linkedRelId
-              ? { ...rel, position: { x: rel.position.x + dx, y: rel.position.y + dy } }
-              : rel,
-          )
-        : diagram.relationships,
+    relationships: linkedRel
+      ? diagram.relationships.map((rel) =>
+          rel.id === linkedRel.id ? { ...rel, position } : rel,
+        )
+      : diagram.relationships,
     attributes: translateAttributes(diagram.attributes, movedAttrIds, dx, dy),
     updatedAt: resolveTimestamp(now),
   };

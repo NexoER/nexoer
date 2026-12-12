@@ -13,7 +13,7 @@ describe('toSafeFilename', () => {
   });
 
   it('sanitiza caracteres proibidos no Windows, macOS e Linux e caracteres de controle', () => {
-    expect(toSafeFilename('A/B:C*D?"E<F>G|H\u0000I')).toBe('A-B-C-D-E-F-G-H-I.nexoer.json');
+    expect(toSafeFilename('A/B:C*D?"E<F>G|H\u0000I')).toBe('A-B-C-D-E-F-G-HI.nexoer.json');
   });
 
   it('protege nomes reservados do Windows (CON, AUX, NUL, COM1, LPT9)', () => {
@@ -35,5 +35,18 @@ describe('toSafeFilename', () => {
     expect(base.length).toBeLessThanOrEqual(80);
     expect(base.endsWith('.')).toBe(false);
     expect(base.endsWith(' ')).toBe(false);
+  });
+
+  it('não corta surrogate pairs (emojis) ao meio e remove caracteres Bidi Override (RLO)', () => {
+    const emojiEdge = `${'a'.repeat(79)}🚀extra`;
+    const emojiRes = toSafeFilename(emojiEdge);
+    // Sem lone surrogate (\uD800-\uDFFF solto)
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emojiRes)).toBe(false);
+    expect(emojiRes).toBe(`${'a'.repeat(79)}🚀.nexoer.json`);
+
+    const bidiName = `modelo\u202Egpj.exe`;
+    const bidiRes = toSafeFilename(bidiName);
+    expect(bidiRes).not.toContain('\u202E');
+    expect(bidiRes.endsWith('.nexoer.json')).toBe(true);
   });
 });

@@ -197,7 +197,7 @@ export function useAppSession(): AppSessionState {
   const [externalConflict, setExternalConflict] = useState<ExternalAutosaveConflict | null>(null);
 
   const tabIdRef = useRef<string>(createId('tab'));
-  const latestDiagramRef = useRef<ConceptualDiagram>(history.present);
+  const historyRef = useRef<HistoryState<ConceptualDiagram>>(history);
   const hasDirtyChangeRef = useRef<boolean>(false);
   const pendingSaveRef = useRef<ConceptualDiagram | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -268,8 +268,7 @@ export function useAppSession(): AppSessionState {
     const flushIfPending = () => {
       const pending = pendingSaveRef.current;
       if (pending && !conflictPausedRef.current) {
-        writeAutosavedDiagram(pending, tabIdRef.current);
-        pendingSaveRef.current = null;
+        flushDiagramNow(pending);
       }
     };
 
@@ -303,37 +302,39 @@ export function useAppSession(): AppSessionState {
       window.removeEventListener('pagehide', flushIfPending);
       window.removeEventListener('storage', handleStorage);
     };
-  }, []);
+  }, [flushDiagramNow]);
 
-  const getLatestDiagram = useCallback(() => latestDiagramRef.current, []);
+  const getLatestDiagram = useCallback(() => historyRef.current.present, []);
 
   const dispatch = useCallback((updater: (current: ConceptualDiagram) => ConceptualDiagram) => {
+    const nextPresent = updater(historyRef.current.present);
+    if (nextPresent === historyRef.current.present) {
+      return;
+    }
     hasDirtyChangeRef.current = true;
-    const optimistic = updater(latestDiagramRef.current);
-    latestDiagramRef.current = optimistic;
-    setHistory((prev) => {
-      const next = pushHistory(prev, updater(prev.present));
-      latestDiagramRef.current = next.present;
-      return next;
-    });
+    const nextHistory = pushHistory(historyRef.current, nextPresent);
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
   }, []);
 
   const undo = useCallback(() => {
+    const nextHistory = undoHistory(historyRef.current);
+    if (nextHistory === historyRef.current) {
+      return;
+    }
     hasDirtyChangeRef.current = true;
-    setHistory((prev) => {
-      const next = undoHistory(prev);
-      latestDiagramRef.current = next.present;
-      return next;
-    });
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
   }, []);
 
   const redo = useCallback(() => {
+    const nextHistory = redoHistory(historyRef.current);
+    if (nextHistory === historyRef.current) {
+      return;
+    }
     hasDirtyChangeRef.current = true;
-    setHistory((prev) => {
-      const next = redoHistory(prev);
-      latestDiagramRef.current = next.present;
-      return next;
-    });
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
   }, []);
 
   const clearSelection = useCallback(() => {
@@ -369,17 +370,18 @@ export function useAppSession(): AppSessionState {
 
   const loadDiagram = useCallback((nextDiagram: ConceptualDiagram) => {
     hasDirtyChangeRef.current = true;
-    latestDiagramRef.current = nextDiagram;
-    setHistory((prev) => pushHistory(prev, nextDiagram));
+    const nextHistory = pushHistory(historyRef.current, nextDiagram);
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
     setSelection(null);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
 
   const resetToEmptyDiagram = useCallback(() => {
     hasDirtyChangeRef.current = true;
-    const empty = createEmptyDiagram();
-    latestDiagramRef.current = empty;
-    setHistory((prev) => pushHistory(prev, empty));
+    const nextHistory = pushHistory(historyRef.current, createEmptyDiagram());
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
     setSelection(null);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
@@ -398,8 +400,9 @@ export function useAppSession(): AppSessionState {
     hasDirtyChangeRef.current = false;
     const incoming = externalConflict.diagram;
     const savedAt = externalConflict.savedAt;
-    latestDiagramRef.current = incoming;
-    setHistory((prev) => pushHistory(prev, incoming));
+    const nextHistory = pushHistory(historyRef.current, incoming);
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
     setSelection(null);
     setExternalConflict(null);
     setAutosaveStatus('saved');
@@ -410,7 +413,7 @@ export function useAppSession(): AppSessionState {
     conflictPausedRef.current = false;
     hasDirtyChangeRef.current = true;
     setExternalConflict(null);
-    flushDiagramNow(latestDiagramRef.current);
+    flushDiagramNow(historyRef.current.present);
   }, [flushDiagramNow]);
 
   return {

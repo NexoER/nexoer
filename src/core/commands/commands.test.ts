@@ -298,6 +298,33 @@ describe('commands', () => {
     expect(diagram.entities.find((e) => e.id === 'e_assoc')?.associatedRelationshipId).toBeUndefined();
   });
 
+  it('move entidade associativa com posição desalinhada sem teletransportar o relacionamento', () => {
+    let diagram = createEmptyDiagram('Associativa Desalinhada', { id: 'diag_assoc', now: T0 });
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 300, y: 200 } }, T1);
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'e_assoc',
+        name: 'Inscricao',
+        kind: 'associative',
+        associatedRelationshipId: 'r1',
+        position: { x: 50, y: 50 }, // posição obsoleta diferente de r1
+      },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e_assoc', ownerKind: 'entity', name: 'data', position: { x: 300, y: 120 } },
+      T1,
+    );
+
+    // Mover 20px à direita a partir da posição visual (300, 200) -> (320, 200)
+    diagram = moveEntity(diagram, 'e_assoc', { x: 320, y: 200 }, T1);
+    expect(diagram.entities.find((e) => e.id === 'e_assoc')?.position).toEqual({ x: 320, y: 200 });
+    expect(diagram.relationships.find((r) => r.id === 'r1')?.position).toEqual({ x: 320, y: 200 });
+    expect(diagram.attributes.find((a) => a.id === 'a1')?.position).toEqual({ x: 320, y: 120 });
+  });
+
   it('mantém flags de atributo consistentes e exige ownerKind correto na remoção', () => {
     let diagram = createEmptyDiagram('Invariantes', { id: 'diag_1', now: T0 });
     diagram = addEntity(diagram, { id: 'e_1', name: 'Item', position: { x: 0, y: 0 } }, T1);

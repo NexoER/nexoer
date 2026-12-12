@@ -217,4 +217,72 @@ describe('validateDiagram', () => {
     expect(codes).toContain('WEAK_ENTITY_OWNER_CARDINALITY');
     expect(codes).toContain('INVALID_IDENTIFIER_OWNER');
   });
+
+  it('aceita cadeia de entidades fracas (Prédio -> Andar -> Sala) e alerta chave parcial/identificador inválidos', () => {
+    let diagram = createEmptyDiagram('Cadeia Fraca');
+    diagram = addEntity(diagram, { id: 'e_predio', name: 'Prédio', position: { x: 0, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_andar', name: 'Andar', kind: 'weak', position: { x: 200, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_sala', name: 'Sala', kind: 'weak', position: { x: 400, y: 0 } });
+
+    diagram = addAttribute(diagram, {
+      id: 'a_predio_id',
+      ownerId: 'e_predio',
+      ownerKind: 'entity',
+      name: 'id_predio',
+      isIdentifier: true,
+      position: { x: 0, y: -40 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_predio_parcial_errado',
+      ownerId: 'e_predio',
+      ownerKind: 'entity',
+      name: 'sigla',
+      isPartialKey: true,
+      position: { x: 40, y: -40 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_andar_num',
+      ownerId: 'e_andar',
+      ownerKind: 'entity',
+      name: 'num_andar',
+      isPartialKey: true,
+      position: { x: 200, y: -40 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_sala_num',
+      ownerId: 'e_sala',
+      ownerKind: 'entity',
+      name: 'num_sala',
+      isPartialKey: true,
+      position: { x: 400, y: -40 },
+    });
+
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Contem', identifying: true, position: { x: 100, y: 0 } });
+    diagram = connectEntityToRelationship(diagram, {
+      relationshipId: 'r1',
+      entityId: 'e_predio',
+      cardinality: { min: '1', max: '1' },
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      relationshipId: 'r1',
+      entityId: 'e_andar',
+      cardinality: { min: '1', max: 'n' },
+    });
+
+    diagram = addRelationship(diagram, { id: 'r2', name: 'Possui', identifying: true, position: { x: 300, y: 0 } });
+    diagram = connectEntityToRelationship(diagram, {
+      relationshipId: 'r2',
+      entityId: 'e_andar',
+      cardinality: { min: '1', max: '1' },
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      relationshipId: 'r2',
+      entityId: 'e_sala',
+      cardinality: { min: '1', max: 'n' },
+    });
+
+    const codes = validateDiagram(diagram).map((i) => i.code);
+    expect(codes).not.toContain('WEAK_ENTITY_OWNER_CARDINALITY');
+    expect(codes).toContain('INVALID_PARTIAL_KEY_OWNER');
+  });
 });

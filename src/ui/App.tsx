@@ -139,6 +139,8 @@ export function App() {
   const exportMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const dragDepthRef = useRef(0);
+  const loadRequestIdRef = useRef(0);
+  const isExportingRef = useRef(false);
 
   const isDark = theme === 'dark';
   const isDiagramEmpty =
@@ -219,6 +221,8 @@ export function App() {
 
   const handleExportPng = useCallback(
     async (exportTheme: ExportSvgTheme) => {
+      if (isExportingRef.current) return;
+      isExportingRef.current = true;
       commitActiveInputIfNeeded();
       const latest = getLatestDiagram();
       setOpenMenu(null);
@@ -234,6 +238,7 @@ export function App() {
             : 'Não foi possível exportar a imagem PNG neste navegador.',
         );
       } finally {
+        isExportingRef.current = false;
         setIsExporting(false);
       }
     },
@@ -248,6 +253,7 @@ export function App() {
 
   const handleOpenFileList = useCallback(
     async (files: readonly File[]) => {
+      const requestId = ++loadRequestIdRef.current;
       const precheckError = validateIncomingFiles(files);
       if (precheckError) {
         setFileError(precheckError);
@@ -255,6 +261,9 @@ export function App() {
       }
 
       const result = await readDiagramFromFile(files[0]!);
+      if (requestId !== loadRequestIdRef.current) {
+        return;
+      }
       if (!result.ok) {
         setFileError(result.error);
         return;
@@ -283,6 +292,7 @@ export function App() {
   );
 
   const handleNewDiagram = useCallback(() => {
+    loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
     resetToEmptyDiagram();
     resetConnectState();
@@ -292,6 +302,7 @@ export function App() {
   }, [commitActiveInputIfNeeded, resetConnectState, resetToEmptyDiagram, showToast]);
 
   const handleLoadExample = useCallback(() => {
+    loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
     applyLoadedDiagram(
       createStarterDiagram(),
@@ -453,8 +464,13 @@ export function App() {
   };
 
   const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (dragDepthRef.current === 0) return;
     event.preventDefault();
+    if (event.relatedTarget === null) {
+      dragDepthRef.current = 0;
+      setIsDraggingFile(false);
+      return;
+    }
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
       setIsDraggingFile(false);
@@ -466,6 +482,7 @@ export function App() {
     event.preventDefault();
     dragDepthRef.current = 0;
     setIsDraggingFile(false);
+    commitActiveInputIfNeeded();
     const files = Array.from(event.dataTransfer.files);
     void handleOpenFileList(files);
   };
@@ -659,14 +676,12 @@ export function App() {
   };
 
   const handleToggleConnectMode = () => {
-    setConnectMode((prev) => {
-      const next = !prev;
-      if (!next) {
-        setConnectSource(null);
-      }
-      setConnectWarning(null);
-      return next;
-    });
+    const next = !connectMode;
+    setConnectMode(next);
+    if (!next) {
+      setConnectSource(null);
+    }
+    setConnectWarning(null);
   };
 
   return (
@@ -802,6 +817,7 @@ export function App() {
                   type="button"
                   role="menuitem"
                   className={styles.menuItem}
+                  disabled={isExporting}
                   onClick={() => {
                     void handleExportPng('light');
                   }}
@@ -812,6 +828,7 @@ export function App() {
                   type="button"
                   role="menuitem"
                   className={styles.menuItem}
+                  disabled={isExporting}
                   onClick={() => {
                     void handleExportPng('bw');
                   }}
@@ -822,6 +839,7 @@ export function App() {
                   type="button"
                   role="menuitem"
                   className={styles.menuItem}
+                  disabled={isExporting}
                   onClick={() => {
                     void handleExportPng('dark');
                   }}
@@ -874,6 +892,7 @@ export function App() {
               type="button"
               className={styles.bannerButton}
               onClick={() => {
+                loadRequestIdRef.current += 1;
                 acceptExternalConflict();
                 resetConnectState();
                 showToast('Versão da outra aba carregada. Pressione Ctrl+Z para desfazer.', true);

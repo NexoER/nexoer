@@ -541,16 +541,16 @@ export function HeuserCanvas({
                     <line
                       x1={parentAnchor.x + normalX * SPEC_TOTAL_LINE_OFFSET}
                       y1={parentAnchor.y + normalY * SPEC_TOTAL_LINE_OFFSET}
-                      x2={topApex.x + normalX * SPEC_TOTAL_LINE_OFFSET}
-                      y2={topApex.y + normalY * SPEC_TOTAL_LINE_OFFSET}
+                      x2={specPos.x + normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y2={specPos.y + normalY * SPEC_TOTAL_LINE_OFFSET}
                       stroke="var(--color-specialization)"
                       strokeWidth={SPEC_TOTAL_LINE_STROKE_WIDTH}
                     />
                     <line
                       x1={parentAnchor.x - normalX * SPEC_TOTAL_LINE_OFFSET}
                       y1={parentAnchor.y - normalY * SPEC_TOTAL_LINE_OFFSET}
-                      x2={topApex.x - normalX * SPEC_TOTAL_LINE_OFFSET}
-                      y2={topApex.y - normalY * SPEC_TOTAL_LINE_OFFSET}
+                      x2={specPos.x - normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y2={specPos.y - normalY * SPEC_TOTAL_LINE_OFFSET}
                       stroke="var(--color-specialization)"
                       strokeWidth={SPEC_TOTAL_LINE_STROKE_WIDTH}
                     />
@@ -607,7 +607,10 @@ export function HeuserCanvas({
             );
           })}
 
-          {/* 2. Linhas e curvas de ligação Entidade <-> Relacionamento */}
+          {/* 2. Entidades associativas vinculadas (moldura externa abaixo das conexões para mostrar ligações do losango interno) */}
+          {scene.linkedAssociativeEntities.map((entityItem) => renderEntityBox(entityItem))}
+
+          {/* 3. Linhas e curvas de ligação Entidade <-> Relacionamento */}
           {scene.connections.map((item) =>
             item.pathD ? (
               <path
@@ -629,9 +632,6 @@ export function HeuserCanvas({
               />
             ) : null,
           )}
-
-          {/* 3. Entidades associativas vinculadas (moldura externa envolvendo o losango na notação Heuser) */}
-          {scene.linkedAssociativeEntities.map((entityItem) => renderEntityBox(entityItem))}
 
           {/* 4. Atributos em pirulito (Notação Heuser) */}
           {scene.attributes.map((attrItem) => {

@@ -49,13 +49,26 @@ const VALID_ANCHOR_SIDES: ReadonlySet<AnchorSide> = new Set([
 ]);
 
 const MAX_JSON_SIZE = 2 * 1024 * 1024;
+const MAX_COORDINATE_ABS = 1_000_000;
+const MAX_ID_LENGTH = 128;
+const MAX_NAME_LENGTH = 200;
+const MAX_ROLE_LENGTH = 120;
+const MAX_TOTAL_ELEMENTS = 2000;
+const INVISIBLE_OR_CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF\uFFFE\uFFFF]/g;
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
+function isNonEmptyString(value: unknown, maxLength = MAX_NAME_LENGTH): value is string {
+  if (typeof value !== 'string') return false;
+  if (value.length > maxLength) return false;
+  const visible = value.replace(INVISIBLE_OR_CONTROL_PATTERN, '').trim();
+  return visible.length > 0;
+}
+
+function isValidId(value: unknown): value is string {
+  return isNonEmptyString(value, MAX_ID_LENGTH);
 }
 
 function isValidIsoDate(value: unknown): value is string {
@@ -102,9 +115,11 @@ function parsePosition(value: unknown, context: string): Position | string {
     typeof value.x !== 'number' ||
     !Number.isFinite(value.x) ||
     typeof value.y !== 'number' ||
-    !Number.isFinite(value.y)
+    !Number.isFinite(value.y) ||
+    Math.abs(value.x) > MAX_COORDINATE_ABS ||
+    Math.abs(value.y) > MAX_COORDINATE_ABS
   ) {
-    return `${context}: coordenadas x e y precisam ser números finitos.`;
+    return `${context}: coordenadas x e y precisam ser números finitos entre -${MAX_COORDINATE_ABS} e ${MAX_COORDINATE_ABS}.`;
   }
   return { x: value.x, y: value.y };
 }
@@ -138,7 +153,7 @@ function parseEntities(raw: unknown, globalIds: Set<string>): readonly Conceptua
     const item = raw[i];
     const label = `Entidade[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
-    if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
+    if (!isValidId(item.id)) return `${label}: campo "id" obrigatório ou inválido.`;
     if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
     globalIds.add(item.id);
 
@@ -193,7 +208,7 @@ function parseRelationships(
     const item = raw[i];
     const label = `Relacionamento[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
-    if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
+    if (!isValidId(item.id)) return `${label}: campo "id" obrigatório ou inválido.`;
     if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
     globalIds.add(item.id);
 
@@ -214,16 +229,16 @@ function parseRelationships(
       const conn = item.connections[j];
       const connLabel = `${label}.connections[${j}]`;
       if (!isRecord(conn)) return `${connLabel}: formato inválido.`;
-      if (!isNonEmptyString(conn.id)) return `${connLabel}: campo "id" obrigatório.`;
+      if (!isValidId(conn.id)) return `${connLabel}: campo "id" obrigatório ou inválido.`;
       if (globalIds.has(conn.id)) return `${connLabel}: id duplicado "${conn.id}".`;
       globalIds.add(conn.id);
 
-      if (!isNonEmptyString(conn.entityId)) return `${connLabel}: campo "entityId" obrigatório.`;
+      if (!isValidId(conn.entityId)) return `${connLabel}: campo "entityId" obrigatório ou inválido.`;
       const cardinality = parseCardinality(conn.cardinality, connLabel);
       if (typeof cardinality === 'string') return cardinality;
 
-      if (conn.role !== undefined && typeof conn.role !== 'string') {
-        return `${connLabel}: campo "role" deve ser texto.`;
+      if (conn.role !== undefined && (typeof conn.role !== 'string' || conn.role.length > MAX_ROLE_LENGTH)) {
+        return `${connLabel}: campo "role" deve ser texto com até ${MAX_ROLE_LENGTH} caracteres.`;
       }
 
       if (
@@ -292,7 +307,7 @@ function parseAttributes(
     const item = raw[i];
     const label = `Atributo[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
-    if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
+    if (!isValidId(item.id)) return `${label}: campo "id" obrigatório ou inválido.`;
     if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
     globalIds.add(item.id);
 
@@ -350,7 +365,7 @@ function parseSpecializations(
     const item = raw[i];
     const label = `Especialização[${i}]`;
     if (!isRecord(item)) return `${label}: formato inválido.`;
-    if (!isNonEmptyString(item.id)) return `${label}: campo "id" obrigatório.`;
+    if (!isValidId(item.id)) return `${label}: campo "id" obrigatório ou inválido.`;
     if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
     globalIds.add(item.id);
 
@@ -423,6 +438,7 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
     }
   }
 
+  const verifiedAcyclic = new Set<string>();
   for (const attr of diagram.attributes) {
     if (attr.ownerKind === 'entity' && !entityIds.has(attr.ownerId)) {
       return `Atributo "${attr.name}" referencia entidade inexistente ("${attr.ownerId}").`;
@@ -434,15 +450,19 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
       if (!attributeById.has(attr.ownerId)) {
         return `Sub-atributo "${attr.name}" referencia atributo inexistente ("${attr.ownerId}").`;
       }
+      if (verifiedAcyclic.has(attr.id)) continue;
       const visited = new Set<string>([attr.id]);
       let cursor: ConceptualAttribute | undefined = attributeById.get(attr.ownerId);
-      while (cursor) {
+      while (cursor && !verifiedAcyclic.has(cursor.id)) {
         if (visited.has(cursor.id)) {
           return `Ciclo detectado na hierarquia do sub-atributo "${attr.name}".`;
         }
         visited.add(cursor.id);
         cursor =
           cursor.ownerKind === 'attribute' ? attributeById.get(cursor.ownerId) : undefined;
+      }
+      for (const id of visited) {
+        verifiedAcyclic.add(id);
       }
     }
   }
@@ -509,7 +529,7 @@ export function deserializeDiagram(raw: string): DeserializeResult {
   const record = migrated.record;
 
   if (
-    !isNonEmptyString(record.id) ||
+    !isValidId(record.id) ||
     !isNonEmptyString(record.name) ||
     !isValidIsoDate(record.createdAt) ||
     !isValidIsoDate(record.updatedAt)
@@ -538,6 +558,20 @@ export function deserializeDiagram(raw: string): DeserializeResult {
 
   const specializations = parseSpecializations(record.specializations, globalIds);
   if (typeof specializations === 'string') return { ok: false, error: specializations };
+
+  const totalConnections = relationships.reduce((acc, rel) => acc + rel.connections.length, 0);
+  const totalElements =
+    entities.length +
+    relationships.length +
+    attributes.length +
+    specializations.length +
+    totalConnections;
+  if (totalElements > MAX_TOTAL_ELEMENTS) {
+    return {
+      ok: false,
+      error: `O diagrama excede o limite de ${MAX_TOTAL_ELEMENTS} elementos suportados.`,
+    };
+  }
 
   const diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,

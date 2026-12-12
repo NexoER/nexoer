@@ -87,11 +87,11 @@ const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
 };
 
 /**
- * Escapa texto para inclusão segura em XML/SVG, removendo caracteres de controle inválidos em XML 1.0.
+ * Escapa texto para inclusão segura em XML/SVG, removendo caracteres de controle e noncharacters proibidos em XML 1.0.
  */
 export function escapeXml(value: string): string {
   return value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -165,8 +165,8 @@ export function renderDiagramToSvgString(
       const dx = spec.normalX * SPEC_TOTAL_LINE_OFFSET;
       const dy = spec.normalY * SPEC_TOTAL_LINE_OFFSET;
       specParts.push(
-        `<line x1="${fmt(spec.parentAnchor.x + dx)}" y1="${fmt(spec.parentAnchor.y + dy)}" x2="${fmt(spec.topApex.x + dx)}" y2="${fmt(spec.topApex.y + dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
-        `<line x1="${fmt(spec.parentAnchor.x - dx)}" y1="${fmt(spec.parentAnchor.y - dy)}" x2="${fmt(spec.topApex.x - dx)}" y2="${fmt(spec.topApex.y - dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
+        `<line x1="${fmt(spec.parentAnchor.x + dx)}" y1="${fmt(spec.parentAnchor.y + dy)}" x2="${fmt(spec.pos.x + dx)}" y2="${fmt(spec.pos.y + dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
+        `<line x1="${fmt(spec.parentAnchor.x - dx)}" y1="${fmt(spec.parentAnchor.y - dy)}" x2="${fmt(spec.pos.x - dx)}" y2="${fmt(spec.pos.y - dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
       );
     } else {
       specParts.push(
@@ -188,7 +188,12 @@ export function renderDiagramToSvgString(
     chunks.push(`<g>${specParts.join('')}</g>`);
   }
 
-  // 2. Linhas e curvas de ligação Entidade <-> Relacionamento
+  // 2. Entidades associativas vinculadas (moldura externa abaixo das conexões para mostrar ligações do losango interno)
+  for (const entityItem of scene.linkedAssociativeEntities) {
+    chunks.push(renderEntitySvg(entityItem, palette));
+  }
+
+  // 3. Linhas e curvas de ligação Entidade <-> Relacionamento
   for (const conn of scene.connections) {
     if (conn.pathD) {
       chunks.push(
@@ -199,11 +204,6 @@ export function renderDiagramToSvgString(
         `<line x1="${fmt(conn.line.x1)}" y1="${fmt(conn.line.y1)}" x2="${fmt(conn.line.x2)}" y2="${fmt(conn.line.y2)}" stroke="${palette.textSecondary}" stroke-width="2" />`,
       );
     }
-  }
-
-  // 3. Entidades associativas vinculadas (moldura externa)
-  for (const entityItem of scene.linkedAssociativeEntities) {
-    chunks.push(renderEntitySvg(entityItem, palette));
   }
 
   // 4. Atributos em pirulito
