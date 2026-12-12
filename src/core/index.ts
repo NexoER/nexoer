@@ -94,6 +94,33 @@ export {
 export { toSafeFilename } from './io/filename.ts';
 
 export {
+  escapeXml,
+  renderDiagramToSvgString,
+  type ExportSvgOptions,
+  type ExportSvgTheme,
+  type RenderedSvgResult,
+} from './io/svgExporter.ts';
+
+export {
+  SPEC_TOTAL_LINE_OFFSET,
+  SPEC_TOTAL_LINE_STROKE_WIDTH,
+  buildAttributeSuffix,
+  buildDiagramScene,
+  diamondPoints,
+  specializationTrianglePoints,
+  type AttributeSceneItem,
+  type ConnectionSceneItem,
+  type DiagramScene,
+  type EntitySceneItem,
+  type NodePositionResolver,
+  type RelationshipSceneItem,
+  type SceneBounds,
+  type SceneNodeKind,
+  type SpecializationChildLine,
+  type SpecializationSceneItem,
+} from './geometry/scene.ts';
+
+export {
   ATTRIBUTE_RADIUS,
   ENTITY_HEIGHT,
   ENTITY_WIDTH,

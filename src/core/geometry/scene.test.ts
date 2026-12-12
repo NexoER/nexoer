@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addAttribute,
+  addEntity,
+  addRelationship,
+  addSpecialization,
+  connectEntityToRelationship,
+} from '../commands/commands.ts';
+import { createEmptyDiagram } from '../model/diagram.ts';
+import { buildDiagramScene } from './scene.ts';
+
+describe('buildDiagramScene', () => {
+  it('retorna fallback seguro de bounding box para diagrama vazio', () => {
+    const scene = buildDiagramScene(createEmptyDiagram('Vazio'));
+    expect(scene.bounds.isEmpty).toBe(true);
+    expect(scene.bounds.width).toBe(320);
+    expect(scene.bounds.height).toBe(180);
+  });
+
+  it('inclui pirulitos à esquerda e à direita com sufixo (0,n) no bounding box', () => {
+    let diagram = createEmptyDiagram('Pirulitos');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 300, y: 200 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_left',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'telefone_residencial',
+      isOptional: true,
+      isMultivalued: true,
+      position: { x: 160, y: 200 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_right',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'endereco_cobranca',
+      position: { x: 440, y: 200 },
+    });
+
+    const scene = buildDiagramScene(diagram);
+    expect(scene.bounds.isEmpty).toBe(false);
+    // Texto à esquerda ultrapassa bastante attrPos.x = 160
+    expect(scene.bounds.minX).toBeLessThan(20);
+    // Texto à direita ultrapassa bastante attrPos.x = 440
+    expect(scene.bounds.maxX).toBeGreaterThan(560);
+  });
+
+  it('cobre moldura da entidade associativa, extremos da Bézier de auto-relacionamento, role e rótulo (t,e)', () => {
+    let diagram = createEmptyDiagram('Casos Completos');
+    diagram = addEntity(diagram, { id: 'e_func', name: 'Funcionário', position: { x: 100, y: 100 } });
+    diagram = addEntity(diagram, { id: 'e_sub', name: 'Gerente', position: { x: 100, y: 300 } });
+    diagram = addRelationship(diagram, {
+      id: 'r_sup',
+      name: 'Supervisiona',
+      position: { x: 340, y: 100 },
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      id: 'c1',
+      relationshipId: 'r_sup',
+      entityId: 'e_func',
+      cardinality: { min: '0', max: '1' },
+      role: 'supervisor',
+    });
+    diagram = connectEntityToRelationship(diagram, {
+      id: 'c2',
+      relationshipId: 'r_sup',
+      entityId: 'e_func',
+      cardinality: { min: '0', max: 'n' },
+      role: 'subordinado',
+    });
+    diagram = addEntity(diagram, {
+      id: 'e_assoc',
+      name: 'Supervisão',
+      kind: 'associative',
+      associatedRelationshipId: 'r_sup',
+      position: { x: 9999, y: 9999 }, // posição obsoleta deve ser ignorada
+    });
+    diagram = addSpecialization(diagram, {
+      id: 's1',
+      parentEntityId: 'e_func',
+      childEntityIds: ['e_sub'],
+      total: true,
+      disjoint: true,
+      position: { x: 100, y: 200 },
+    });
+
+    const scene = buildDiagramScene(diagram);
+    expect(scene.linkedAssociativeEntities).toHaveLength(1);
+    expect(scene.linkedAssociativeEntities[0]?.pos).toEqual({ x: 340, y: 100 });
+    expect(scene.bounds.maxX).toBeLessThan(1000); // não usou o 9999 obsoleto
+    expect(scene.connections).toHaveLength(2);
+    expect(scene.connections.every((c) => Boolean(c.pathD))).toBe(true);
+    expect(scene.specializations[0]?.constraintLabel).toBe('(t,e)');
+  });
+});

@@ -8,19 +8,13 @@ import {
 } from 'react';
 import {
   ATTRIBUTE_RADIUS,
-  ENTITY_HEIGHT,
   GRID_SIZE,
   RELATIONSHIP_HEIGHT,
   SPECIALIZATION_SIZE,
-  formatCardinality,
-  getCardinalityLabelPosition,
-  getDiamondAnchor,
-  getDiamondAnchorSide,
-  getEntityWidth,
-  getRectAnchor,
-  getRectAnchorSide,
-  getRelationshipWidth,
-  getSelfLoopPoints,
+  SPEC_TOTAL_LINE_OFFSET,
+  SPEC_TOTAL_LINE_STROKE_WIDTH,
+  buildDiagramScene,
+  diamondPoints,
   snapPosition,
   type AttributeOwnerKind,
   type ConceptualAttribute,
@@ -28,6 +22,7 @@ import {
   type ConceptualEntity,
   type ConceptualRelationship,
   type EntityKind,
+  type EntitySceneItem,
   type Position,
 } from '../../core/index.ts';
 import type { Selection, SelectionKind, Viewport } from '../../app/store.ts';
@@ -73,13 +68,6 @@ const ENTITY_KIND_LABELS: Record<EntityKind, string> = {
   associative: 'associativa',
 };
 
-function buildAttributeSuffix(attr: ConceptualAttribute): string {
-  if (attr.isOptional && attr.isMultivalued) return ' (0,n)';
-  if (attr.isOptional) return ' (0,1)';
-  if (attr.isMultivalued) return ' (1,n)';
-  return '';
-}
-
 function buildAttributeAriaLabel(attr: ConceptualAttribute): string {
   const traits: string[] = [];
   if (attr.isIdentifier) traits.push('identificador');
@@ -88,17 +76,6 @@ function buildAttributeAriaLabel(attr: ConceptualAttribute): string {
   if (attr.isOptional) traits.push('opcional');
   if (attr.isDerived) traits.push('derivado');
   return traits.length > 0 ? `Atributo ${attr.name}, ${traits.join(', ')}` : `Atributo ${attr.name}`;
-}
-
-function diamondPoints(cx: number, cy: number, width: number, height: number): string {
-  const hw = width / 2;
-  const hh = height / 2;
-  return `${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}`;
-}
-
-function specializationTrianglePoints(cx: number, cy: number, size: number): string {
-  const half = size / 2;
-  return `${cx},${cy - half} ${cx - half},${cy + half} ${cx + half},${cy + half}`;
 }
 
 function collectDescendantAttributeIds(
@@ -182,12 +159,6 @@ export function HeuserCanvas({
     return map;
   }, [diagram.relationships]);
 
-  const attributeMap = useMemo(() => {
-    const map = new Map<string, ConceptualAttribute>();
-    for (const attr of diagram.attributes) map.set(attr.id, attr);
-    return map;
-  }, [diagram.attributes]);
-
   // Calcula em tempo real todos os nós que acompanham o item arrastado (atributos filhos e par associativo)
   const dragCascade = useMemo(() => {
     const attrIds = new Set<string>();
@@ -248,75 +219,26 @@ export function HeuserCanvas({
     return { dx, dy, attrIds, entityIds, relIds };
   }, [diagram.attributes, diagram.entities, dragNode, entityMap, relationshipMap]);
 
-  const getNodePos = (kind: SelectionKind, id: string, fallback: Position): Position => {
-    if (!dragNode) return fallback;
-    if (dragNode.kind === kind && dragNode.id === id) {
-      return dragNode.currentPos;
-    }
-    if (kind === 'attribute' && dragCascade.attrIds.has(id)) {
-      return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
-    }
-    if (kind === 'entity' && dragCascade.entityIds.has(id)) {
-      return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
-    }
-    if (kind === 'relationship' && dragCascade.relIds.has(id)) {
-      return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
-    }
-    return fallback;
-  };
-
-  const getEntityRenderBox = (entity: ConceptualEntity): { pos: Position; width: number; height: number; linkedRel: ConceptualRelationship | undefined } => {
-    const linkedRel =
-      entity.kind === 'associative' && entity.associatedRelationshipId
-        ? relationshipMap.get(entity.associatedRelationshipId)
-        : undefined;
-
-    if (linkedRel) {
-      const relPos = getNodePos('relationship', linkedRel.id, linkedRel.position);
-      const relWidth = getRelationshipWidth(linkedRel.name);
-      return {
-        pos: relPos,
-        width: Math.max(getEntityWidth(entity.name), relWidth + 36),
-        height: RELATIONSHIP_HEIGHT + 46,
-        linkedRel,
-      };
-    }
-
-    return {
-      pos: getNodePos('entity', entity.id, entity.position),
-      width: getEntityWidth(entity.name),
-      height: ENTITY_HEIGHT,
-      linkedRel: undefined,
+  const scene = useMemo(() => {
+    const resolvePos = (kind: SelectionKind, id: string, fallback: Position): Position => {
+      if (!dragNode) return fallback;
+      if (dragNode.kind === kind && dragNode.id === id) {
+        return dragNode.currentPos;
+      }
+      if (kind === 'attribute' && dragCascade.attrIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      if (kind === 'entity' && dragCascade.entityIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      if (kind === 'relationship' && dragCascade.relIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      return fallback;
     };
-  };
 
-  const getOwnerAnchor = (attr: ConceptualAttribute, attrPos: Position): Position | null => {
-    if (attr.ownerKind === 'entity') {
-      const entity = entityMap.get(attr.ownerId);
-      if (!entity) return null;
-      const box = getEntityRenderBox(entity);
-      return getRectAnchor(box.pos, box.width, box.height, attrPos);
-    }
-
-    if (attr.ownerKind === 'relationship') {
-      const rel = relationshipMap.get(attr.ownerId);
-      if (!rel) return null;
-      const relPos = getNodePos('relationship', rel.id, rel.position);
-      return getDiamondAnchor(relPos, getRelationshipWidth(rel.name), RELATIONSHIP_HEIGHT, attrPos);
-    }
-
-    const parentAttr = attributeMap.get(attr.ownerId);
-    if (!parentAttr) return null;
-    const parentPos = getNodePos('attribute', parentAttr.id, parentAttr.position);
-    const dx = attrPos.x - parentPos.x;
-    const dy = attrPos.y - parentPos.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist <= ATTRIBUTE_RADIUS) return parentPos;
-    return {
-      x: parentPos.x + (dx / dist) * ATTRIBUTE_RADIUS,
-      y: parentPos.y + (dy / dist) * ATTRIBUTE_RADIUS,
-    };
-  };
+    return buildDiagramScene(diagram, resolvePos);
+  }, [diagram, dragCascade, dragNode]);
 
   const handleSvgPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.button === 1) {
@@ -476,21 +398,11 @@ export function HeuserCanvas({
     .filter(Boolean)
     .join(' ');
 
-  const linkedAssociativeEntities = diagram.entities.filter(
-    (e) => e.kind === 'associative' && e.associatedRelationshipId && relationshipMap.has(e.associatedRelationshipId),
-  );
-  const standaloneEntities = diagram.entities.filter(
-    (e) => !(e.kind === 'associative' && e.associatedRelationshipId && relationshipMap.has(e.associatedRelationshipId)),
-  );
-
-  const renderEntityBox = (entity: ConceptualEntity) => {
-    const box = getEntityRenderBox(entity);
-    const left = box.pos.x - box.width / 2;
-    const top = box.pos.y - box.height / 2;
+  const renderEntityBox = (item: EntitySceneItem) => {
+    const { entity, pos, width, height, left, top, isEncapsulated } = item;
     const isSelected = selection?.kind === 'entity' && selection.id === entity.id;
     const isConnectSource =
       connectMode && connectSource?.kind === 'entity' && connectSource.id === entity.id;
-    const isEncapsulated = box.linkedRel !== undefined;
 
     return (
       <g
@@ -502,15 +414,15 @@ export function HeuserCanvas({
         tabIndex={0}
         aria-pressed={isSelected}
         aria-label={`Entidade ${entity.name}, tipo ${ENTITY_KIND_LABELS[entity.kind]}`}
-        onPointerDown={(e) => handleNodePointerDown(e, 'entity', entity.id, box.pos)}
-        onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id, box.pos)}
+        onPointerDown={(e) => handleNodePointerDown(e, 'entity', entity.id, pos)}
+        onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id, pos)}
       >
         {isSelected && (
           <rect
             x={left - 6}
             y={top - 6}
-            width={box.width + 12}
-            height={box.height + 12}
+            width={width + 12}
+            height={height + 12}
             rx={9}
             className={styles.selectionRing}
           />
@@ -519,8 +431,8 @@ export function HeuserCanvas({
           <rect
             x={left - 7}
             y={top - 7}
-            width={box.width + 14}
-            height={box.height + 14}
+            width={width + 14}
+            height={height + 14}
             rx={10}
             className={styles.connectSourceRing}
           />
@@ -528,8 +440,8 @@ export function HeuserCanvas({
         <rect
           x={left}
           y={top}
-          width={box.width}
-          height={box.height}
+          width={width}
+          height={height}
           rx={6}
           fill={isEncapsulated ? 'var(--color-entity-soft)' : 'var(--bg-surface)'}
           stroke="var(--color-entity)"
@@ -540,8 +452,8 @@ export function HeuserCanvas({
           <rect
             x={left + 5}
             y={top + 5}
-            width={box.width - 10}
-            height={box.height - 10}
+            width={width - 10}
+            height={height - 10}
             rx={3}
             fill="none"
             stroke="var(--color-entity)"
@@ -549,8 +461,8 @@ export function HeuserCanvas({
           />
         )}
         <text
-          x={box.pos.x}
-          y={isEncapsulated ? top + 16 : box.pos.y + 5}
+          x={pos.x}
+          y={isEncapsulated ? top + 16 : pos.y + 5}
           textAnchor="middle"
           fill="var(--text-primary)"
           fontFamily="var(--font-sans)"
@@ -561,8 +473,8 @@ export function HeuserCanvas({
         </text>
         {entity.kind === 'associative' && !isEncapsulated && (
           <text
-            x={box.pos.x}
-            y={top + box.height - 7}
+            x={pos.x}
+            y={top + height - 7}
             textAnchor="middle"
             fill="var(--text-secondary)"
             fontFamily="var(--font-mono)"
@@ -574,75 +486,6 @@ export function HeuserCanvas({
       </g>
     );
   };
-
-  const connectionRenderItems: {
-    readonly id: string;
-    readonly pathD?: string;
-    readonly line?: { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
-    readonly labelPos: Position;
-    readonly cardText: string;
-    readonly role?: string;
-  }[] = [];
-
-  for (const rel of diagram.relationships) {
-    const relPos = getNodePos('relationship', rel.id, rel.position);
-    const relWidth = getRelationshipWidth(rel.name);
-    const grouped = new Map<string, (typeof rel.connections)[number][]>();
-    for (const conn of rel.connections) {
-      const list = grouped.get(conn.entityId) ?? [];
-      list.push(conn);
-      grouped.set(conn.entityId, list);
-    }
-
-    for (const conn of rel.connections) {
-      const entity = entityMap.get(conn.entityId);
-      if (!entity) continue;
-      const entityBox = getEntityRenderBox(entity);
-      const siblings = grouped.get(conn.entityId) ?? [conn];
-      const cardText = formatCardinality(conn.cardinality);
-
-      if (siblings.length > 1) {
-        const index = siblings.findIndex((item) => item.id === conn.id);
-        const loop = getSelfLoopPoints(entityBox.pos, relPos, index, siblings.length, {
-          entityWidth: entityBox.width,
-          entityHeight: entityBox.height,
-          relWidth,
-          entityAnchor: conn.entityAnchor,
-          relationshipAnchor: conn.relationshipAnchor,
-        });
-        connectionRenderItems.push({
-          id: conn.id,
-          pathD: `M ${loop.start.x} ${loop.start.y} Q ${loop.control.x} ${loop.control.y} ${loop.end.x} ${loop.end.y}`,
-          labelPos: loop.labelPos,
-          cardText,
-          ...(conn.role ? { role: conn.role } : {}),
-        });
-      } else {
-        const start = getRectAnchorSide(
-          entityBox.pos,
-          entityBox.width,
-          entityBox.height,
-          conn.entityAnchor,
-          relPos,
-        );
-        const end = getDiamondAnchorSide(
-          relPos,
-          relWidth,
-          RELATIONSHIP_HEIGHT,
-          conn.relationshipAnchor,
-          entityBox.pos,
-        );
-        const labelPos = getCardinalityLabelPosition(end, start);
-        connectionRenderItems.push({
-          id: conn.id,
-          line: { x1: start.x, y1: start.y, x2: end.x, y2: end.y },
-          labelPos,
-          cardText,
-          ...(conn.role ? { role: conn.role } : {}),
-        });
-      }
-    }
-  }
 
   return (
     <div className={`${styles.canvasWrapper} dot-grid-bg`}>
@@ -664,28 +507,21 @@ export function HeuserCanvas({
       >
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
           {/* 1. Especializações / Generalizações */}
-          {diagram.specializations.map((spec) => {
-            const parent = entityMap.get(spec.parentEntityId);
-            if (!parent) return null;
-            const specPos = getNodePos('specialization', spec.id, spec.position);
-            const parentBox = getEntityRenderBox(parent);
-            const isSelected =
-              selection?.kind === 'specialization' && selection.id === spec.id;
-            const half = SPECIALIZATION_SIZE / 2;
-            const topApex = { x: specPos.x, y: specPos.y - half };
-            const bottomMid = { x: specPos.x, y: specPos.y + half };
-            const parentAnchor = getRectAnchor(
-              parentBox.pos,
-              parentBox.width,
-              parentBox.height,
+          {scene.specializations.map((specItem) => {
+            const {
+              specialization: spec,
+              parentName,
+              pos: specPos,
+              parentAnchor,
               topApex,
-            );
-
-            const pvx = topApex.x - parentAnchor.x;
-            const pvy = topApex.y - parentAnchor.y;
-            const plen = Math.hypot(pvx, pvy);
-            const pnx = plen === 0 ? 1 : -pvy / plen;
-            const pny = plen === 0 ? 0 : pvx / plen;
+              normalX,
+              normalY,
+              trianglePoints,
+              constraintLabel,
+              labelPos,
+              childLines,
+            } = specItem;
+            const isSelected = selection?.kind === 'specialization' && selection.id === spec.id;
 
             return (
               <g
@@ -694,7 +530,7 @@ export function HeuserCanvas({
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
-                aria-label={`Especialização de ${parent.name} (${spec.total ? 'total' : 'parcial'}, ${spec.disjoint ? 'exclusiva' : 'sobreposta'})`}
+                aria-label={`Especialização de ${parentName} (${spec.total ? 'total' : 'parcial'}, ${spec.disjoint ? 'exclusiva' : 'sobreposta'})`}
                 onPointerDown={(e) =>
                   handleNodePointerDown(e, 'specialization', spec.id, spec.position)
                 }
@@ -703,20 +539,20 @@ export function HeuserCanvas({
                 {spec.total ? (
                   <>
                     <line
-                      x1={parentAnchor.x + pnx * 1.8}
-                      y1={parentAnchor.y + pny * 1.8}
-                      x2={topApex.x + pnx * 1.8}
-                      y2={topApex.y + pny * 1.8}
+                      x1={parentAnchor.x + normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y1={parentAnchor.y + normalY * SPEC_TOTAL_LINE_OFFSET}
+                      x2={topApex.x + normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y2={topApex.y + normalY * SPEC_TOTAL_LINE_OFFSET}
                       stroke="var(--color-specialization)"
-                      strokeWidth={1.75}
+                      strokeWidth={SPEC_TOTAL_LINE_STROKE_WIDTH}
                     />
                     <line
-                      x1={parentAnchor.x - pnx * 1.8}
-                      y1={parentAnchor.y - pny * 1.8}
-                      x2={topApex.x - pnx * 1.8}
-                      y2={topApex.y - pny * 1.8}
+                      x1={parentAnchor.x - normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y1={parentAnchor.y - normalY * SPEC_TOTAL_LINE_OFFSET}
+                      x2={topApex.x - normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y2={topApex.y - normalY * SPEC_TOTAL_LINE_OFFSET}
                       stroke="var(--color-specialization)"
-                      strokeWidth={1.75}
+                      strokeWidth={SPEC_TOTAL_LINE_STROKE_WIDTH}
                     />
                   </>
                 ) : (
@@ -730,28 +566,17 @@ export function HeuserCanvas({
                   />
                 )}
 
-                {spec.childEntityIds.map((childId) => {
-                  const child = entityMap.get(childId);
-                  if (!child) return null;
-                  const childBox = getEntityRenderBox(child);
-                  const childAnchor = getRectAnchor(
-                    childBox.pos,
-                    childBox.width,
-                    childBox.height,
-                    bottomMid,
-                  );
-                  return (
-                    <line
-                      key={childId}
-                      x1={bottomMid.x}
-                      y1={bottomMid.y}
-                      x2={childAnchor.x}
-                      y2={childAnchor.y}
-                      stroke="var(--color-specialization)"
-                      strokeWidth={2}
-                    />
-                  );
-                })}
+                {childLines.map((childLine) => (
+                  <line
+                    key={childLine.childId}
+                    x1={childLine.x1}
+                    y1={childLine.y1}
+                    x2={childLine.x2}
+                    y2={childLine.y2}
+                    stroke="var(--color-specialization)"
+                    strokeWidth={2}
+                  />
+                ))}
 
                 {isSelected && (
                   <circle
@@ -763,27 +588,27 @@ export function HeuserCanvas({
                 )}
 
                 <polygon
-                  points={specializationTrianglePoints(specPos.x, specPos.y, SPECIALIZATION_SIZE)}
+                  points={trianglePoints}
                   fill="var(--color-specialization-soft)"
                   stroke="var(--color-specialization)"
                   strokeWidth={2.5}
                 />
                 <text
-                  x={specPos.x + half + 10}
-                  y={specPos.y + 5}
+                  x={labelPos.x}
+                  y={labelPos.y}
                   fill="var(--text-primary)"
                   fontFamily="var(--font-mono)"
                   fontSize="12"
                   fontWeight="600"
                 >
-                  ({spec.total ? 't' : 'p'},{spec.disjoint ? 'e' : 's'})
+                  {constraintLabel}
                 </text>
               </g>
             );
           })}
 
           {/* 2. Linhas e curvas de ligação Entidade <-> Relacionamento */}
-          {connectionRenderItems.map((item) =>
+          {scene.connections.map((item) =>
             item.pathD ? (
               <path
                 key={item.id}
@@ -806,20 +631,15 @@ export function HeuserCanvas({
           )}
 
           {/* 3. Entidades associativas vinculadas (moldura externa envolvendo o losango na notação Heuser) */}
-          {linkedAssociativeEntities.map((entity) => renderEntityBox(entity))}
+          {scene.linkedAssociativeEntities.map((entityItem) => renderEntityBox(entityItem))}
 
           {/* 4. Atributos em pirulito (Notação Heuser) */}
-          {diagram.attributes.map((attr) => {
-            const attrPos = getNodePos('attribute', attr.id, attr.position);
-            const anchor = getOwnerAnchor(attr, attrPos);
-            if (!anchor) return null;
-
+          {scene.attributes.map((attrItem) => {
+            const { attribute: attr, pos: attrPos, anchor, labelOnLeft, textX, suffix } = attrItem;
             const isSelected = selection?.kind === 'attribute' && selection.id === attr.id;
-            const suffix = buildAttributeSuffix(attr);
             const strokeColor = attr.isIdentifier
               ? 'var(--color-entity)'
               : 'var(--text-secondary)';
-            const labelOnLeft = attrPos.x < anchor.x - 4;
 
             return (
               <g
@@ -868,7 +688,7 @@ export function HeuserCanvas({
                   />
                 )}
                 <text
-                  x={labelOnLeft ? attrPos.x - ATTRIBUTE_RADIUS - 6 : attrPos.x + ATTRIBUTE_RADIUS + 6}
+                  x={textX}
                   y={attrPos.y + 4}
                   textAnchor={labelOnLeft ? 'end' : 'start'}
                   fill="var(--text-primary)"
@@ -889,11 +709,9 @@ export function HeuserCanvas({
           })}
 
           {/* 5. Relacionamentos (Losangos) */}
-          {diagram.relationships.map((rel) => {
-            const pos = getNodePos('relationship', rel.id, rel.position);
-            const relWidth = getRelationshipWidth(rel.name);
-            const isSelected =
-              selection?.kind === 'relationship' && selection.id === rel.id;
+          {scene.relationships.map((relItem) => {
+            const { relationship: rel, pos, width: relWidth, outerPoints, innerPoints } = relItem;
+            const isSelected = selection?.kind === 'relationship' && selection.id === rel.id;
             const isConnectSource =
               connectMode &&
               connectSource?.kind === 'relationship' &&
@@ -937,19 +755,14 @@ export function HeuserCanvas({
                   />
                 )}
                 <polygon
-                  points={diamondPoints(pos.x, pos.y, relWidth, RELATIONSHIP_HEIGHT)}
+                  points={outerPoints}
                   fill="var(--color-relationship-soft)"
                   stroke="var(--color-relationship)"
                   strokeWidth={2.5}
                 />
-                {rel.identifying && (
+                {innerPoints && (
                   <polygon
-                    points={diamondPoints(
-                      pos.x,
-                      pos.y,
-                      relWidth - 14,
-                      RELATIONSHIP_HEIGHT - 10,
-                    )}
+                    points={innerPoints}
                     fill="none"
                     stroke="var(--color-relationship)"
                     strokeWidth={1.75}
@@ -971,10 +784,10 @@ export function HeuserCanvas({
           })}
 
           {/* 6. Entidades independentes (Forte, Fraca ou Associativa ainda sem relacionamento) */}
-          {standaloneEntities.map((entity) => renderEntityBox(entity))}
+          {scene.standaloneEntities.map((entityItem) => renderEntityBox(entityItem))}
 
           {/* 7. Badges de cardinalidade e papéis acima dos nós (evita sobreposição oculta) */}
-          {connectionRenderItems.map((item) => (
+          {scene.connections.map((item) => (
             <g key={`label_${item.id}`} pointerEvents="none">
               <rect
                 x={item.labelPos.x - 22}
@@ -995,12 +808,12 @@ export function HeuserCanvas({
               >
                 {item.cardText}
               </text>
-              {item.role && (
+              {item.role && item.roleBadgeWidth !== undefined && (
                 <>
                   <rect
-                    x={item.labelPos.x - Math.max(24, item.role.length * 4)}
+                    x={item.labelPos.x - item.roleBadgeWidth / 2}
                     y={item.labelPos.y + 9}
-                    width={Math.max(48, item.role.length * 8)}
+                    width={item.roleBadgeWidth}
                     height={15}
                     rx={3}
                     className={styles.cardinalityBadgeBg}
