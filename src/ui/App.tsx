@@ -138,9 +138,11 @@ export function App() {
   const exportMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const exportMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const toastPausedRef = useRef(false);
   const dragDepthRef = useRef(0);
   const loadRequestIdRef = useRef(0);
   const isExportingRef = useRef(false);
+  const pendingMenuFocusRef = useRef<'first' | 'last' | null>(null);
 
   const isDark = theme === 'dark';
   const isDiagramEmpty =
@@ -156,16 +158,59 @@ export function App() {
     }
   }, [connectSource, validConnectSource]);
 
-  const showToast = useCallback((message: string, canUndoAction = false) => {
+  useEffect(() => {
+    if (isDiagramEmpty && openMenu === 'export') {
+      setOpenMenu(null);
+    }
+  }, [isDiagramEmpty, openMenu]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const container =
+      openMenu === 'file' ? fileMenuContainerRef.current : exportMenuContainerRef.current;
+    const items = container
+      ? Array.from(
+          container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+        )
+      : [];
+    const target = pendingMenuFocusRef.current === 'last' ? items[items.length - 1] : items[0];
+    pendingMenuFocusRef.current = null;
+    target?.focus();
+  }, [openMenu]);
+
+  const scheduleToastDismiss = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast({ message, canUndoAction });
     toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
+      if (!toastPausedRef.current) {
+        setToast(null);
+      }
       toastTimerRef.current = null;
     }, 5500);
   }, []);
+
+  const showToast = useCallback(
+    (message: string, canUndoAction = false) => {
+      toastPausedRef.current = false;
+      setToast({ message, canUndoAction });
+      scheduleToastDismiss();
+    },
+    [scheduleToastDismiss],
+  );
+
+  const pauseToastTimer = useCallback(() => {
+    toastPausedRef.current = true;
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const resumeToastTimer = useCallback(() => {
+    toastPausedRef.current = false;
+    scheduleToastDismiss();
+  }, [scheduleToastDismiss]);
 
   useEffect(() => {
     return () => {
@@ -200,21 +245,38 @@ export function App() {
 
   const handleSaveFile = useCallback(() => {
     commitActiveInputIfNeeded();
-    const latest = getLatestDiagram();
-    const filename = downloadDiagramJson(latest);
     setOpenMenu(null);
-    setFileError(null);
-    showToast(`Arquivo salvo: ${filename}`);
+    try {
+      const latest = getLatestDiagram();
+      const filename = downloadDiagramJson(latest);
+      setFileError(null);
+      showToast(`Arquivo salvo: ${filename}`);
+    } catch (error) {
+      setFileError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível baixar o arquivo .nexoer.json neste navegador.',
+      );
+    }
   }, [commitActiveInputIfNeeded, getLatestDiagram, showToast]);
 
   const handleExportSvg = useCallback(
     (exportTheme: ExportSvgTheme) => {
       commitActiveInputIfNeeded();
-      const latest = getLatestDiagram();
-      const filename = exportDiagramSvgFile(latest, exportTheme);
       setOpenMenu(null);
-      setFileError(null);
-      showToast(`SVG exportado: ${filename}`);
+      exportMenuButtonRef.current?.focus();
+      try {
+        const latest = getLatestDiagram();
+        const filename = exportDiagramSvgFile(latest, exportTheme);
+        setFileError(null);
+        showToast(`SVG exportado: ${filename}`);
+      } catch (error) {
+        setFileError(
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível exportar o arquivo SVG neste navegador.',
+        );
+      }
     },
     [commitActiveInputIfNeeded, getLatestDiagram, showToast],
   );
@@ -226,6 +288,7 @@ export function App() {
       commitActiveInputIfNeeded();
       const latest = getLatestDiagram();
       setOpenMenu(null);
+      exportMenuButtonRef.current?.focus();
       setFileError(null);
       setIsExporting(true);
       try {
@@ -297,6 +360,7 @@ export function App() {
     resetToEmptyDiagram();
     resetConnectState();
     setOpenMenu(null);
+    fileMenuButtonRef.current?.focus();
     setFileError(null);
     showToast('Novo diagrama criado. Pressione Ctrl+Z para voltar ao anterior.', true);
   }, [commitActiveInputIfNeeded, resetConnectState, resetToEmptyDiagram, showToast]);
@@ -308,6 +372,7 @@ export function App() {
       createStarterDiagram(),
       'Exemplo "Loja Online" carregado. Pressione Ctrl+Z para desfazer.',
     );
+    fileMenuButtonRef.current?.focus();
   }, [applyLoadedDiagram, commitActiveInputIfNeeded]);
 
   const handleDeleteSelected = useCallback(() => {
@@ -428,7 +493,27 @@ export function App() {
     undo,
   ]);
 
+  const handleMenuTriggerKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    menu: 'file' | 'export',
+  ) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      pendingMenuFocusRef.current = 'first';
+      setOpenMenu(menu);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      pendingMenuFocusRef.current = 'last';
+      setOpenMenu(menu);
+    }
+  };
+
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab') {
+      setOpenMenu(null);
+      return;
+    }
+
     const items = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
     );
@@ -728,14 +813,26 @@ export function App() {
             {formatAutosaveLabel(autosaveStatus)}
           </span>
 
-          <div className={styles.menuContainer} ref={fileMenuContainerRef}>
+          <div
+            className={styles.menuContainer}
+            ref={fileMenuContainerRef}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setOpenMenu((prev) => (prev === 'file' ? null : prev));
+              }
+            }}
+          >
             <button
               ref={fileMenuButtonRef}
               type="button"
               className={styles.topbarButton}
               aria-haspopup="menu"
               aria-expanded={openMenu === 'file'}
-              onClick={() => setOpenMenu((prev) => (prev === 'file' ? null : 'file'))}
+              onKeyDown={(event) => handleMenuTriggerKeyDown(event, 'file')}
+              onClick={() => {
+                pendingMenuFocusRef.current = 'first';
+                setOpenMenu((prev) => (prev === 'file' ? null : 'file'));
+              }}
             >
               <span>Arquivo</span>
               <span aria-hidden="true">▾</span>
@@ -743,7 +840,7 @@ export function App() {
 
             {openMenu === 'file' && (
               <div
-                className={styles.dropdownMenu}
+                className={`${styles.dropdownMenu} ${styles.dropdownMenuStart}`}
                 role="menu"
                 aria-label="Menu de arquivo"
                 onKeyDown={handleMenuKeyDown}
@@ -787,7 +884,15 @@ export function App() {
             Salvar
           </button>
 
-          <div className={styles.menuContainer} ref={exportMenuContainerRef}>
+          <div
+            className={styles.menuContainer}
+            ref={exportMenuContainerRef}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setOpenMenu((prev) => (prev === 'export' ? null : prev));
+              }
+            }}
+          >
             <button
               ref={exportMenuButtonRef}
               type="button"
@@ -800,7 +905,11 @@ export function App() {
                   ? 'Adicione elementos ao diagrama antes de exportar'
                   : 'Exportar imagem PNG 2x ou SVG vetorial'
               }
-              onClick={() => setOpenMenu((prev) => (prev === 'export' ? null : 'export'))}
+              onKeyDown={(event) => handleMenuTriggerKeyDown(event, 'export')}
+              onClick={() => {
+                pendingMenuFocusRef.current = 'first';
+                setOpenMenu((prev) => (prev === 'export' ? null : 'export'));
+              }}
             >
               <span>{isExporting ? 'Exportando...' : 'Exportar'}</span>
               <span aria-hidden="true">▾</span>
@@ -872,7 +981,7 @@ export function App() {
             className={styles.topbarButton}
             onClick={toggleTheme}
             aria-pressed={isDark}
-            aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+            aria-label="Tema escuro"
             title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
           >
             <span aria-hidden="true">{isDark ? '☀' : '☾'}</span>
@@ -904,8 +1013,12 @@ export function App() {
               type="button"
               className={styles.bannerButton}
               onClick={() => {
-                keepCurrentTabVersion();
-                showToast('Versão desta aba mantida e salva no navegador.');
+                const persisted = keepCurrentTabVersion();
+                showToast(
+                  persisted
+                    ? 'Versão desta aba mantida e salva no navegador.'
+                    : 'Versão desta aba mantida (armazenamento indisponível — use Salvar).',
+                );
               }}
             >
               Manter esta aba
@@ -999,31 +1112,39 @@ export function App() {
         />
       </main>
 
-      {toast && (
-        <div className={styles.toast} role="status" aria-live="polite">
-          <span>{toast.message}</span>
-          {toast.canUndoAction && canUndo && (
+      <div className={styles.toastRegion} role="status" aria-live="polite" aria-atomic="true">
+        {toast && (
+          <div
+            className={styles.toast}
+            onMouseEnter={pauseToastTimer}
+            onMouseLeave={resumeToastTimer}
+            onFocus={pauseToastTimer}
+            onBlur={resumeToastTimer}
+          >
+            <span>{toast.message}</span>
+            {toast.canUndoAction && canUndo && (
+              <button
+                type="button"
+                className={styles.toastAction}
+                onClick={() => {
+                  undo();
+                  setToast(null);
+                }}
+              >
+                Desfazer
+              </button>
+            )}
             <button
               type="button"
-              className={styles.toastAction}
-              onClick={() => {
-                undo();
-                setToast(null);
-              }}
+              className={styles.toastClose}
+              aria-label="Fechar aviso"
+              onClick={() => setToast(null)}
             >
-              Desfazer
+              ✕
             </button>
-          )}
-          <button
-            type="button"
-            className={styles.toastClose}
-            aria-label="Fechar aviso"
-            onClick={() => setToast(null)}
-          >
-            ✕
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {isDraggingFile && (
         <div className={styles.dropOverlay} aria-hidden="true">

@@ -10,6 +10,7 @@
 
 .group {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -32,6 +33,7 @@
   color: var(--text-primary);
   font-size: 0.82rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -58,7 +60,7 @@
 
 .btnDanger:hover:not(:disabled) {
   border-color: var(--color-error);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 .zoomLabel {
@@ -67,4 +69,10 @@
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+
+@media (max-width: 920px) {
+  .separator {
+    display: none;
+  }
 }

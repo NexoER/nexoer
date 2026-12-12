@@ -144,9 +144,9 @@ export function Toolbar({
         <button type="button" className={styles.btn} onClick={onZoomOut} aria-label="Reduzir zoom">
           −
         </button>
-        <span className={styles.zoomLabel} aria-label={`Zoom atual ${Math.round(zoom * 100)}%`}>
+        <output className={styles.zoomLabel} aria-label={`Zoom atual ${Math.round(zoom * 100)}%`}>
           {Math.round(zoom * 100)}%
-        </span>
+        </output>
         <button type="button" className={styles.btn} onClick={onZoomIn} aria-label="Aumentar zoom">
           +
         </button>

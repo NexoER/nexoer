@@ -122,7 +122,7 @@ export interface AppSessionState {
   readonly dismissStorageWarning: () => void;
   readonly externalConflict: ExternalAutosaveConflict | null;
   readonly acceptExternalConflict: () => void;
-  readonly keepCurrentTabVersion: () => void;
+  readonly keepCurrentTabVersion: () => boolean;
 }
 
 function resolveInitialTheme(): ThemeMode {
@@ -216,7 +216,7 @@ export function useAppSession(): AppSessionState {
     writeStoredTheme(theme);
   }, [theme]);
 
-  const flushDiagramNow = useCallback((targetDiagram: ConceptualDiagram) => {
+  const flushDiagramNow = useCallback((targetDiagram: ConceptualDiagram): boolean => {
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -227,13 +227,16 @@ export function useAppSession(): AppSessionState {
     if (result.ok) {
       setAutosaveStatus('saved');
       setLastSavedAt(result.savedAt);
+      return true;
     } else if (result.reason === 'quota') {
       setAutosaveStatus('unavailable');
       setStorageWarning(
         'O espaço local do navegador ficou cheio. Use "Salvar" para baixar o arquivo .nexoer.json com segurança.',
       );
+      return false;
     } else {
       setAutosaveStatus('unavailable');
+      return false;
     }
   }, []);
 
@@ -409,11 +412,11 @@ export function useAppSession(): AppSessionState {
     setLastSavedAt(savedAt);
   }, [externalConflict]);
 
-  const keepCurrentTabVersion = useCallback(() => {
+  const keepCurrentTabVersion = useCallback((): boolean => {
     conflictPausedRef.current = false;
     hasDirtyChangeRef.current = true;
     setExternalConflict(null);
-    flushDiagramNow(historyRef.current.present);
+    return flushDiagramNow(historyRef.current.present);
   }, [flushDiagramNow]);
 
   return {

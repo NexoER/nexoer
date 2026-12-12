@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyDiagram } from '../model/diagram.ts';
+import { MAX_NOTES_LENGTH, createEmptyDiagram } from '../model/diagram.ts';
 import {
   addAttribute,
   addEntity,
@@ -18,6 +18,7 @@ import {
   renameDiagram,
   updateAttribute,
   updateConnection,
+  updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
@@ -386,5 +387,20 @@ describe('commands', () => {
     expect(updateConnection(diagram, 'r_1', 'c_1', { relationshipAnchor: 'bottom' }, T1)).toBe(
       diagram,
     );
+  });
+
+  it('atualiza, limita e limpa notes do diagrama preservando no-op', () => {
+    const base = createEmptyDiagram('Notas', { id: 'diag_n', now: T0 });
+    expect(updateDiagramNotes(base, '   ', T1)).toBe(base);
+
+    const withNote = updateDiagramNotes(base, '  Modelo de aula  ', T1);
+    expect(withNote.notes).toBe('Modelo de aula');
+    expect(updateDiagramNotes(withNote, 'Modelo de aula', T1)).toBe(withNote);
+
+    const capped = updateDiagramNotes(withNote, 'a'.repeat(MAX_NOTES_LENGTH + 50), T1);
+    expect(capped.notes?.length).toBe(MAX_NOTES_LENGTH);
+
+    const cleared = updateDiagramNotes(capped, null, T1);
+    expect(cleared.notes).toBeUndefined();
   });
 });
