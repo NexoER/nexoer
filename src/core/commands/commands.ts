@@ -1,4 +1,5 @@
 import {
+  MAX_NOTES_LENGTH,
   createId,
   type AnchorSide,
   type AttributeOwnerKind,
@@ -15,6 +16,16 @@ import {
 
 function resolveTimestamp(now?: string): string {
   return now ?? new Date().toISOString();
+}
+
+function normalizeOptionalNotes(
+  notes: string | null | undefined,
+  fallback?: string,
+): string | undefined {
+  if (notes === undefined) return fallback;
+  if (notes === null) return undefined;
+  const normalized = notes.trim().slice(0, MAX_NOTES_LENGTH);
+  return normalized.length > 0 ? normalized : undefined;
 }
 
 function collectCascadeAttributeIds(
@@ -74,6 +85,7 @@ export interface AddEntityInput {
   readonly kind?: EntityKind;
   readonly position: Position;
   readonly associatedRelationshipId?: string;
+  readonly notes?: string;
 }
 
 export interface UpdateEntityPatch {
@@ -81,6 +93,7 @@ export interface UpdateEntityPatch {
   readonly kind?: EntityKind;
   readonly position?: Position;
   readonly associatedRelationshipId?: string | null;
+  readonly notes?: string | null;
 }
 
 export interface AddAttributeInput {
@@ -94,6 +107,7 @@ export interface AddAttributeInput {
   readonly isDerived?: boolean;
   readonly isOptional?: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface UpdateAttributePatch {
@@ -104,6 +118,7 @@ export interface UpdateAttributePatch {
   readonly isDerived?: boolean;
   readonly isOptional?: boolean;
   readonly position?: Position;
+  readonly notes?: string | null;
 }
 
 export interface AddRelationshipInput {
@@ -111,12 +126,14 @@ export interface AddRelationshipInput {
   readonly name: string;
   readonly identifying?: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface UpdateRelationshipPatch {
   readonly name?: string;
   readonly identifying?: boolean;
   readonly position?: Position;
+  readonly notes?: string | null;
 }
 
 export interface ConnectEntityInput {
@@ -143,6 +160,7 @@ export interface AddSpecializationInput {
   readonly total?: boolean;
   readonly disjoint?: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface UpdateSpecializationPatch {
@@ -151,6 +169,7 @@ export interface UpdateSpecializationPatch {
   readonly total?: boolean;
   readonly disjoint?: boolean;
   readonly position?: Position;
+  readonly notes?: string | null;
 }
 
 export function renameDiagram(
@@ -170,11 +189,30 @@ export function renameDiagram(
   };
 }
 
+export function updateDiagramNotes(
+  diagram: ConceptualDiagram,
+  notes: string | null,
+  now?: string,
+): ConceptualDiagram {
+  const nextNotes = normalizeOptionalNotes(notes);
+  if (nextNotes === diagram.notes) {
+    return diagram;
+  }
+
+  const { notes: _ignored, ...rest } = diagram;
+  return {
+    ...rest,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
 export function addEntity(
   diagram: ConceptualDiagram,
   input: AddEntityInput,
   now?: string,
 ): ConceptualDiagram {
+  const notes = normalizeOptionalNotes(input.notes);
   const entity: ConceptualEntity = {
     id: input.id ?? createId('ent'),
     name: input.name.trim() || 'Entidade',
@@ -183,6 +221,7 @@ export function addEntity(
     ...(input.associatedRelationshipId !== undefined
       ? { associatedRelationshipId: input.associatedRelationshipId }
       : {}),
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -219,12 +258,14 @@ export function updateEntity(
     associatedRel !== undefined &&
     (current.kind !== 'associative' || current.associatedRelationshipId !== rawAssociated);
 
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
   const updated: ConceptualEntity = {
     id: current.id,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
     kind: nextKind,
     position: patch.position ?? (shouldAlignToRel ? associatedRel.position : current.position),
     ...(rawAssociated !== undefined ? { associatedRelationshipId: rawAssociated } : {}),
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   if (
@@ -232,7 +273,8 @@ export function updateEntity(
     updated.kind === current.kind &&
     updated.position.x === current.position.x &&
     updated.position.y === current.position.y &&
-    updated.associatedRelationshipId === current.associatedRelationshipId
+    updated.associatedRelationshipId === current.associatedRelationshipId &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -335,6 +377,7 @@ export function addAttribute(
     return diagram;
   }
 
+  const notes = normalizeOptionalNotes(input.notes);
   const attribute: ConceptualAttribute = {
     id: input.id ?? createId('attr'),
     ownerId: input.ownerId,
@@ -346,6 +389,7 @@ export function addAttribute(
     isDerived: input.isDerived ?? false,
     isOptional: input.isOptional ?? false,
     position: input.position,
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -380,8 +424,10 @@ export function updateAttribute(
     isIdentifier = false;
   }
 
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
+  const { notes: _ignoredAttrNotes, ...attrRest } = current;
   const updated: ConceptualAttribute = {
-    ...current,
+    ...attrRest,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
     isIdentifier,
     isPartialKey,
@@ -389,6 +435,7 @@ export function updateAttribute(
     isDerived,
     isOptional,
     position: patch.position ?? current.position,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   if (
@@ -399,7 +446,8 @@ export function updateAttribute(
     updated.isDerived === current.isDerived &&
     updated.isOptional === current.isOptional &&
     updated.position.x === current.position.x &&
-    updated.position.y === current.position.y
+    updated.position.y === current.position.y &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -466,12 +514,14 @@ export function addRelationship(
   input: AddRelationshipInput,
   now?: string,
 ): ConceptualDiagram {
+  const notes = normalizeOptionalNotes(input.notes);
   const relationship: ConceptualRelationship = {
     id: input.id ?? createId('rel'),
     name: input.name.trim() || 'Relacionamento',
     identifying: input.identifying ?? false,
     position: input.position,
     connections: [],
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -491,18 +541,22 @@ export function updateRelationship(
   if (index === -1) return diagram;
 
   const current = diagram.relationships[index]!;
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
+  const { notes: _ignoredRelNotes, ...relRest } = current;
   const updated: ConceptualRelationship = {
-    ...current,
+    ...relRest,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
     identifying: patch.identifying ?? current.identifying,
     position: patch.position ?? current.position,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   if (
     updated.name === current.name &&
     updated.identifying === current.identifying &&
     updated.position.x === current.position.x &&
-    updated.position.y === current.position.y
+    updated.position.y === current.position.y &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -735,6 +789,7 @@ export function addSpecialization(
     diagram.entities.some((entity) => entity.id === childId),
   );
 
+  const notes = normalizeOptionalNotes(input.notes);
   const specialization: ConceptualSpecialization = {
     id: input.id ?? createId('spec'),
     parentEntityId: input.parentEntityId,
@@ -742,6 +797,7 @@ export function addSpecialization(
     total: input.total ?? false,
     disjoint: input.disjoint ?? true,
     position: input.position,
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -779,13 +835,16 @@ export function updateSpecialization(
         ]
       : current.childEntityIds;
 
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
+  const { notes: _ignoredSpecNotes, ...specRest } = current;
   const updated: ConceptualSpecialization = {
-    ...current,
+    ...specRest,
     parentEntityId: patch.parentEntityId ?? current.parentEntityId,
     childEntityIds: nextChildIds,
     total: patch.total ?? current.total,
     disjoint: patch.disjoint ?? current.disjoint,
     position: patch.position ?? current.position,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   const sameChildren =
@@ -798,7 +857,8 @@ export function updateSpecialization(
     updated.total === current.total &&
     updated.disjoint === current.disjoint &&
     updated.position.x === current.position.x &&
-    updated.position.y === current.position.y
+    updated.position.y === current.position.y &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }

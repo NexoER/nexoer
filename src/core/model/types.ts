@@ -2,6 +2,7 @@
  * Versão do formato de serialização do diagrama conceitual (.nexoer.json).
  */
 export const CURRENT_SCHEMA_VERSION = 1 as const;
+export const MAX_NOTES_LENGTH = 4000 as const;
 
 export type EntityKind = 'strong' | 'weak' | 'associative';
 export type AttributeOwnerKind = 'entity' | 'relationship' | 'attribute';
@@ -25,6 +26,7 @@ export interface ConceptualEntity {
   readonly kind: EntityKind;
   readonly position: Position;
   readonly associatedRelationshipId?: string;
+  readonly notes?: string;
 }
 
 export interface ConceptualAttribute {
@@ -38,6 +40,7 @@ export interface ConceptualAttribute {
   readonly isDerived: boolean;
   readonly isOptional: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface RelationshipConnection {
@@ -55,6 +58,7 @@ export interface ConceptualRelationship {
   readonly identifying: boolean;
   readonly position: Position;
   readonly connections: readonly RelationshipConnection[];
+  readonly notes?: string;
 }
 
 export interface ConceptualSpecialization {
@@ -64,6 +68,7 @@ export interface ConceptualSpecialization {
   readonly total: boolean;
   readonly disjoint: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 /**
@@ -75,6 +80,7 @@ export interface ConceptualDiagram {
   readonly name: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly notes?: string;
   readonly entities: readonly ConceptualEntity[];
   readonly relationships: readonly ConceptualRelationship[];
   readonly attributes: readonly ConceptualAttribute[];

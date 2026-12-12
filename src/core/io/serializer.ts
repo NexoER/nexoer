@@ -1,5 +1,6 @@
 import {
   CURRENT_SCHEMA_VERSION,
+  MAX_NOTES_LENGTH,
   type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
@@ -19,7 +20,17 @@ export type DeserializeResult =
   | { readonly ok: true; readonly diagram: ConceptualDiagram }
   | { readonly ok: false; readonly error: string };
 
+export interface SerializeOptions {
+  readonly pretty?: boolean;
+}
+
 type JsonRecord = Record<string, unknown>;
+type NotesParseResult =
+  | { readonly ok: true; readonly notes?: string }
+  | { readonly ok: false; readonly error: string };
+type MigrateResult =
+  | { readonly ok: true; readonly record: JsonRecord }
+  | { readonly ok: false; readonly error: string };
 
 const VALID_ENTITY_KINDS: ReadonlySet<EntityKind> = new Set(['strong', 'weak', 'associative']);
 const VALID_OWNER_KINDS: ReadonlySet<AttributeOwnerKind> = new Set([
@@ -49,6 +60,38 @@ function isNonEmptyString(value: unknown): value is string {
 
 function isValidIsoDate(value: unknown): value is string {
   return isNonEmptyString(value) && !Number.isNaN(Date.parse(value));
+}
+
+function parseOptionalNotes(value: unknown, context: string): NotesParseResult {
+  if (value === undefined) return { ok: true };
+  if (typeof value !== 'string') {
+    return { ok: false, error: `${context}: campo "notes" deve ser texto.` };
+  }
+  if (value.length > MAX_NOTES_LENGTH) {
+    return {
+      ok: false,
+      error: `${context}: campo "notes" excede o limite de ${MAX_NOTES_LENGTH} caracteres.`,
+    };
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? { ok: true, notes: trimmed } : { ok: true };
+}
+
+function migrateToCurrentSchema(parsed: JsonRecord): MigrateResult {
+  const version = parsed.schemaVersion;
+  if (typeof version !== 'number' || !Number.isInteger(version)) {
+    return { ok: false, error: 'Campo "schemaVersion" ausente ou inválido.' };
+  }
+  if (version > CURRENT_SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Este arquivo foi criado em uma versão mais recente do NexoER (schema ${version}). Atualize a página para abri-lo.`,
+    };
+  }
+  if (version < 1) {
+    return { ok: false, error: `Versão de schema não suportada (${version}).` };
+  }
+  return { ok: true, record: parsed };
 }
 
 function parsePosition(value: unknown, context: string): Position | string {
@@ -118,6 +161,9 @@ function parseEntities(raw: unknown, globalIds: Set<string>): readonly Conceptua
       return `${label}: apenas entidades associativas podem referenciar um relacionamento.`;
     }
 
+    const notesResult = parseOptionalNotes(item.notes, label);
+    if (!notesResult.ok) return notesResult.error;
+
     entities.push({
       id: item.id,
       name: item.name.trim(),
@@ -126,6 +172,7 @@ function parseEntities(raw: unknown, globalIds: Set<string>): readonly Conceptua
       ...(typeof item.associatedRelationshipId === 'string'
         ? { associatedRelationshipId: item.associatedRelationshipId }
         : {}),
+      ...(notesResult.notes !== undefined ? { notes: notesResult.notes } : {}),
     });
   }
 
@@ -215,12 +262,16 @@ function parseRelationships(
       });
     }
 
+    const notesResult = parseOptionalNotes(item.notes, label);
+    if (!notesResult.ok) return notesResult.error;
+
     relationships.push({
       id: item.id,
       name: item.name.trim(),
       identifying: item.identifying,
       position,
       connections,
+      ...(notesResult.notes !== undefined ? { notes: notesResult.notes } : {}),
     });
   }
 
@@ -264,6 +315,9 @@ function parseAttributes(
     const position = parsePosition(item.position, label);
     if (typeof position === 'string') return position;
 
+    const notesResult = parseOptionalNotes(item.notes, label);
+    if (!notesResult.ok) return notesResult.error;
+
     attributes.push({
       id: item.id,
       ownerId: item.ownerId,
@@ -275,6 +329,7 @@ function parseAttributes(
       isDerived: item.isDerived as boolean,
       isOptional: item.isOptional as boolean,
       position,
+      ...(notesResult.notes !== undefined ? { notes: notesResult.notes } : {}),
     });
   }
 
@@ -329,6 +384,9 @@ function parseSpecializations(
     const position = parsePosition(item.position, label);
     if (typeof position === 'string') return position;
 
+    const notesResult = parseOptionalNotes(item.notes, label);
+    if (!notesResult.ok) return notesResult.error;
+
     specializations.push({
       id: item.id,
       parentEntityId: item.parentEntityId,
@@ -336,6 +394,7 @@ function parseSpecializations(
       total: item.total,
       disjoint: item.disjoint,
       position,
+      ...(notesResult.notes !== undefined ? { notes: notesResult.notes } : {}),
     });
   }
 
@@ -403,10 +462,13 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
 }
 
 /**
- * Serializa um diagrama conceitual para JSON formatado (.nexoer.json).
+ * Serializa um diagrama conceitual para JSON (.nexoer.json).
  */
-export function serializeDiagram(diagram: ConceptualDiagram): string {
-  return JSON.stringify(diagram, null, 2);
+export function serializeDiagram(
+  diagram: ConceptualDiagram,
+  options: SerializeOptions = {},
+): string {
+  return options.pretty === false ? JSON.stringify(diagram) : JSON.stringify(diagram, null, 2);
 }
 
 /**
@@ -420,9 +482,11 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     };
   }
 
+  const cleaned = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(cleaned);
   } catch {
     return {
       ok: false,
@@ -437,18 +501,18 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     };
   }
 
-  if (parsed.schemaVersion !== CURRENT_SCHEMA_VERSION) {
-    return {
-      ok: false,
-      error: `Versão de schema não suportada (esperado ${CURRENT_SCHEMA_VERSION}).`,
-    };
+  const migrated = migrateToCurrentSchema(parsed);
+  if (!migrated.ok) {
+    return migrated;
   }
 
+  const record = migrated.record;
+
   if (
-    !isNonEmptyString(parsed.id) ||
-    !isNonEmptyString(parsed.name) ||
-    !isValidIsoDate(parsed.createdAt) ||
-    !isValidIsoDate(parsed.updatedAt)
+    !isNonEmptyString(record.id) ||
+    !isNonEmptyString(record.name) ||
+    !isValidIsoDate(record.createdAt) ||
+    !isValidIsoDate(record.updatedAt)
   ) {
     return {
       ok: false,
@@ -456,26 +520,32 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     };
   }
 
-  const globalIds = new Set<string>([parsed.id]);
+  const diagramNotesResult = parseOptionalNotes(record.notes, 'Diagrama');
+  if (!diagramNotesResult.ok) {
+    return { ok: false, error: diagramNotesResult.error };
+  }
 
-  const entities = parseEntities(parsed.entities, globalIds);
+  const globalIds = new Set<string>([record.id]);
+
+  const entities = parseEntities(record.entities, globalIds);
   if (typeof entities === 'string') return { ok: false, error: entities };
 
-  const relationships = parseRelationships(parsed.relationships, globalIds);
+  const relationships = parseRelationships(record.relationships, globalIds);
   if (typeof relationships === 'string') return { ok: false, error: relationships };
 
-  const attributes = parseAttributes(parsed.attributes, globalIds);
+  const attributes = parseAttributes(record.attributes, globalIds);
   if (typeof attributes === 'string') return { ok: false, error: attributes };
 
-  const specializations = parseSpecializations(parsed.specializations, globalIds);
+  const specializations = parseSpecializations(record.specializations, globalIds);
   if (typeof specializations === 'string') return { ok: false, error: specializations };
 
   const diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    id: parsed.id,
-    name: parsed.name.trim(),
-    createdAt: parsed.createdAt,
-    updatedAt: parsed.updatedAt,
+    id: record.id,
+    name: record.name.trim(),
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    ...(diagramNotesResult.notes !== undefined ? { notes: diagramNotesResult.notes } : {}),
     entities,
     relationships,
     attributes,

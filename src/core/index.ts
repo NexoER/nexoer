@@ -1,5 +1,6 @@
 export {
   CURRENT_SCHEMA_VERSION,
+  MAX_NOTES_LENGTH,
   createEmptyDiagram,
   createId,
   formatCardinality,
@@ -43,6 +44,7 @@ export {
   renameDiagram,
   updateAttribute,
   updateConnection,
+  updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
@@ -86,7 +88,10 @@ export {
   deserializeDiagram,
   serializeDiagram,
   type DeserializeResult,
+  type SerializeOptions,
 } from './io/serializer.ts';
+
+export { toSafeFilename } from './io/filename.ts';
 
 export {
   ATTRIBUTE_RADIUS,
