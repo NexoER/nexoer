@@ -1,4 +1,4 @@
-import type { Position } from '../model/diagram.ts';
+import type { AnchorSide, Position } from '../model/diagram.ts';
 
 export const GRID_SIZE = 20;
 export const ENTITY_WIDTH = 140;
@@ -13,6 +13,15 @@ export interface SelfLoopGeometry {
   readonly control: Position;
   readonly end: Position;
   readonly labelPos: Position;
+}
+
+export interface SelfLoopOptions {
+  readonly entityWidth?: number;
+  readonly entityHeight?: number;
+  readonly relWidth?: number;
+  readonly relHeight?: number;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
 }
 
 /**
@@ -63,6 +72,31 @@ export function getRectAnchor(
 }
 
 /**
+ * Calcula o ponto de ancoragem em um retângulo respeitando um lado manual (se definido).
+ */
+export function getRectAnchorSide(
+  center: Position,
+  width: number,
+  height: number,
+  side: AnchorSide | undefined,
+  target: Position,
+): Position {
+  switch (side) {
+    case 'top':
+      return { x: center.x, y: center.y - height / 2 };
+    case 'right':
+      return { x: center.x + width / 2, y: center.y };
+    case 'bottom':
+      return { x: center.x, y: center.y + height / 2 };
+    case 'left':
+      return { x: center.x - width / 2, y: center.y };
+    case 'auto':
+    case undefined:
+      return getRectAnchor(center, width, height, target);
+  }
+}
+
+/**
  * Calcula a interseção exata do raio `center -> target` com a borda de um losango.
  */
 export function getDiamondAnchor(
@@ -87,6 +121,31 @@ export function getDiamondAnchor(
     x: center.x + dx * t,
     y: center.y + dy * t,
   };
+}
+
+/**
+ * Calcula o vértice de ancoragem em um losango respeitando um lado manual (se definido).
+ */
+export function getDiamondAnchorSide(
+  center: Position,
+  width: number,
+  height: number,
+  side: AnchorSide | undefined,
+  target: Position,
+): Position {
+  switch (side) {
+    case 'top':
+      return { x: center.x, y: center.y - height / 2 };
+    case 'right':
+      return { x: center.x + width / 2, y: center.y };
+    case 'bottom':
+      return { x: center.x, y: center.y + height / 2 };
+    case 'left':
+      return { x: center.x - width / 2, y: center.y };
+    case 'auto':
+    case undefined:
+      return getDiamondAnchor(center, width, height, target);
+  }
 }
 
 /**
@@ -127,7 +186,13 @@ export function getSelfLoopPoints(
   relCenter: Position,
   index: number,
   total: number,
+  options: SelfLoopOptions = {},
 ): SelfLoopGeometry {
+  const entW = options.entityWidth ?? ENTITY_WIDTH;
+  const entH = options.entityHeight ?? ENTITY_HEIGHT;
+  const relW = options.relWidth ?? RELATIONSHIP_WIDTH;
+  const relH = options.relHeight ?? RELATIONSHIP_HEIGHT;
+
   const vx = relCenter.x - entityCenter.x;
   const vy = relCenter.y - entityCenter.y;
   const len = Math.hypot(vx, vy);
@@ -148,8 +213,8 @@ export function getSelfLoopPoints(
     y: entityCenter.y + ny * anchorPull,
   };
 
-  const start = getRectAnchor(entityCenter, ENTITY_WIDTH, ENTITY_HEIGHT, startTarget);
-  const end = getDiamondAnchor(relCenter, RELATIONSHIP_WIDTH, RELATIONSHIP_HEIGHT, endTarget);
+  const start = getRectAnchorSide(entityCenter, entW, entH, options.entityAnchor, startTarget);
+  const end = getDiamondAnchorSide(relCenter, relW, relH, options.relationshipAnchor, endTarget);
 
   const midX = (start.x + end.x) / 2;
   const midY = (start.y + end.y) / 2;
@@ -198,4 +263,34 @@ export function getNextNodePosition(
   }
 
   return snapPosition(origin);
+}
+
+/**
+ * Calcula a largura ideal do retângulo de uma entidade conforme o tamanho do nome.
+ */
+export function getEntityWidth(name: string): number {
+  const estimated = Math.ceil(name.trim().length * 9 + 36);
+  return Math.min(320, Math.max(ENTITY_WIDTH, estimated));
+}
+
+/**
+ * Calcula a largura ideal do losango de um relacionamento conforme o tamanho do nome.
+ */
+export function getRelationshipWidth(name: string): number {
+  const estimated = Math.ceil(name.trim().length * 9 + 52);
+  return Math.min(300, Math.max(RELATIONSHIP_WIDTH, estimated));
+}
+
+/**
+ * Gera um nome sequencial único (`Prefixo_1`, `Prefixo_2`, ...) evitando colisão com nomes existentes.
+ */
+export function getNextUniqueName(prefix: string, existingNames: readonly string[]): string {
+  const taken = new Set(existingNames.map((n) => n.trim().toLocaleLowerCase('pt-BR')));
+  for (let i = 1; i < 10000; i++) {
+    const candidate = `${prefix}_${i}`;
+    if (!taken.has(candidate.toLocaleLowerCase('pt-BR'))) {
+      return candidate;
+    }
+  }
+  return `${prefix}_${Date.now()}`;
 }

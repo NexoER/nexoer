@@ -256,4 +256,108 @@ describe('commands', () => {
     const removedSpec = removeSpecialization(diagram, 'spec_1', T1);
     expect(removedSpec.specializations).toHaveLength(0);
   });
+
+  it('desloca atributos filhos e par associativo ao mover entidade, relacionamento ou composto', () => {
+    let diagram = createEmptyDiagram('Cascata Move', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_cli', name: 'Cliente', position: { x: 100, y: 100 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_end', ownerId: 'e_cli', ownerKind: 'entity', name: 'endereco', position: { x: 80, y: 40 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_rua', ownerId: 'a_end', ownerKind: 'attribute', name: 'rua', position: { x: 60, y: 20 } },
+      T1,
+    );
+
+    diagram = moveEntity(diagram, 'e_cli', { x: 140, y: 120 }, T1);
+    expect(diagram.attributes.find((a) => a.id === 'a_end')?.position).toEqual({ x: 120, y: 60 });
+    expect(diagram.attributes.find((a) => a.id === 'a_rua')?.position).toEqual({ x: 100, y: 40 });
+
+    // Mover atributo composto move apenas o sub-atributo dele
+    diagram = moveAttribute(diagram, 'a_end', { x: 150, y: 70 }, T1);
+    expect(diagram.attributes.find((a) => a.id === 'a_rua')?.position).toEqual({ x: 130, y: 50 });
+
+    // Entidade associativa ligada a relacionamento move em sincronia e alinha ao vincular
+    diagram = addRelationship(diagram, { id: 'r_mat', name: 'Matricula', position: { x: 300, y: 200 } }, T1);
+    diagram = addEntity(diagram, { id: 'e_assoc', name: 'TurmaAluno', position: { x: 10, y: 10 } }, T1);
+    diagram = updateEntity(
+      diagram,
+      'e_assoc',
+      { kind: 'associative', associatedRelationshipId: 'r_mat' },
+      T1,
+    );
+    expect(diagram.entities.find((e) => e.id === 'e_assoc')?.position).toEqual({ x: 300, y: 200 });
+
+    diagram = moveRelationship(diagram, 'r_mat', { x: 340, y: 250 }, T1);
+    expect(diagram.entities.find((e) => e.id === 'e_assoc')?.position).toEqual({ x: 340, y: 250 });
+
+    // Trocar tipo para strong limpa associatedRelationshipId
+    diagram = updateEntity(diagram, 'e_assoc', { kind: 'strong' }, T1);
+    expect(diagram.entities.find((e) => e.id === 'e_assoc')?.associatedRelationshipId).toBeUndefined();
+  });
+
+  it('mantém flags de atributo consistentes e exige ownerKind correto na remoção', () => {
+    let diagram = createEmptyDiagram('Invariantes', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_1', name: 'Item', position: { x: 0, y: 0 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_1', ownerId: 'e_1', ownerKind: 'entity', name: 'cod', position: { x: 0, y: -40 } },
+      T1,
+    );
+
+    diagram = updateAttribute(diagram, 'a_1', { isOptional: true, isDerived: true }, T1);
+    diagram = updateAttribute(diagram, 'a_1', { isIdentifier: true }, T1);
+    let attr = diagram.attributes[0]!;
+    expect(attr.isIdentifier).toBe(true);
+    expect(attr.isOptional).toBe(false);
+    expect(attr.isDerived).toBe(false);
+    expect(attr.isPartialKey).toBe(false);
+
+    diagram = updateAttribute(diagram, 'a_1', { isPartialKey: true }, T1);
+    attr = diagram.attributes[0]!;
+    expect(attr.isPartialKey).toBe(true);
+    expect(attr.isIdentifier).toBe(false);
+
+    // No-op ao mover para a mesma posição
+    expect(moveEntity(diagram, 'e_1', { x: 0, y: 0 }, T1)).toBe(diagram);
+  });
+
+  it('grava e limpa âncoras manuais nas conexões de relacionamento', () => {
+    let diagram = createEmptyDiagram('Âncoras', { id: 'diag_1', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_1', name: 'Cliente', position: { x: 0, y: 0 } }, T1);
+    diagram = addRelationship(diagram, { id: 'r_1', name: 'Faz', position: { x: 200, y: 0 } }, T1);
+    diagram = connectEntityToRelationship(
+      diagram,
+      {
+        id: 'c_1',
+        relationshipId: 'r_1',
+        entityId: 'e_1',
+        entityAnchor: 'top',
+        relationshipAnchor: 'left',
+      },
+      T1,
+    );
+
+    expect(diagram.relationships[0]?.connections[0]?.entityAnchor).toBe('top');
+    expect(diagram.relationships[0]?.connections[0]?.relationshipAnchor).toBe('left');
+
+    diagram = updateConnection(
+      diagram,
+      'r_1',
+      'c_1',
+      { entityAnchor: 'auto', relationshipAnchor: 'bottom' },
+      T1,
+    );
+    expect(diagram.relationships[0]?.connections[0]?.entityAnchor).toBeUndefined();
+    expect(diagram.relationships[0]?.connections[0]?.relationshipAnchor).toBe('bottom');
+
+    // No-op em updates com valores idênticos retorna a mesma referência (não polui Undo)
+    expect(updateEntity(diagram, 'e_1', { name: 'Cliente' }, T1)).toBe(diagram);
+    expect(updateRelationship(diagram, 'r_1', { name: 'Faz' }, T1)).toBe(diagram);
+    expect(updateConnection(diagram, 'r_1', 'c_1', { relationshipAnchor: 'bottom' }, T1)).toBe(
+      diagram,
+    );
+  });
 });

@@ -1,9 +1,356 @@
-import { useAppSession } from '../app/store.ts';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  addAttribute,
+  addEntity,
+  addRelationship,
+  addSpecialization,
+  connectEntityToRelationship,
+  createId,
+  disconnectEntityFromRelationship,
+  getEntityById,
+  getNextNodePosition,
+  getNextUniqueName,
+  getRelationshipById,
+  moveAttribute,
+  moveEntity,
+  moveRelationship,
+  moveSpecialization,
+  removeAttribute,
+  removeEntity,
+  removeRelationship,
+  removeSpecialization,
+  renameDiagram,
+  snapPosition,
+  updateAttribute,
+  updateConnection,
+  updateEntity,
+  updateRelationship,
+  updateSpecialization,
+  type Position,
+} from '../core/index.ts';
+import { createStarterDiagram } from '../app/sampleDiagram.ts';
+import {
+  selectionExists,
+  useAppSession,
+  type Selection,
+  type SelectionKind,
+} from '../app/store.ts';
+import { HeuserCanvas } from './canvas/HeuserCanvas.tsx';
+import { DraftTextInput } from './components/DraftTextInput.tsx';
+import { QuickEditBar } from './panels/QuickEditBar.tsx';
+import { Toolbar } from './panels/Toolbar.tsx';
 import styles from './App.module.css';
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+function canBackspaceDeleteTarget(target: EventTarget | null): boolean {
+  if (target === null) return false;
+  if (target === document.body) return true;
+  return target instanceof SVGElement;
+}
+
 export function App() {
-  const { diagram, theme, toggleTheme } = useAppSession();
+  const {
+    diagram,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    dispatch,
+    selection,
+    setSelection,
+    clearSelection,
+    viewport,
+    panBy,
+    zoomBy,
+    zoomAt,
+    resetViewport,
+    snapEnabled,
+    toggleSnap,
+    loadDiagram,
+    resetToEmptyDiagram,
+    theme,
+    toggleTheme,
+  } = useAppSession();
+
+  const [connectMode, setConnectMode] = useState(false);
+  const [connectSource, setConnectSource] = useState<Selection | null>(null);
+  const [connectWarning, setConnectWarning] = useState<string | null>(null);
   const isDark = theme === 'dark';
+
+  const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
+
+  useEffect(() => {
+    if (connectSource !== null && validConnectSource === null) {
+      setConnectSource(null);
+    }
+  }, [connectSource, validConnectSource]);
+
+  const handleDeleteSelected = useCallback(() => {
+    if (!selection) return;
+    dispatch((current) => {
+      switch (selection.kind) {
+        case 'entity':
+          return removeEntity(current, selection.id);
+        case 'relationship':
+          return removeRelationship(current, selection.id);
+        case 'attribute':
+          return removeAttribute(current, selection.id);
+        case 'specialization':
+          return removeSpecialization(current, selection.id);
+      }
+    });
+    clearSelection();
+  }, [clearSelection, dispatch, selection]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableElement(event.target)) return;
+
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+        return;
+      }
+
+      if (mod && (key === 'y' || (key === 'z' && event.shiftKey))) {
+        event.preventDefault();
+        redo();
+        return;
+      }
+
+      if (
+        event.key === 'Delete' ||
+        (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
+      ) {
+        if (selection) {
+          event.preventDefault();
+          handleDeleteSelected();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        setConnectMode(false);
+        setConnectSource(null);
+        setConnectWarning(null);
+        clearSelection();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [clearSelection, handleDeleteSelected, redo, selection, undo]);
+
+  const getViewportSpawnOrigin = (): Position => {
+    return snapPosition({
+      x: (340 - viewport.panX) / viewport.zoom,
+      y: (220 - viewport.panY) / viewport.zoom,
+    });
+  };
+
+  const handleAddEntity = () => {
+    const id = createId('ent');
+    const existingPositions = [
+      ...diagram.entities.map((e) => e.position),
+      ...diagram.relationships.map((r) => r.position),
+    ];
+    const pos = getNextNodePosition(existingPositions, getViewportSpawnOrigin());
+    const name = getNextUniqueName(
+      'Entidade',
+      diagram.entities.map((e) => e.name),
+    );
+    dispatch((current) => addEntity(current, { id, name, position: pos }));
+    setSelection({ kind: 'entity', id });
+    setConnectMode(false);
+    setConnectSource(null);
+    setConnectWarning(null);
+  };
+
+  const handleAddRelationship = () => {
+    const id = createId('rel');
+    const existingPositions = [
+      ...diagram.entities.map((e) => e.position),
+      ...diagram.relationships.map((r) => r.position),
+    ];
+    const origin = getViewportSpawnOrigin();
+    const pos = getNextNodePosition(existingPositions, { x: origin.x + 180, y: origin.y });
+    const name = getNextUniqueName(
+      'Relacao',
+      diagram.relationships.map((r) => r.name),
+    );
+    dispatch((current) => addRelationship(current, { id, name, position: pos }));
+    setSelection({ kind: 'relationship', id });
+    setConnectMode(false);
+    setConnectSource(null);
+    setConnectWarning(null);
+  };
+
+  const handleAddAttribute = () => {
+    if (!selection) return;
+    let ownerPos: Position | undefined;
+    if (selection.kind === 'entity') {
+      ownerPos = getEntityById(diagram, selection.id)?.position;
+    } else if (selection.kind === 'relationship') {
+      ownerPos = getRelationshipById(diagram, selection.id)?.position;
+    } else if (selection.kind === 'attribute') {
+      ownerPos = diagram.attributes.find((a) => a.id === selection.id)?.position;
+    }
+    if (!ownerPos || selection.kind === 'specialization') return;
+
+    const ownerAttrs = diagram.attributes.filter((a) => a.ownerId === selection.id);
+    const id = createId('attr');
+    const col = ownerAttrs.length % 4;
+    const row = Math.floor(ownerAttrs.length / 4);
+    const pos: Position = {
+      x: ownerPos.x - 60 + col * 60,
+      y: ownerPos.y - 80 - row * 40,
+    };
+
+    const name = getNextUniqueName(
+      'attr',
+      ownerAttrs.map((a) => a.name),
+    );
+    const ownerKind = selection.kind;
+    dispatch((current) =>
+      addAttribute(current, {
+        id,
+        ownerId: selection.id,
+        ownerKind,
+        name,
+        position: pos,
+      }),
+    );
+    setSelection({ kind: 'attribute', id });
+  };
+
+  const handleAddSpecialization = () => {
+    if (selection?.kind !== 'entity') return;
+    const parent = getEntityById(diagram, selection.id);
+    if (!parent) return;
+
+    const id = createId('spec');
+    const pos: Position = { x: parent.position.x, y: parent.position.y + 100 };
+    dispatch((current) =>
+      addSpecialization(current, {
+        id,
+        parentEntityId: parent.id,
+        childEntityIds: [],
+        total: false,
+        disjoint: true,
+        position: pos,
+      }),
+    );
+    setSelection({ kind: 'specialization', id });
+  };
+
+  const handleMoveNode = (kind: SelectionKind, id: string, position: Position) => {
+    dispatch((current) => {
+      switch (kind) {
+        case 'entity':
+          return moveEntity(current, id, position);
+        case 'relationship':
+          return moveRelationship(current, id, position);
+        case 'attribute':
+          return moveAttribute(current, id, position);
+        case 'specialization':
+          return moveSpecialization(current, id, position);
+      }
+    });
+  };
+
+  const handleConnectClick = (kind: 'entity' | 'relationship', id: string) => {
+    if (!validConnectSource) {
+      setConnectSource({ kind, id });
+      setConnectWarning(null);
+      return;
+    }
+
+    if (validConnectSource.kind === 'entity' && kind === 'entity') {
+      const entityA = getEntityById(diagram, validConnectSource.id);
+      const entityB = getEntityById(diagram, id);
+      if (!entityA || !entityB) return;
+
+      const existingPositions = [
+        ...diagram.entities.map((e) => e.position),
+        ...diagram.relationships.map((r) => r.position),
+      ];
+      const desiredOrigin =
+        entityA.id === entityB.id
+          ? snapPosition({ x: entityA.position.x + 200, y: entityA.position.y })
+          : snapPosition({
+              x: (entityA.position.x + entityB.position.x) / 2,
+              y: (entityA.position.y + entityB.position.y) / 2,
+            });
+      const relPos = getNextNodePosition(existingPositions, desiredOrigin);
+      const relId = createId('rel');
+      const relName = getNextUniqueName(
+        'Relacao',
+        diagram.relationships.map((r) => r.name),
+      );
+
+      dispatch((current) => {
+        let next = addRelationship(current, { id: relId, name: relName, position: relPos });
+        next = connectEntityToRelationship(next, {
+          relationshipId: relId,
+          entityId: entityA.id,
+          cardinality: { min: '0', max: 'n' },
+        });
+        next = connectEntityToRelationship(next, {
+          relationshipId: relId,
+          entityId: entityB.id,
+          cardinality: { min: '0', max: 'n' },
+        });
+        return next;
+      });
+
+      setSelection({ kind: 'relationship', id: relId });
+      setConnectSource(null);
+      setConnectWarning(null);
+      return;
+    }
+
+    if (validConnectSource.kind === kind) {
+      setConnectSource({ kind, id });
+      setConnectWarning(
+        'Origem trocada. Agora clique em uma Entidade (retângulo) para ligar ao Relacionamento.',
+      );
+      return;
+    }
+
+    const entityId = validConnectSource.kind === 'entity' ? validConnectSource.id : id;
+    const relationshipId =
+      validConnectSource.kind === 'relationship' ? validConnectSource.id : id;
+
+    dispatch((current) =>
+      connectEntityToRelationship(current, {
+        relationshipId,
+        entityId,
+        cardinality: { min: '0', max: 'n' },
+      }),
+    );
+    setSelection({ kind: 'relationship', id: relationshipId });
+    setConnectSource(null);
+    setConnectWarning(null);
+  };
+
+  const handleToggleConnectMode = () => {
+    setConnectMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setConnectSource(null);
+      }
+      setConnectWarning(null);
+      return next;
+    });
+  };
 
   return (
     <div className={styles.shell}>
@@ -11,8 +358,14 @@ export function App() {
         <div className={styles.brand}>
           <img src="./logo.svg" alt="" className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v0.2.0</span>
-          <span className={styles.diagramTitle}>· {diagram.name}</span>
+          <span className={styles.badge}>v0.3.0</span>
+          <DraftTextInput
+            className={styles.diagramNameInput}
+            aria-label="Nome do diagrama"
+            resetKey={`${diagram.id}:${diagram.updatedAt}`}
+            value={diagram.name}
+            onCommit={(name) => dispatch((current) => renameDiagram(current, name))}
+          />
         </div>
 
         <div className={styles.actions}>
@@ -29,180 +382,80 @@ export function App() {
         </div>
       </header>
 
-      <main className={`${styles.workspace} dot-grid-bg`}>
-        <section className={styles.previewCard} aria-labelledby="preview-heading">
-          <div className={styles.previewHeader}>
-            <h2 id="preview-heading" className={styles.previewTitle}>
-              Fundação do Estúdio Conceitual (Notação Heuser / brModelo)
-            </h2>
-            <span className={styles.previewTag}>schema v{diagram.schemaVersion}</span>
-          </div>
+      <Toolbar
+        selection={selection}
+        connectMode={connectMode}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        snapEnabled={snapEnabled}
+        zoom={viewport.zoom}
+        onAddEntity={handleAddEntity}
+        onAddRelationship={handleAddRelationship}
+        onAddAttribute={handleAddAttribute}
+        onAddSpecialization={handleAddSpecialization}
+        onToggleConnectMode={handleToggleConnectMode}
+        onUndo={undo}
+        onRedo={redo}
+        onDeleteSelected={handleDeleteSelected}
+        onToggleSnap={toggleSnap}
+        onZoomOut={() => zoomBy(-0.1)}
+        onZoomIn={() => zoomBy(0.1)}
+        onResetView={resetViewport}
+        onLoadExample={() => {
+          loadDiagram(createStarterDiagram());
+          setConnectMode(false);
+          setConnectSource(null);
+          setConnectWarning(null);
+        }}
+        onNewDiagram={() => {
+          resetToEmptyDiagram();
+          setConnectMode(false);
+          setConnectSource(null);
+          setConnectWarning(null);
+        }}
+      />
 
-          <svg
-            viewBox="0 0 760 220"
-            className={styles.canvasSvg}
-            role="img"
-            aria-label="Exemplo conceitual: Entidade Cliente relacionada com Entidade Pedido por Realiza"
-          >
-            {/* Pirulito identificador ● id em Cliente */}
-            <line x1="110" y1="78" x2="110" y2="48" stroke="var(--text-secondary)" strokeWidth="2" />
-            <circle cx="110" cy="42" r="6" fill="var(--color-entity)" />
-            <text
-              x="124"
-              y="46"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-mono)"
-              fontSize="13"
-              fontWeight="600"
-            >
-              id
-            </text>
+      <main className={styles.studioMain}>
+        <HeuserCanvas
+          diagram={diagram}
+          selection={selection}
+          viewport={viewport}
+          snapEnabled={snapEnabled}
+          connectMode={connectMode}
+          connectSource={validConnectSource}
+          connectWarning={connectWarning}
+          onSelect={setSelection}
+          onMoveNode={handleMoveNode}
+          onPanBy={panBy}
+          onZoomAt={zoomAt}
+          onConnectClick={handleConnectClick}
+        />
 
-            {/* Pirulito atributo comum ○ nome em Cliente */}
-            <line x1="172" y1="78" x2="172" y2="48" stroke="var(--text-secondary)" strokeWidth="2" />
-            <circle
-              cx="172"
-              cy="42"
-              r="6"
-              fill="var(--bg-surface)"
-              stroke="var(--text-secondary)"
-              strokeWidth="2"
-            />
-            <text
-              x="184"
-              y="46"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-sans)"
-              fontSize="13"
-            >
-              nome
-            </text>
-
-            {/* Entidade Cliente */}
-            <rect
-              x="70"
-              y="78"
-              width="140"
-              height="64"
-              rx="6"
-              fill="var(--bg-surface)"
-              stroke="var(--color-entity)"
-              strokeWidth="2.5"
-            />
-            <text
-              x="140"
-              y="115"
-              textAnchor="middle"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-sans)"
-              fontSize="15"
-              fontWeight="600"
-            >
-              Cliente
-            </text>
-
-            {/* Conexão Cliente — Realiza */}
-            <line x1="210" y1="110" x2="316" y2="110" stroke="var(--text-secondary)" strokeWidth="2" />
-            <text
-              x="252"
-              y="98"
-              textAnchor="middle"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-mono)"
-              fontSize="13"
-              fontWeight="600"
-            >
-              (1,1)
-            </text>
-
-            {/* Relacionamento Realiza */}
-            <polygon
-              points="380,66 444,110 380,154 316,110"
-              fill="var(--color-relationship-soft)"
-              stroke="var(--color-relationship)"
-              strokeWidth="2.5"
-            />
-            <text
-              x="380"
-              y="115"
-              textAnchor="middle"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-sans)"
-              fontSize="14"
-              fontWeight="600"
-            >
-              Realiza
-            </text>
-
-            {/* Conexão Realiza — Pedido */}
-            <line x1="444" y1="110" x2="550" y2="110" stroke="var(--text-secondary)" strokeWidth="2" />
-            <text
-              x="505"
-              y="98"
-              textAnchor="middle"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-mono)"
-              fontSize="13"
-              fontWeight="600"
-            >
-              (0,n)
-            </text>
-
-            {/* Pirulito identificador ● numero em Pedido */}
-            <line x1="620" y1="78" x2="620" y2="48" stroke="var(--text-secondary)" strokeWidth="2" />
-            <circle cx="620" cy="42" r="6" fill="var(--color-entity)" />
-            <text
-              x="634"
-              y="46"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-mono)"
-              fontSize="13"
-              fontWeight="600"
-            >
-              numero
-            </text>
-
-            {/* Entidade Pedido */}
-            <rect
-              x="550"
-              y="78"
-              width="140"
-              height="64"
-              rx="6"
-              fill="var(--bg-surface)"
-              stroke="var(--color-entity)"
-              strokeWidth="2.5"
-            />
-            <text
-              x="620"
-              y="115"
-              textAnchor="middle"
-              fill="var(--text-primary)"
-              fontFamily="var(--font-sans)"
-              fontSize="15"
-              fontWeight="600"
-            >
-              Pedido
-            </text>
-
-            {/* Leitura natural didática */}
-            <text
-              x="380"
-              y="192"
-              textAnchor="middle"
-              fill="var(--text-secondary)"
-              fontFamily="var(--font-sans)"
-              fontSize="13"
-            >
-              Leitura didática: “Um Cliente realiza zero ou vários Pedidos; cada Pedido é realizado por exatamente um Cliente.”
-            </text>
-          </svg>
-
-          <p className={styles.legend}>
-            Núcleo EER completo pronto em <code>src/core/</code> (modelo, comandos, undo/redo, leitura
-            natural, validador e <code>.nexoer.json</code>). Na próxima fase entra o canvas SVG interativo.
-          </p>
-        </section>
+        <QuickEditBar
+          diagram={diagram}
+          selection={selection}
+          onSelectNode={setSelection}
+          onUpdateEntity={(entityId, patch) =>
+            dispatch((current) => updateEntity(current, entityId, patch))
+          }
+          onUpdateAttribute={(attributeId, patch) =>
+            dispatch((current) => updateAttribute(current, attributeId, patch))
+          }
+          onUpdateRelationship={(relationshipId, patch) =>
+            dispatch((current) => updateRelationship(current, relationshipId, patch))
+          }
+          onUpdateConnection={(relationshipId, connectionId, patch) =>
+            dispatch((current) => updateConnection(current, relationshipId, connectionId, patch))
+          }
+          onDisconnect={(relationshipId, connectionId) =>
+            dispatch((current) =>
+              disconnectEntityFromRelationship(current, relationshipId, connectionId),
+            )
+          }
+          onUpdateSpecialization={(specializationId, patch) =>
+            dispatch((current) => updateSpecialization(current, specializationId, patch))
+          }
+        />
       </main>
     </div>
   );

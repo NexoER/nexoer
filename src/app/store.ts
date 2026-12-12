@@ -36,6 +36,50 @@ export function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 }
 
+/**
+ * Verifica se o elemento apontado por `selection` ainda existe no diagrama atual.
+ */
+export function selectionExists(
+  diagram: ConceptualDiagram,
+  selection: Selection | null,
+): boolean {
+  if (!selection) return false;
+  switch (selection.kind) {
+    case 'entity':
+      return diagram.entities.some((e) => e.id === selection.id);
+    case 'relationship':
+      return diagram.relationships.some((r) => r.id === selection.id);
+    case 'attribute':
+      return diagram.attributes.some((a) => a.id === selection.id);
+    case 'specialization':
+      return diagram.specializations.some((s) => s.id === selection.id);
+  }
+}
+
+/**
+ * Aplica zoom mantendo fixo o ponto do mundo sob as coordenadas de tela `(anchorX, anchorY)`.
+ */
+export function zoomViewportAt(
+  viewport: Viewport,
+  delta: number,
+  anchorX: number,
+  anchorY: number,
+): Viewport {
+  const nextZoom = clampZoom(Number((viewport.zoom + delta).toFixed(3)));
+  if (nextZoom === viewport.zoom) {
+    return viewport;
+  }
+
+  const worldX = (anchorX - viewport.panX) / viewport.zoom;
+  const worldY = (anchorY - viewport.panY) / viewport.zoom;
+
+  return {
+    panX: anchorX - worldX * nextZoom,
+    panY: anchorY - worldY * nextZoom,
+    zoom: nextZoom,
+  };
+}
+
 export interface AppSessionState {
   readonly diagram: ConceptualDiagram;
   readonly canUndo: boolean;
@@ -50,6 +94,7 @@ export interface AppSessionState {
   readonly setViewport: (next: Viewport | ((prev: Viewport) => Viewport)) => void;
   readonly panBy: (dx: number, dy: number) => void;
   readonly zoomBy: (delta: number) => void;
+  readonly zoomAt: (delta: number, anchorX: number, anchorY: number) => void;
   readonly resetViewport: () => void;
   readonly snapEnabled: boolean;
   readonly toggleSnap: () => void;
@@ -67,7 +112,7 @@ function resolveInitialTheme(): ThemeMode {
 }
 
 /**
- * Estado principal da camada de aplicação com histórico undo/redo, seleção e viewport do canvas.
+ * Estado principal da camada de aplicação com histórico undo/redo, seleção segura e viewport.
  */
 export function useAppSession(): AppSessionState {
   const [history, setHistory] = useState<HistoryState<ConceptualDiagram>>(() =>
@@ -78,16 +123,21 @@ export function useAppSession(): AppSessionState {
   const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
   const [theme, setTheme] = useState<ThemeMode>(resolveInitialTheme);
 
+  const effectiveSelection = selectionExists(history.present, selection) ? selection : null;
+
+  useEffect(() => {
+    if (selection !== null && effectiveSelection === null) {
+      setSelection(null);
+    }
+  }, [effectiveSelection, selection]);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     window.localStorage.setItem('nexoer:theme', theme);
   }, [theme]);
 
   const dispatch = useCallback((updater: (current: ConceptualDiagram) => ConceptualDiagram) => {
-    setHistory((prev) => {
-      const next = updater(prev.present);
-      return pushHistory(prev, next);
-    });
+    setHistory((prev) => pushHistory(prev, updater(prev.present)));
   }, []);
 
   const undo = useCallback(() => {
@@ -117,6 +167,10 @@ export function useAppSession(): AppSessionState {
     }));
   }, []);
 
+  const zoomAt = useCallback((delta: number, anchorX: number, anchorY: number) => {
+    setViewport((prev) => zoomViewportAt(prev, delta, anchorX, anchorY));
+  }, []);
+
   const resetViewport = useCallback(() => {
     setViewport(DEFAULT_VIEWPORT);
   }, []);
@@ -126,13 +180,13 @@ export function useAppSession(): AppSessionState {
   }, []);
 
   const loadDiagram = useCallback((next: ConceptualDiagram) => {
-    setHistory(createHistory(next));
+    setHistory((prev) => pushHistory(prev, next));
     setSelection(null);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
 
   const resetToEmptyDiagram = useCallback(() => {
-    setHistory(createHistory(createEmptyDiagram()));
+    setHistory((prev) => pushHistory(prev, createEmptyDiagram()));
     setSelection(null);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
@@ -148,13 +202,14 @@ export function useAppSession(): AppSessionState {
     undo,
     redo,
     dispatch,
-    selection,
+    selection: effectiveSelection,
     setSelection,
     clearSelection,
     viewport,
     setViewport,
     panBy,
     zoomBy,
+    zoomAt,
     resetViewport,
     snapEnabled,
     toggleSnap,

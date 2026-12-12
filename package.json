@@ -1,6 +1,6 @@
 {
   "name": "nexoer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Modelador de dados conceitual (EER) open-source na notação Heuser/brModelo, focado em aprendizado e sala de aula.",

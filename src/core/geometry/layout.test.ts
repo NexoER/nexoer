@@ -7,8 +7,13 @@ import {
   RELATIONSHIP_WIDTH,
   getCardinalityLabelPosition,
   getDiamondAnchor,
+  getDiamondAnchorSide,
+  getEntityWidth,
   getNextNodePosition,
+  getNextUniqueName,
   getRectAnchor,
+  getRectAnchorSide,
+  getRelationshipWidth,
   getSelfLoopPoints,
   snapPosition,
   snapToGrid,
@@ -78,5 +83,50 @@ describe('geometry layout', () => {
 
     const third = getNextNodePosition([first, second]);
     expect(third).toEqual({ x: 240, y: 220 });
+  });
+
+  it('calcula largura dinâmica de entidade/relacionamento e gera nomes únicos após exclusões', () => {
+    expect(getEntityWidth('Cliente')).toBe(ENTITY_WIDTH);
+    expect(getEntityWidth('ContaBancariaInternacional')).toBeGreaterThan(ENTITY_WIDTH);
+    expect(getEntityWidth('X'.repeat(80))).toBe(320);
+
+    expect(getRelationshipWidth('Usa')).toBe(RELATIONSHIP_WIDTH);
+    expect(getRelationshipWidth('PertenceAoDepartamento')).toBeGreaterThan(RELATIONSHIP_WIDTH);
+    expect(getRelationshipWidth('Y'.repeat(80))).toBe(300);
+
+    expect(getNextUniqueName('Entidade', ['Entidade_2'])).toBe('Entidade_1');
+    expect(getNextUniqueName('Entidade', ['entidade_1', 'ENTIDADE_2'])).toBe('Entidade_3');
+  });
+
+  it('calcula âncoras manuais nos quatro lados de retângulo e losango', () => {
+    const center = { x: 100, y: 100 };
+    const farLeft = { x: 0, y: 100 };
+
+    expect(getRectAnchorSide(center, 140, 60, 'top', farLeft)).toEqual({ x: 100, y: 70 });
+    expect(getRectAnchorSide(center, 140, 60, 'right', farLeft)).toEqual({ x: 170, y: 100 });
+    expect(getRectAnchorSide(center, 140, 60, 'bottom', farLeft)).toEqual({ x: 100, y: 130 });
+    expect(getRectAnchorSide(center, 140, 60, 'auto', farLeft)).toEqual({ x: 30, y: 100 });
+
+    expect(getDiamondAnchorSide(center, 128, 80, 'top', farLeft)).toEqual({ x: 100, y: 60 });
+    expect(getDiamondAnchorSide(center, 128, 80, 'bottom', farLeft)).toEqual({ x: 100, y: 140 });
+    expect(getDiamondAnchorSide(center, 128, 80, 'right', farLeft)).toEqual({ x: 164, y: 100 });
+    expect(getDiamondAnchorSide(center, 128, 80, 'auto', farLeft)).toEqual({ x: 36, y: 100 });
+
+    // Auto-relacionamento respeita dimensões reais e âncoras manuais
+    const customLoop = getSelfLoopPoints(
+      { x: 100, y: 200 },
+      { x: 400, y: 200 },
+      0,
+      2,
+      {
+        entityWidth: 220,
+        entityHeight: 80,
+        relWidth: 180,
+        entityAnchor: 'top',
+        relationshipAnchor: 'bottom',
+      },
+    );
+    expect(customLoop.start).toEqual({ x: 100, y: 160 });
+    expect(customLoop.end).toEqual({ x: 400, y: 240 });
   });
 });

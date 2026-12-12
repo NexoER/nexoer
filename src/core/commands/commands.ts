@@ -1,5 +1,6 @@
 import {
   createId,
+  type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
   type ConceptualAttribute,
@@ -18,22 +19,53 @@ function resolveTimestamp(now?: string): string {
 
 function collectCascadeAttributeIds(
   attributes: readonly ConceptualAttribute[],
-  seedOwnerIds: ReadonlySet<string>,
+  rootOwnerId: string,
+  rootOwnerKind: AttributeOwnerKind,
 ): ReadonlySet<string> {
-  const removedAttrIds = new Set<string>();
-  const ownerQueue = [...seedOwnerIds];
+  const collectedIds = new Set<string>();
+  const queue: string[] = [];
 
-  while (ownerQueue.length > 0) {
-    const ownerId = ownerQueue.shift()!;
+  for (const attr of attributes) {
+    if (attr.ownerKind === rootOwnerKind && attr.ownerId === rootOwnerId) {
+      collectedIds.add(attr.id);
+      queue.push(attr.id);
+    }
+  }
+
+  while (queue.length > 0) {
+    const parentAttrId = queue.shift()!;
     for (const attr of attributes) {
-      if (attr.ownerId === ownerId && !removedAttrIds.has(attr.id)) {
-        removedAttrIds.add(attr.id);
-        ownerQueue.push(attr.id);
+      if (
+        attr.ownerKind === 'attribute' &&
+        attr.ownerId === parentAttrId &&
+        !collectedIds.has(attr.id)
+      ) {
+        collectedIds.add(attr.id);
+        queue.push(attr.id);
       }
     }
   }
 
-  return removedAttrIds;
+  return collectedIds;
+}
+
+function translateAttributes(
+  attributes: readonly ConceptualAttribute[],
+  movedIds: ReadonlySet<string>,
+  dx: number,
+  dy: number,
+): readonly ConceptualAttribute[] {
+  if (movedIds.size === 0 || (dx === 0 && dy === 0)) {
+    return attributes;
+  }
+  return attributes.map((attr) =>
+    movedIds.has(attr.id)
+      ? {
+          ...attr,
+          position: { x: attr.position.x + dx, y: attr.position.y + dy },
+        }
+      : attr,
+  );
 }
 
 export interface AddEntityInput {
@@ -93,11 +125,15 @@ export interface ConnectEntityInput {
   readonly entityId: string;
   readonly cardinality?: Cardinality;
   readonly role?: string;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
 }
 
 export interface UpdateConnectionPatch {
   readonly cardinality?: Cardinality;
   readonly role?: string | null;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
 }
 
 export interface AddSpecializationInput {
@@ -166,18 +202,40 @@ export function updateEntity(
   if (index === -1) return diagram;
 
   const current = diagram.entities[index]!;
-  const nextAssociated =
-    patch.associatedRelationshipId === null
+  const nextKind = patch.kind ?? current.kind;
+  const rawAssociated =
+    nextKind !== 'associative'
       ? undefined
-      : (patch.associatedRelationshipId ?? current.associatedRelationshipId);
+      : patch.associatedRelationshipId === null
+        ? undefined
+        : (patch.associatedRelationshipId ?? current.associatedRelationshipId);
+
+  const associatedRel = rawAssociated
+    ? diagram.relationships.find((rel) => rel.id === rawAssociated)
+    : undefined;
+  const shouldAlignToRel =
+    patch.position === undefined &&
+    nextKind === 'associative' &&
+    associatedRel !== undefined &&
+    (current.kind !== 'associative' || current.associatedRelationshipId !== rawAssociated);
 
   const updated: ConceptualEntity = {
     id: current.id,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
-    kind: patch.kind ?? current.kind,
-    position: patch.position ?? current.position,
-    ...(nextAssociated !== undefined ? { associatedRelationshipId: nextAssociated } : {}),
+    kind: nextKind,
+    position: patch.position ?? (shouldAlignToRel ? associatedRel.position : current.position),
+    ...(rawAssociated !== undefined ? { associatedRelationshipId: rawAssociated } : {}),
   };
+
+  if (
+    updated.name === current.name &&
+    updated.kind === current.kind &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y &&
+    updated.associatedRelationshipId === current.associatedRelationshipId
+  ) {
+    return diagram;
+  }
 
   return {
     ...diagram,
@@ -192,7 +250,41 @@ export function moveEntity(
   position: Position,
   now?: string,
 ): ConceptualDiagram {
-  return updateEntity(diagram, entityId, { position }, now);
+  const current = diagram.entities.find((entity) => entity.id === entityId);
+  if (!current) return diagram;
+
+  const dx = position.x - current.position.x;
+  const dy = position.y - current.position.y;
+  if (dx === 0 && dy === 0) return diagram;
+
+  const movedAttrIds = new Set(collectCascadeAttributeIds(diagram.attributes, entityId, 'entity'));
+  const linkedRelId =
+    current.kind === 'associative' ? current.associatedRelationshipId : undefined;
+  const hasLinkedRel =
+    linkedRelId !== undefined && diagram.relationships.some((rel) => rel.id === linkedRelId);
+
+  if (hasLinkedRel && linkedRelId) {
+    for (const attrId of collectCascadeAttributeIds(diagram.attributes, linkedRelId, 'relationship')) {
+      movedAttrIds.add(attrId);
+    }
+  }
+
+  return {
+    ...diagram,
+    entities: diagram.entities.map((entity) =>
+      entity.id === entityId ? { ...entity, position } : entity,
+    ),
+    relationships:
+      hasLinkedRel && linkedRelId
+        ? diagram.relationships.map((rel) =>
+            rel.id === linkedRelId
+              ? { ...rel, position: { x: rel.position.x + dx, y: rel.position.y + dy } }
+              : rel,
+          )
+        : diagram.relationships,
+    attributes: translateAttributes(diagram.attributes, movedAttrIds, dx, dy),
+    updatedAt: resolveTimestamp(now),
+  };
 }
 
 export function removeEntity(
@@ -204,7 +296,7 @@ export function removeEntity(
     return diagram;
   }
 
-  const removedAttrIds = collectCascadeAttributeIds(diagram.attributes, new Set([entityId]));
+  const removedAttrIds = collectCascadeAttributeIds(diagram.attributes, entityId, 'entity');
 
   return {
     ...diagram,
@@ -273,16 +365,44 @@ export function updateAttribute(
   if (index === -1) return diagram;
 
   const current = diagram.attributes[index]!;
+  let isIdentifier = patch.isIdentifier ?? current.isIdentifier;
+  let isPartialKey = patch.isPartialKey ?? current.isPartialKey;
+  let isDerived = patch.isDerived ?? current.isDerived;
+  let isOptional = patch.isOptional ?? current.isOptional;
+
+  if (patch.isIdentifier === true) {
+    isPartialKey = false;
+    isOptional = false;
+    isDerived = false;
+  } else if (patch.isPartialKey === true) {
+    isIdentifier = false;
+  } else if (patch.isOptional === true || patch.isDerived === true) {
+    isIdentifier = false;
+  }
+
   const updated: ConceptualAttribute = {
     ...current,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
-    isIdentifier: patch.isIdentifier ?? current.isIdentifier,
-    isPartialKey: patch.isPartialKey ?? current.isPartialKey,
+    isIdentifier,
+    isPartialKey,
     isMultivalued: patch.isMultivalued ?? current.isMultivalued,
-    isDerived: patch.isDerived ?? current.isDerived,
-    isOptional: patch.isOptional ?? current.isOptional,
+    isDerived,
+    isOptional,
     position: patch.position ?? current.position,
   };
+
+  if (
+    updated.name === current.name &&
+    updated.isIdentifier === current.isIdentifier &&
+    updated.isPartialKey === current.isPartialKey &&
+    updated.isMultivalued === current.isMultivalued &&
+    updated.isDerived === current.isDerived &&
+    updated.isOptional === current.isOptional &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y
+  ) {
+    return diagram;
+  }
 
   return {
     ...diagram,
@@ -297,7 +417,28 @@ export function moveAttribute(
   position: Position,
   now?: string,
 ): ConceptualDiagram {
-  return updateAttribute(diagram, attributeId, { position }, now);
+  const current = diagram.attributes.find((attr) => attr.id === attributeId);
+  if (!current) return diagram;
+
+  const dx = position.x - current.position.x;
+  const dy = position.y - current.position.y;
+  if (dx === 0 && dy === 0) return diagram;
+
+  const childAttrIds = collectCascadeAttributeIds(diagram.attributes, attributeId, 'attribute');
+
+  return {
+    ...diagram,
+    attributes: diagram.attributes.map((attr) => {
+      if (attr.id === attributeId) {
+        return { ...attr, position };
+      }
+      if (childAttrIds.has(attr.id)) {
+        return { ...attr, position: { x: attr.position.x + dx, y: attr.position.y + dy } };
+      }
+      return attr;
+    }),
+    updatedAt: resolveTimestamp(now),
+  };
 }
 
 export function removeAttribute(
@@ -309,7 +450,7 @@ export function removeAttribute(
     return diagram;
   }
 
-  const cascadeIds = collectCascadeAttributeIds(diagram.attributes, new Set([attributeId]));
+  const cascadeIds = collectCascadeAttributeIds(diagram.attributes, attributeId, 'attribute');
 
   return {
     ...diagram,
@@ -357,6 +498,15 @@ export function updateRelationship(
     position: patch.position ?? current.position,
   };
 
+  if (
+    updated.name === current.name &&
+    updated.identifying === current.identifying &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y
+  ) {
+    return diagram;
+  }
+
   return {
     ...diagram,
     relationships: diagram.relationships.map((rel, i) => (i === index ? updated : rel)),
@@ -370,7 +520,47 @@ export function moveRelationship(
   position: Position,
   now?: string,
 ): ConceptualDiagram {
-  return updateRelationship(diagram, relationshipId, { position }, now);
+  const current = diagram.relationships.find((rel) => rel.id === relationshipId);
+  if (!current) return diagram;
+
+  const dx = position.x - current.position.x;
+  const dy = position.y - current.position.y;
+  if (dx === 0 && dy === 0) return diagram;
+
+  const movedAttrIds = new Set(
+    collectCascadeAttributeIds(diagram.attributes, relationshipId, 'relationship'),
+  );
+  const linkedEntityIds = new Set(
+    diagram.entities
+      .filter(
+        (entity) =>
+          entity.kind === 'associative' && entity.associatedRelationshipId === relationshipId,
+      )
+      .map((entity) => entity.id),
+  );
+
+  for (const entityId of linkedEntityIds) {
+    for (const attrId of collectCascadeAttributeIds(diagram.attributes, entityId, 'entity')) {
+      movedAttrIds.add(attrId);
+    }
+  }
+
+  return {
+    ...diagram,
+    relationships: diagram.relationships.map((rel) =>
+      rel.id === relationshipId ? { ...rel, position } : rel,
+    ),
+    entities:
+      linkedEntityIds.size > 0
+        ? diagram.entities.map((entity) =>
+            linkedEntityIds.has(entity.id)
+              ? { ...entity, position: { x: entity.position.x + dx, y: entity.position.y + dy } }
+              : entity,
+          )
+        : diagram.entities,
+    attributes: translateAttributes(diagram.attributes, movedAttrIds, dx, dy),
+    updatedAt: resolveTimestamp(now),
+  };
 }
 
 export function removeRelationship(
@@ -382,7 +572,11 @@ export function removeRelationship(
     return diagram;
   }
 
-  const removedAttrIds = collectCascadeAttributeIds(diagram.attributes, new Set([relationshipId]));
+  const removedAttrIds = collectCascadeAttributeIds(
+    diagram.attributes,
+    relationshipId,
+    'relationship',
+  );
 
   return {
     ...diagram,
@@ -408,11 +602,20 @@ export function connectEntityToRelationship(
 
   const current = diagram.relationships[relIndex]!;
   const trimmedRole = input.role?.trim();
+  const entityAnchor =
+    input.entityAnchor && input.entityAnchor !== 'auto' ? input.entityAnchor : undefined;
+  const relationshipAnchor =
+    input.relationshipAnchor && input.relationshipAnchor !== 'auto'
+      ? input.relationshipAnchor
+      : undefined;
+
   const connection: RelationshipConnection = {
     id: input.id ?? createId('conn'),
     entityId: input.entityId,
     cardinality: input.cardinality ?? { min: '0', max: 'n' },
     ...(trimmedRole ? { role: trimmedRole } : {}),
+    ...(entityAnchor !== undefined ? { entityAnchor } : {}),
+    ...(relationshipAnchor !== undefined ? { relationshipAnchor } : {}),
   };
 
   const updated: ConceptualRelationship = {
@@ -449,12 +652,37 @@ export function updateConnection(
         ? patch.role.trim() || undefined
         : current.role;
 
+  const nextEntityAnchor =
+    patch.entityAnchor === 'auto'
+      ? undefined
+      : (patch.entityAnchor ?? current.entityAnchor);
+  const nextRelationshipAnchor =
+    patch.relationshipAnchor === 'auto'
+      ? undefined
+      : (patch.relationshipAnchor ?? current.relationshipAnchor);
+
   const updatedConn: RelationshipConnection = {
     id: current.id,
     entityId: current.entityId,
     cardinality: patch.cardinality ?? current.cardinality,
     ...(nextRole !== undefined ? { role: nextRole } : {}),
+    ...(nextEntityAnchor !== undefined && nextEntityAnchor !== 'auto'
+      ? { entityAnchor: nextEntityAnchor }
+      : {}),
+    ...(nextRelationshipAnchor !== undefined && nextRelationshipAnchor !== 'auto'
+      ? { relationshipAnchor: nextRelationshipAnchor }
+      : {}),
   };
+
+  if (
+    updatedConn.cardinality.min === current.cardinality.min &&
+    updatedConn.cardinality.max === current.cardinality.max &&
+    updatedConn.role === current.role &&
+    updatedConn.entityAnchor === current.entityAnchor &&
+    updatedConn.relationshipAnchor === current.relationshipAnchor
+  ) {
+    return diagram;
+  }
 
   const updatedRel: ConceptualRelationship = {
     ...rel,
@@ -559,6 +787,21 @@ export function updateSpecialization(
     disjoint: patch.disjoint ?? current.disjoint,
     position: patch.position ?? current.position,
   };
+
+  const sameChildren =
+    updated.childEntityIds.length === current.childEntityIds.length &&
+    updated.childEntityIds.every((id, i) => id === current.childEntityIds[i]);
+
+  if (
+    updated.parentEntityId === current.parentEntityId &&
+    sameChildren &&
+    updated.total === current.total &&
+    updated.disjoint === current.disjoint &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y
+  ) {
+    return diagram;
+  }
 
   return {
     ...diagram,
