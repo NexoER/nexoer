@@ -69,6 +69,32 @@ export function selectionExists(
   }
 }
 
+export function selectionKey(selection: Selection): string {
+  return `${selection.kind}:${selection.id}`;
+}
+
+export function dedupeSelections(items: readonly Selection[]): readonly Selection[] {
+  if (items.length <= 1) return items;
+  const seen = new Set<string>();
+  const unique: Selection[] = [];
+  for (const item of items) {
+    const key = selectionKey(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(item);
+    }
+  }
+  return unique;
+}
+
+export function filterValidSelections(
+  diagram: ConceptualDiagram,
+  items: readonly Selection[],
+): readonly Selection[] {
+  if (items.length === 0) return items;
+  return items.filter((item) => selectionExists(diagram, item));
+}
+
 /**
  * Aplica zoom mantendo fixo o ponto do mundo sob as coordenadas de tela `(anchorX, anchorY)`.
  */
@@ -102,7 +128,11 @@ export interface AppSessionState {
   readonly redo: () => void;
   readonly dispatch: (updater: (current: ConceptualDiagram) => ConceptualDiagram) => void;
   readonly selection: Selection | null;
+  readonly selectedItems: readonly Selection[];
   readonly setSelection: (next: Selection | null) => void;
+  readonly setSelectedItems: (next: readonly Selection[], additive?: boolean) => void;
+  readonly toggleSelectionItem: (item: Selection) => void;
+  readonly selectAll: () => void;
   readonly clearSelection: () => void;
   readonly viewport: Viewport;
   readonly setViewport: (next: Viewport | ((prev: Viewport) => Viewport)) => void;
@@ -186,7 +216,7 @@ export function useAppSession(): AppSessionState {
   const [history, setHistory] = useState<HistoryState<ConceptualDiagram>>(() =>
     createHistory(bootstrap.diagram),
   );
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selectedItems, setSelectedItemsState] = useState<readonly Selection[]>([]);
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
   const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
   const [theme, setTheme] = useState<ThemeMode>(resolveInitialTheme);
@@ -203,13 +233,15 @@ export function useAppSession(): AppSessionState {
   const saveTimerRef = useRef<number | null>(null);
   const conflictPausedRef = useRef<boolean>(false);
 
-  const effectiveSelection = selectionExists(history.present, selection) ? selection : null;
+  const effectiveSelectedItems = filterValidSelections(history.present, selectedItems);
+  const effectiveSelection =
+    effectiveSelectedItems.length === 1 ? effectiveSelectedItems[0]! : null;
 
   useEffect(() => {
-    if (selection !== null && effectiveSelection === null) {
-      setSelection(null);
+    if (selectedItems.length !== effectiveSelectedItems.length) {
+      setSelectedItemsState(effectiveSelectedItems);
     }
-  }, [effectiveSelection, selection]);
+  }, [effectiveSelectedItems, selectedItems.length]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -340,8 +372,43 @@ export function useAppSession(): AppSessionState {
     setHistory(nextHistory);
   }, []);
 
+  const setSelection = useCallback((next: Selection | null) => {
+    setSelectedItemsState(next ? [next] : []);
+  }, []);
+
+  const setSelectedItems = useCallback(
+    (next: readonly Selection[], additive = false) => {
+      setSelectedItemsState((prev) =>
+        dedupeSelections(additive ? [...prev, ...next] : next),
+      );
+    },
+    [],
+  );
+
+  const toggleSelectionItem = useCallback((item: Selection) => {
+    const key = selectionKey(item);
+    setSelectedItemsState((prev) => {
+      const exists = prev.some((entry) => selectionKey(entry) === key);
+      if (exists) {
+        return prev.filter((entry) => selectionKey(entry) !== key);
+      }
+      return [...prev, item];
+    });
+  }, []);
+
+  const selectAll = useCallback(() => {
+    const current = historyRef.current.present;
+    const all: Selection[] = [
+      ...current.entities.map((e): Selection => ({ kind: 'entity', id: e.id })),
+      ...current.relationships.map((r): Selection => ({ kind: 'relationship', id: r.id })),
+      ...current.attributes.map((a): Selection => ({ kind: 'attribute', id: a.id })),
+      ...current.specializations.map((s): Selection => ({ kind: 'specialization', id: s.id })),
+    ];
+    setSelectedItemsState(all);
+  }, []);
+
   const clearSelection = useCallback(() => {
-    setSelection(null);
+    setSelectedItemsState([]);
   }, []);
 
   const panBy = useCallback((dx: number, dy: number) => {
@@ -376,7 +443,7 @@ export function useAppSession(): AppSessionState {
     const nextHistory = pushHistory(historyRef.current, nextDiagram);
     historyRef.current = nextHistory;
     setHistory(nextHistory);
-    setSelection(null);
+    setSelectedItemsState([]);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
 
@@ -385,7 +452,7 @@ export function useAppSession(): AppSessionState {
     const nextHistory = pushHistory(historyRef.current, createEmptyDiagram());
     historyRef.current = nextHistory;
     setHistory(nextHistory);
-    setSelection(null);
+    setSelectedItemsState([]);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
 
@@ -406,7 +473,7 @@ export function useAppSession(): AppSessionState {
     const nextHistory = pushHistory(historyRef.current, incoming);
     historyRef.current = nextHistory;
     setHistory(nextHistory);
-    setSelection(null);
+    setSelectedItemsState([]);
     setExternalConflict(null);
     setAutosaveStatus('saved');
     setLastSavedAt(savedAt);
@@ -428,7 +495,11 @@ export function useAppSession(): AppSessionState {
     redo,
     dispatch,
     selection: effectiveSelection,
+    selectedItems: effectiveSelectedItems,
     setSelection,
+    setSelectedItems,
+    toggleSelectionItem,
+    selectAll,
     clearSelection,
     viewport,
     setViewport,

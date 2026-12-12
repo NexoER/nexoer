@@ -4,6 +4,8 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   clampZoom,
+  dedupeSelections,
+  filterValidSelections,
   selectionExists,
   zoomViewportAt,
 } from './store.ts';
@@ -40,5 +42,23 @@ describe('store helpers', () => {
     expect(next.zoom).toBe(1.5);
     expect(worldAfterX).toBeCloseTo(worldBeforeX, 5);
     expect(worldAfterY).toBeCloseTo(worldBeforeY, 5);
+  });
+
+  it('deduplica e filtra múltiplas seleções removendo itens inexistentes', () => {
+    const diagram = createStarterDiagram();
+    const raw = [
+      { kind: 'entity' as const, id: 'ent_cliente' },
+      { kind: 'entity' as const, id: 'ent_cliente' },
+      { kind: 'entity' as const, id: 'ent_fantasma' },
+      { kind: 'relationship' as const, id: 'rel_realiza' },
+    ];
+    const deduped = dedupeSelections(raw);
+    expect(deduped).toHaveLength(3);
+
+    const valid = filterValidSelections(diagram, deduped);
+    expect(valid).toEqual([
+      { kind: 'entity', id: 'ent_cliente' },
+      { kind: 'relationship', id: 'rel_realiza' },
+    ]);
   });
 });

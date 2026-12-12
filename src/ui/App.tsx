@@ -19,16 +19,10 @@ import {
   getNextNodePosition,
   getNextUniqueName,
   getRelationshipById,
-  moveAttribute,
-  moveEntity,
-  moveRelationship,
-  moveSpecialization,
-  removeAttribute,
-  removeEntity,
-  removeRelationship,
-  removeSpecialization,
+  removeNodes,
   renameDiagram,
   snapPosition,
+  translateNodes,
   updateAttribute,
   updateConnection,
   updateEntity,
@@ -46,7 +40,6 @@ import {
   useAppSession,
   type AutosaveStatus,
   type Selection,
-  type SelectionKind,
 } from '../app/store.ts';
 import { HeuserCanvas } from './canvas/HeuserCanvas.tsx';
 import { DraftTextInput } from './components/DraftTextInput.tsx';
@@ -101,7 +94,11 @@ export function App() {
     redo,
     dispatch,
     selection,
+    selectedItems,
     setSelection,
+    setSelectedItems,
+    toggleSelectionItem,
+    selectAll,
     clearSelection,
     viewport,
     panBy,
@@ -123,6 +120,7 @@ export function App() {
   } = useAppSession();
 
   const [connectMode, setConnectMode] = useState(false);
+  const [panMode, setPanMode] = useState(false);
   const [connectSource, setConnectSource] = useState<Selection | null>(null);
   const [connectWarning, setConnectWarning] = useState<string | null>(null);
 
@@ -376,21 +374,10 @@ export function App() {
   }, [applyLoadedDiagram, commitActiveInputIfNeeded]);
 
   const handleDeleteSelected = useCallback(() => {
-    if (!selection) return;
-    dispatch((current) => {
-      switch (selection.kind) {
-        case 'entity':
-          return removeEntity(current, selection.id);
-        case 'relationship':
-          return removeRelationship(current, selection.id);
-        case 'attribute':
-          return removeAttribute(current, selection.id);
-        case 'specialization':
-          return removeSpecialization(current, selection.id);
-      }
-    });
+    if (selectedItems.length === 0) return;
+    dispatch((current) => removeNodes(current, selectedItems));
     clearSelection();
-  }, [clearSelection, dispatch, selection]);
+  }, [clearSelection, dispatch, selectedItems]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -462,11 +449,17 @@ export function App() {
         return;
       }
 
+      if (mod && !event.altKey && key === 'a') {
+        event.preventDefault();
+        selectAll();
+        return;
+      }
+
       if (
         event.key === 'Delete' ||
         (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
       ) {
-        if (selection) {
+        if (selectedItems.length > 0) {
           event.preventDefault();
           handleDeleteSelected();
         }
@@ -475,6 +468,7 @@ export function App() {
 
       if (event.key === 'Escape') {
         resetConnectState();
+        setPanMode(false);
         clearSelection();
       }
     };
@@ -489,7 +483,8 @@ export function App() {
     openMenu,
     redo,
     resetConnectState,
-    selection,
+    selectAll,
+    selectedItems.length,
     undo,
   ]);
 
@@ -670,22 +665,15 @@ export function App() {
     setSelection({ kind: 'specialization', id });
   };
 
-  const handleMoveNode = (kind: SelectionKind, id: string, position: Position) => {
-    dispatch((current) => {
-      switch (kind) {
-        case 'entity':
-          return moveEntity(current, id, position);
-        case 'relationship':
-          return moveRelationship(current, id, position);
-        case 'attribute':
-          return moveAttribute(current, id, position);
-        case 'specialization':
-          return moveSpecialization(current, id, position);
-      }
-    });
+  const handleTranslateNodes = (targets: readonly Selection[], dx: number, dy: number) => {
+    dispatch((current) => translateNodes(current, targets, dx, dy));
   };
 
-  const handleConnectClick = (kind: 'entity' | 'relationship', id: string) => {
+  const handleConnectClick = (
+    kind: 'entity' | 'relationship',
+    id: string,
+    keepActive = false,
+  ) => {
     if (!validConnectSource) {
       setConnectSource({ kind, id });
       setConnectWarning(null);
@@ -731,8 +719,12 @@ export function App() {
       });
 
       setSelection({ kind: 'relationship', id: relId });
-      setConnectSource(null);
-      setConnectWarning(null);
+      if (keepActive) {
+        setConnectSource(null);
+        setConnectWarning(null);
+      } else {
+        resetConnectState();
+      }
       return;
     }
 
@@ -756,17 +748,31 @@ export function App() {
       }),
     );
     setSelection({ kind: 'relationship', id: relationshipId });
-    setConnectSource(null);
-    setConnectWarning(null);
+    if (keepActive) {
+      setConnectSource(null);
+      setConnectWarning(null);
+    } else {
+      resetConnectState();
+    }
   };
 
   const handleToggleConnectMode = () => {
     const next = !connectMode;
     setConnectMode(next);
-    if (!next) {
+    if (next) {
+      setPanMode(false);
+    } else {
       setConnectSource(null);
     }
     setConnectWarning(null);
+  };
+
+  const handleTogglePanMode = () => {
+    const next = !panMode;
+    setPanMode(next);
+    if (next) {
+      resetConnectState();
+    }
   };
 
   return (
@@ -1050,7 +1056,9 @@ export function App() {
 
       <Toolbar
         selection={selection}
+        selectedCount={selectedItems.length}
         connectMode={connectMode}
+        panMode={panMode}
         canUndo={canUndo}
         canRedo={canRedo}
         snapEnabled={snapEnabled}
@@ -1060,6 +1068,7 @@ export function App() {
         onAddAttribute={handleAddAttribute}
         onAddSpecialization={handleAddSpecialization}
         onToggleConnectMode={handleToggleConnectMode}
+        onTogglePanMode={handleTogglePanMode}
         onUndo={undo}
         onRedo={redo}
         onDeleteSelected={handleDeleteSelected}
@@ -1072,23 +1081,30 @@ export function App() {
       <main className={styles.studioMain}>
         <HeuserCanvas
           diagram={diagram}
-          selection={selection}
+          selectedItems={selectedItems}
           viewport={viewport}
           snapEnabled={snapEnabled}
+          panMode={panMode}
           connectMode={connectMode}
           connectSource={validConnectSource}
           connectWarning={connectWarning}
           onSelect={setSelection}
-          onMoveNode={handleMoveNode}
+          onSelectMany={setSelectedItems}
+          onToggleSelect={toggleSelectionItem}
+          onTranslateNodes={handleTranslateNodes}
           onPanBy={panBy}
           onZoomAt={zoomAt}
           onConnectClick={handleConnectClick}
+          onCancelConnect={resetConnectState}
         />
 
         <QuickEditBar
           diagram={diagram}
           selection={selection}
+          selectedCount={selectedItems.length}
           onSelectNode={setSelection}
+          onClearSelection={clearSelection}
+          onDeleteSelected={handleDeleteSelected}
           onUpdateEntity={(entityId, patch) =>
             dispatch((current) => updateEntity(current, entityId, patch))
           }

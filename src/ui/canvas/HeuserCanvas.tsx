@@ -15,43 +15,52 @@ import {
   SPEC_TOTAL_LINE_STROKE_WIDTH,
   buildDiagramScene,
   diamondPoints,
+  expandCascadedTargets,
+  findNodesInBox,
   snapPosition,
-  type AttributeOwnerKind,
   type ConceptualAttribute,
   type ConceptualDiagram,
-  type ConceptualEntity,
-  type ConceptualRelationship,
   type EntityKind,
   type EntitySceneItem,
   type Position,
 } from '../../core/index.ts';
-import type { Selection, SelectionKind, Viewport } from '../../app/store.ts';
+import {
+  selectionKey,
+  type Selection,
+  type SelectionKind,
+  type Viewport,
+} from '../../app/store.ts';
 import styles from './HeuserCanvas.module.css';
 
 export interface HeuserCanvasProps {
   readonly diagram: ConceptualDiagram;
-  readonly selection: Selection | null;
+  readonly selectedItems: readonly Selection[];
   readonly viewport: Viewport;
   readonly snapEnabled: boolean;
+  readonly panMode: boolean;
   readonly connectMode: boolean;
   readonly connectSource: Selection | null;
   readonly connectWarning?: string | null;
   readonly onSelect: (selection: Selection | null) => void;
-  readonly onMoveNode: (kind: SelectionKind, id: string, position: Position) => void;
+  readonly onSelectMany: (items: readonly Selection[], additive: boolean) => void;
+  readonly onToggleSelect: (selection: Selection) => void;
+  readonly onTranslateNodes: (targets: readonly Selection[], dx: number, dy: number) => void;
   readonly onPanBy: (dx: number, dy: number) => void;
   readonly onZoomAt: (delta: number, anchorX: number, anchorY: number) => void;
-  readonly onConnectClick: (kind: 'entity' | 'relationship', id: string) => void;
+  readonly onConnectClick: (kind: 'entity' | 'relationship', id: string, keepActive?: boolean) => void;
+  readonly onCancelConnect: () => void;
 }
 
 interface DragNodeState {
   readonly pointerId: number;
-  readonly kind: SelectionKind;
-  readonly id: string;
+  readonly anchorTarget: Selection;
+  readonly targets: readonly Selection[];
   readonly startClientX: number;
   readonly startClientY: number;
   readonly originPos: Position;
   readonly currentPos: Position;
   readonly moved: boolean;
+  readonly collapseToSingleOnClick: boolean;
 }
 
 interface PanState {
@@ -59,7 +68,16 @@ interface PanState {
   readonly lastClientX: number;
   readonly lastClientY: number;
   readonly moved: boolean;
-  readonly clearOnClick: boolean;
+}
+
+interface MarqueeState {
+  readonly pointerId: number;
+  readonly startClientX: number;
+  readonly startClientY: number;
+  readonly startWorld: Position;
+  readonly currentWorld: Position;
+  readonly moved: boolean;
+  readonly shiftKey: boolean;
 }
 
 const ENTITY_KIND_LABELS: Record<EntityKind, string> = {
@@ -78,47 +96,38 @@ function buildAttributeAriaLabel(attr: ConceptualAttribute): string {
   return traits.length > 0 ? `Atributo ${attr.name}, ${traits.join(', ')}` : `Atributo ${attr.name}`;
 }
 
-function collectDescendantAttributeIds(
-  attributes: readonly ConceptualAttribute[],
-  rootOwnerId: string,
-  rootOwnerKind: AttributeOwnerKind,
-): Set<string> {
-  const collected = new Set<string>();
-  const queue: string[] = [];
-
-  for (const attr of attributes) {
-    if (attr.ownerKind === rootOwnerKind && attr.ownerId === rootOwnerId) {
-      collected.add(attr.id);
-      queue.push(attr.id);
-    }
+function isSpacePanBlockedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
+    return true;
   }
-
-  while (queue.length > 0) {
-    const parentId = queue.shift()!;
-    for (const attr of attributes) {
-      if (attr.ownerKind === 'attribute' && attr.ownerId === parentId && !collected.has(attr.id)) {
-        collected.add(attr.id);
-        queue.push(attr.id);
-      }
-    }
+  if (target instanceof HTMLElement && target.isContentEditable) {
+    return true;
   }
-
-  return collected;
+  if (target.getAttribute('role') === 'button' || target.closest('[role="button"], [role="menuitem"]')) {
+    return true;
+  }
+  return false;
 }
 
 export function HeuserCanvas({
   diagram,
-  selection,
+  selectedItems,
   viewport,
   snapEnabled,
+  panMode,
   connectMode,
   connectSource,
   connectWarning,
   onSelect,
-  onMoveNode,
+  onSelectMany,
+  onToggleSelect,
+  onTranslateNodes,
   onPanBy,
   onZoomAt,
   onConnectClick,
+  onCancelConnect,
 }: HeuserCanvasProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const onZoomAtRef = useRef(onZoomAt);
@@ -126,6 +135,10 @@ export function HeuserCanvas({
 
   const [dragNode, setDragNode] = useState<DragNodeState | null>(null);
   const [panState, setPanState] = useState<PanState | null>(null);
+  const [marqueeState, setMarqueeState] = useState<MarqueeState | null>(null);
+  const [spacePressed, setSpacePressed] = useState(false);
+
+  const isPanArmed = panMode || spacePressed;
 
   useEffect(() => {
     const svgEl = svgRef.current;
@@ -147,91 +160,75 @@ export function HeuserCanvas({
     return () => svgEl.removeEventListener('wheel', handleWheel);
   }, []);
 
-  const entityMap = useMemo(() => {
-    const map = new Map<string, ConceptualEntity>();
-    for (const entity of diagram.entities) map.set(entity.id, entity);
-    return map;
-  }, [diagram.entities]);
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat) return;
+      if (isSpacePanBlockedTarget(event.target)) return;
+      event.preventDefault();
+      setSpacePressed(true);
+    };
 
-  const relationshipMap = useMemo(() => {
-    const map = new Map<string, ConceptualRelationship>();
-    for (const rel of diagram.relationships) map.set(rel.id, rel);
-    return map;
-  }, [diagram.relationships]);
+    const handleKeyUp = (event: globalThis.KeyboardEvent) => {
+      if (event.code === 'Space') {
+        setSpacePressed(false);
+      }
+    };
 
-  // Calcula em tempo real todos os nós que acompanham o item arrastado (atributos filhos e par associativo)
+    const handleBlur = () => {
+      setSpacePressed(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, []);
+
+  const screenToWorld = (clientX: number, clientY: number): Position => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: (clientX - rect.left - viewport.panX) / viewport.zoom,
+      y: (clientY - rect.top - viewport.panY) / viewport.zoom,
+    };
+  };
+
+  // Calcula em tempo real todos os nós que acompanham o grupo arrastado (sem duplicar cascatas)
   const dragCascade = useMemo(() => {
-    const attrIds = new Set<string>();
-    const entityIds = new Set<string>();
-    const relIds = new Set<string>();
-
     if (!dragNode) {
-      return { dx: 0, dy: 0, attrIds, entityIds, relIds };
+      return {
+        dx: 0,
+        dy: 0,
+        entityIds: new Set<string>(),
+        relationshipIds: new Set<string>(),
+        attributeIds: new Set<string>(),
+        specializationIds: new Set<string>(),
+      };
     }
 
     const dx = dragNode.currentPos.x - dragNode.originPos.x;
     const dy = dragNode.currentPos.y - dragNode.originPos.y;
-
-    if (dragNode.kind === 'entity') {
-      entityIds.add(dragNode.id);
-      for (const id of collectDescendantAttributeIds(diagram.attributes, dragNode.id, 'entity')) {
-        attrIds.add(id);
-      }
-      const draggedEntity = entityMap.get(dragNode.id);
-      if (
-        draggedEntity?.kind === 'associative' &&
-        draggedEntity.associatedRelationshipId &&
-        relationshipMap.has(draggedEntity.associatedRelationshipId)
-      ) {
-        relIds.add(draggedEntity.associatedRelationshipId);
-        for (const id of collectDescendantAttributeIds(
-          diagram.attributes,
-          draggedEntity.associatedRelationshipId,
-          'relationship',
-        )) {
-          attrIds.add(id);
-        }
-      }
-    } else if (dragNode.kind === 'relationship') {
-      relIds.add(dragNode.id);
-      for (const id of collectDescendantAttributeIds(
-        diagram.attributes,
-        dragNode.id,
-        'relationship',
-      )) {
-        attrIds.add(id);
-      }
-      for (const entity of diagram.entities) {
-        if (entity.kind === 'associative' && entity.associatedRelationshipId === dragNode.id) {
-          entityIds.add(entity.id);
-          for (const id of collectDescendantAttributeIds(diagram.attributes, entity.id, 'entity')) {
-            attrIds.add(id);
-          }
-        }
-      }
-    } else if (dragNode.kind === 'attribute') {
-      attrIds.add(dragNode.id);
-      for (const id of collectDescendantAttributeIds(diagram.attributes, dragNode.id, 'attribute')) {
-        attrIds.add(id);
-      }
-    }
-
-    return { dx, dy, attrIds, entityIds, relIds };
-  }, [diagram.attributes, diagram.entities, dragNode, entityMap, relationshipMap]);
+    const expanded = expandCascadedTargets(diagram, dragNode.targets);
+    return { dx, dy, ...expanded };
+  }, [diagram, dragNode]);
 
   const scene = useMemo(() => {
     const resolvePos = (kind: SelectionKind, id: string, fallback: Position): Position => {
       if (!dragNode) return fallback;
-      if (dragNode.kind === kind && dragNode.id === id) {
-        return dragNode.currentPos;
-      }
-      if (kind === 'attribute' && dragCascade.attrIds.has(id)) {
-        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
-      }
       if (kind === 'entity' && dragCascade.entityIds.has(id)) {
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
       }
-      if (kind === 'relationship' && dragCascade.relIds.has(id)) {
+      if (kind === 'relationship' && dragCascade.relationshipIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      if (kind === 'attribute' && dragCascade.attributeIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      if (kind === 'specialization' && dragCascade.specializationIds.has(id)) {
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
       }
       return fallback;
@@ -240,31 +237,71 @@ export function HeuserCanvas({
     return buildDiagramScene(diagram, resolvePos);
   }, [diagram, dragCascade, dragNode]);
 
+  const selectedKeySet = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of selectedItems) {
+      set.add(selectionKey(item));
+    }
+    return set;
+  }, [selectedItems]);
+
+  const marqueePreviewKeySet = useMemo(() => {
+    if (!marqueeState?.moved || connectMode) return null;
+    const hits = findNodesInBox(scene, {
+      minX: marqueeState.startWorld.x,
+      minY: marqueeState.startWorld.y,
+      maxX: marqueeState.currentWorld.x,
+      maxY: marqueeState.currentWorld.y,
+    });
+    const set = new Set<string>(marqueeState.shiftKey ? selectedKeySet : undefined);
+    for (const hit of hits) {
+      set.add(selectionKey(hit));
+    }
+    return set;
+  }, [connectMode, marqueeState, scene, selectedKeySet]);
+
+  const visualSelectedKeySet = marqueePreviewKeySet ?? selectedKeySet;
+
+  const startPan = (pointerId: number, clientX: number, clientY: number) => {
+    svgRef.current?.setPointerCapture(pointerId);
+    setPanState({
+      pointerId,
+      lastClientX: clientX,
+      lastClientY: clientY,
+      moved: false,
+    });
+  };
+
   const handleSvgPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    if (document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur();
+    }
+
     if (event.button === 1) {
       event.preventDefault();
       event.stopPropagation();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      setPanState({
-        pointerId: event.pointerId,
-        lastClientX: event.clientX,
-        lastClientY: event.clientY,
-        moved: false,
-        clearOnClick: false,
-      });
+      startPan(event.pointerId, event.clientX, event.clientY);
       return;
     }
 
     if (event.button !== 0) return;
-    if (event.target !== svgRef.current) return;
+
+    if (isPanArmed) {
+      event.preventDefault();
+      startPan(event.pointerId, event.clientX, event.clientY);
+      return;
+    }
 
     event.currentTarget.setPointerCapture(event.pointerId);
-    setPanState({
+    const startWorld = screenToWorld(event.clientX, event.clientY);
+    setMarqueeState({
       pointerId: event.pointerId,
-      lastClientX: event.clientX,
-      lastClientY: event.clientY,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startWorld,
+      currentWorld: startWorld,
       moved: false,
-      clearOnClick: true,
+      shiftKey: event.shiftKey,
     });
   };
 
@@ -281,22 +318,40 @@ export function HeuserCanvas({
       document.activeElement.blur();
     }
 
-    if (connectMode && (kind === 'entity' || kind === 'relationship')) {
-      onConnectClick(kind, id);
+    if (isPanArmed) {
+      event.preventDefault();
+      startPan(event.pointerId, event.clientX, event.clientY);
       return;
     }
 
-    onSelect({ kind, id });
+    if (connectMode && (kind === 'entity' || kind === 'relationship')) {
+      onConnectClick(kind, id, event.shiftKey);
+      return;
+    }
+
+    const clicked: Selection = { kind, id };
+    if (event.shiftKey) {
+      onToggleSelect(clicked);
+      return;
+    }
+
+    const alreadySelected = selectedKeySet.has(selectionKey(clicked));
+    const dragTargets = alreadySelected && selectedItems.length > 1 ? selectedItems : [clicked];
+    if (!alreadySelected) {
+      onSelect(clicked);
+    }
+
     svgRef.current?.setPointerCapture(event.pointerId);
     setDragNode({
       pointerId: event.pointerId,
-      kind,
-      id,
+      anchorTarget: clicked,
+      targets: dragTargets,
       startClientX: event.clientX,
       startClientY: event.clientY,
       originPos,
       currentPos: originPos,
       moved: false,
+      collapseToSingleOnClick: alreadySelected && selectedItems.length > 1,
     });
   };
 
@@ -317,6 +372,20 @@ export function HeuserCanvas({
         ...dragNode,
         currentPos: nextPos,
         moved: dragNode.moved || dist >= 4,
+      });
+      return;
+    }
+
+    if (marqueeState && event.pointerId === marqueeState.pointerId) {
+      const currentWorld = screenToWorld(event.clientX, event.clientY);
+      const dist = Math.hypot(
+        event.clientX - marqueeState.startClientX,
+        event.clientY - marqueeState.startClientY,
+      );
+      setMarqueeState({
+        ...marqueeState,
+        currentWorld,
+        moved: marqueeState.moved || dist >= 4,
       });
       return;
     }
@@ -342,34 +411,62 @@ export function HeuserCanvas({
     }
 
     if (dragNode && event.pointerId === dragNode.pointerId) {
-      const changed =
-        dragNode.currentPos.x !== dragNode.originPos.x ||
-        dragNode.currentPos.y !== dragNode.originPos.y;
-      if (dragNode.moved && changed) {
-        onMoveNode(dragNode.kind, dragNode.id, dragNode.currentPos);
+      const dx = dragNode.currentPos.x - dragNode.originPos.x;
+      const dy = dragNode.currentPos.y - dragNode.originPos.y;
+      if (dragNode.moved && (dx !== 0 || dy !== 0)) {
+        onTranslateNodes(dragNode.targets, dx, dy);
+      } else if (!dragNode.moved && dragNode.collapseToSingleOnClick) {
+        onSelect(dragNode.anchorTarget);
       }
       setDragNode(null);
       return;
     }
 
-    if (panState && event.pointerId === panState.pointerId) {
-      if (panState.clearOnClick && !panState.moved && !connectMode) {
-        onSelect(null);
+    if (marqueeState && event.pointerId === marqueeState.pointerId) {
+      if (!marqueeState.moved) {
+        if (connectMode) {
+          onCancelConnect();
+        } else if (!marqueeState.shiftKey) {
+          onSelect(null);
+        }
+      } else if (!connectMode) {
+        const hits = findNodesInBox(scene, {
+          minX: marqueeState.startWorld.x,
+          minY: marqueeState.startWorld.y,
+          maxX: marqueeState.currentWorld.x,
+          maxY: marqueeState.currentWorld.y,
+        });
+        onSelectMany(hits, marqueeState.shiftKey);
       }
+      setMarqueeState(null);
+      return;
+    }
+
+    if (panState && event.pointerId === panState.pointerId) {
       setPanState(null);
     }
+  };
+
+  const handlePointerCancel = (event: PointerEvent<SVGSVGElement>) => {
+    if (svgRef.current?.hasPointerCapture(event.pointerId)) {
+      svgRef.current.releasePointerCapture(event.pointerId);
+    }
+    if (dragNode && event.pointerId === dragNode.pointerId) setDragNode(null);
+    if (marqueeState && event.pointerId === marqueeState.pointerId) setMarqueeState(null);
+    if (panState && event.pointerId === panState.pointerId) setPanState(null);
   };
 
   const handleNodeKeyDown = (
     event: KeyboardEvent<SVGGElement>,
     kind: SelectionKind,
     id: string,
-    currentPos: Position,
   ) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (connectMode && (kind === 'entity' || kind === 'relationship')) {
-        onConnectClick(kind, id);
+        onConnectClick(kind, id, event.shiftKey);
+      } else if (event.shiftKey) {
+        onToggleSelect({ kind, id });
       } else {
         onSelect({ kind, id });
       }
@@ -386,21 +483,26 @@ export function HeuserCanvas({
 
     if (dx !== 0 || dy !== 0) {
       event.preventDefault();
-      onMoveNode(kind, id, { x: currentPos.x + dx, y: currentPos.y + dy });
+      const focused: Selection = { kind, id };
+      const targets =
+        selectedKeySet.has(selectionKey(focused)) && selectedItems.length > 1
+          ? selectedItems
+          : [focused];
+      onTranslateNodes(targets, dx, dy);
     }
   };
 
   const svgClassName = [
     styles.svg,
-    panState ? styles.svgPanning : '',
-    connectMode ? styles.svgConnectMode : '',
+    panState ? styles.svgPanning : isPanArmed ? styles.svgPanArmed : '',
+    connectMode && !isPanArmed ? styles.svgConnectMode : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   const renderEntityBox = (item: EntitySceneItem) => {
     const { entity, pos, width, height, left, top, isEncapsulated } = item;
-    const isSelected = selection?.kind === 'entity' && selection.id === entity.id;
+    const isSelected = visualSelectedKeySet.has(selectionKey({ kind: 'entity', id: entity.id }));
     const isConnectSource =
       connectMode && connectSource?.kind === 'entity' && connectSource.id === entity.id;
 
@@ -408,14 +510,18 @@ export function HeuserCanvas({
       <g
         key={entity.id}
         className={
-          connectMode ? `${styles.nodeGroup} ${styles.nodeGroupConnectable}` : styles.nodeGroup
+          isPanArmed
+            ? styles.svgPanArmed
+            : connectMode
+              ? `${styles.nodeGroup} ${styles.nodeGroupConnectable}`
+              : styles.nodeGroup
         }
         role="button"
         tabIndex={0}
         aria-pressed={isSelected}
         aria-label={`Entidade ${entity.name}, tipo ${ENTITY_KIND_LABELS[entity.kind]}`}
         onPointerDown={(e) => handleNodePointerDown(e, 'entity', entity.id, pos)}
-        onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id, pos)}
+        onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id)}
       >
         {isSelected && (
           <rect
@@ -487,6 +593,16 @@ export function HeuserCanvas({
     );
   };
 
+  const marqueeRect =
+    marqueeState?.moved && !connectMode
+      ? {
+          x: Math.min(marqueeState.startWorld.x, marqueeState.currentWorld.x),
+          y: Math.min(marqueeState.startWorld.y, marqueeState.currentWorld.y),
+          width: Math.abs(marqueeState.currentWorld.x - marqueeState.startWorld.x),
+          height: Math.abs(marqueeState.currentWorld.y - marqueeState.startWorld.y),
+        }
+      : null;
+
   return (
     <div className={`${styles.canvasWrapper} dot-grid-bg`}>
       <svg
@@ -495,7 +611,7 @@ export function HeuserCanvas({
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onMouseDown={(e) => {
           if (e.button === 1) e.preventDefault();
         }}
@@ -521,12 +637,14 @@ export function HeuserCanvas({
               labelPos,
               childLines,
             } = specItem;
-            const isSelected = selection?.kind === 'specialization' && selection.id === spec.id;
+            const isSelected = visualSelectedKeySet.has(
+              selectionKey({ kind: 'specialization', id: spec.id }),
+            );
 
             return (
               <g
                 key={spec.id}
-                className={styles.nodeGroup}
+                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
@@ -534,7 +652,7 @@ export function HeuserCanvas({
                 onPointerDown={(e) =>
                   handleNodePointerDown(e, 'specialization', spec.id, spec.position)
                 }
-                onKeyDown={(e) => handleNodeKeyDown(e, 'specialization', spec.id, spec.position)}
+                onKeyDown={(e) => handleNodeKeyDown(e, 'specialization', spec.id)}
               >
                 {spec.total ? (
                   <>
@@ -636,7 +754,9 @@ export function HeuserCanvas({
           {/* 4. Atributos em pirulito (Notação Heuser) */}
           {scene.attributes.map((attrItem) => {
             const { attribute: attr, pos: attrPos, anchor, labelOnLeft, textX, suffix } = attrItem;
-            const isSelected = selection?.kind === 'attribute' && selection.id === attr.id;
+            const isSelected = visualSelectedKeySet.has(
+              selectionKey({ kind: 'attribute', id: attr.id }),
+            );
             const strokeColor = attr.isIdentifier
               ? 'var(--color-entity)'
               : 'var(--text-secondary)';
@@ -644,13 +764,13 @@ export function HeuserCanvas({
             return (
               <g
                 key={attr.id}
-                className={styles.nodeGroup}
+                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
                 aria-label={buildAttributeAriaLabel(attr)}
                 onPointerDown={(e) => handleNodePointerDown(e, 'attribute', attr.id, attr.position)}
-                onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id, attr.position)}
+                onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
               >
                 <line
                   x1={anchor.x}
@@ -711,7 +831,9 @@ export function HeuserCanvas({
           {/* 5. Relacionamentos (Losangos) */}
           {scene.relationships.map((relItem) => {
             const { relationship: rel, pos, width: relWidth, outerPoints, innerPoints } = relItem;
-            const isSelected = selection?.kind === 'relationship' && selection.id === rel.id;
+            const isSelected = visualSelectedKeySet.has(
+              selectionKey({ kind: 'relationship', id: rel.id }),
+            );
             const isConnectSource =
               connectMode &&
               connectSource?.kind === 'relationship' &&
@@ -721,16 +843,18 @@ export function HeuserCanvas({
               <g
                 key={rel.id}
                 className={
-                  connectMode
-                    ? `${styles.nodeGroup} ${styles.nodeGroupConnectable}`
-                    : styles.nodeGroup
+                  isPanArmed
+                    ? styles.svgPanArmed
+                    : connectMode
+                      ? `${styles.nodeGroup} ${styles.nodeGroupConnectable}`
+                      : styles.nodeGroup
                 }
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
                 aria-label={`Relacionamento ${rel.name}${rel.identifying ? ', identificador' : ''}`}
                 onPointerDown={(e) => handleNodePointerDown(e, 'relationship', rel.id, rel.position)}
-                onKeyDown={(e) => handleNodeKeyDown(e, 'relationship', rel.id, rel.position)}
+                onKeyDown={(e) => handleNodeKeyDown(e, 'relationship', rel.id)}
               >
                 {isSelected && (
                   <polygon
@@ -786,7 +910,7 @@ export function HeuserCanvas({
           {/* 6. Entidades independentes (Forte, Fraca ou Associativa ainda sem relacionamento) */}
           {scene.standaloneEntities.map((entityItem) => renderEntityBox(entityItem))}
 
-          {/* 7. Badges de cardinalidade e papéis acima dos nós (evita sobreposição oculta) */}
+          {/* 7. Badges de cardinalidade e papéis acima dos nós */}
           {scene.connections.map((item) => (
             <g key={`label_${item.id}`} pointerEvents="none">
               <rect
@@ -833,6 +957,19 @@ export function HeuserCanvas({
               )}
             </g>
           ))}
+
+          {/* 8. Retângulo de seleção por área (marquee) */}
+          {marqueeRect && (
+            <rect
+              x={marqueeRect.x}
+              y={marqueeRect.y}
+              width={marqueeRect.width}
+              height={marqueeRect.height}
+              className={styles.marqueeBox}
+              strokeWidth={1.5 / viewport.zoom}
+              strokeDasharray={`${5 / viewport.zoom} ${3 / viewport.zoom}`}
+            />
+          )}
         </g>
       </svg>
 
@@ -845,10 +982,12 @@ export function HeuserCanvas({
           : connectMode
             ? connectSource
               ? connectSource.kind === 'entity'
-                ? 'Clique em outra Entidade (cria relacionamento automático), na mesma (auto-relacionamento) ou em um Relacionamento · Esc sai'
-                : 'Clique em uma Entidade para concluir a ligação · Esc sai do modo conectar'
-              : 'Modo conectar ativo: clique em Entidade → Entidade (losango automático) ou Entidade ↔ Relacionamento'
-            : 'Arraste elementos para mover · Botão do meio (scroll) ou fundo para deslocar a tela · Scroll para zoom · Setas movem o item focado'}
+                ? 'Clique em outra Entidade (losango automático), na mesma (auto-relacionamento) ou em um Relacionamento · Ao concluir volta ao seletor (Shift mantém ativo) · Esc sai'
+                : 'Clique em uma Entidade para concluir a ligação · Ao concluir volta ao seletor (Shift mantém ativo) · Esc sai'
+              : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou Esc sai'
+            : panMode
+              ? 'Modo mover tela ativo: arraste com o botão esquerdo para deslocar o canvas · Clique em Mover tela ou Esc para voltar ao seletor'
+              : 'Arraste no fundo para selecionar área · Shift+clique adiciona/remove · Scroll pressionado ou Espaço + arraste move a tela · Scroll aplica zoom'}
       </div>
     </div>
   );

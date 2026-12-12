@@ -13,9 +13,11 @@ import {
   moveSpecialization,
   removeAttribute,
   removeEntity,
+  removeNodes,
   removeRelationship,
   removeSpecialization,
   renameDiagram,
+  translateNodes,
   updateAttribute,
   updateConnection,
   updateDiagramNotes,
@@ -402,5 +404,61 @@ describe('commands', () => {
 
     const cleared = updateDiagramNotes(capped, null, T1);
     expect(cleared.notes).toBeUndefined();
+  });
+
+  it('translateNodes move grupos sem duplicar cascata de atributos nem par associativo e removeNodes apaga em lote', () => {
+    let diagram = createEmptyDiagram('Lote', { id: 'diag_batch', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 100, y: 100 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'nome', position: { x: 100, y: 40 } },
+      T1,
+    );
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 300, y: 100 } }, T1);
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'e_assoc',
+        name: 'Inscricao',
+        kind: 'associative',
+        associatedRelationshipId: 'r1',
+        position: { x: 300, y: 100 },
+      },
+      T1,
+    );
+
+    // Selecionar e1 + a1 + e_assoc + r1 juntos deve mover cada um exatamente +40, +20 (nunca +80, +40!)
+    const moved = translateNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e1' },
+        { kind: 'attribute', id: 'a1' },
+        { kind: 'entity', id: 'e_assoc' },
+        { kind: 'relationship', id: 'r1' },
+      ],
+      40,
+      20,
+      T1,
+    );
+
+    expect(moved.entities.find((e) => e.id === 'e1')?.position).toEqual({ x: 140, y: 120 });
+    expect(moved.attributes.find((a) => a.id === 'a1')?.position).toEqual({ x: 140, y: 60 });
+    expect(moved.entities.find((e) => e.id === 'e_assoc')?.position).toEqual({ x: 340, y: 120 });
+    expect(moved.relationships.find((r) => r.id === 'r1')?.position).toEqual({ x: 340, y: 120 });
+
+    // removeNodes apaga tudo em 1 operação atômica
+    const cleared = removeNodes(
+      moved,
+      [
+        { kind: 'entity', id: 'e1' },
+        { kind: 'attribute', id: 'a1' },
+        { kind: 'entity', id: 'e_assoc' },
+        { kind: 'relationship', id: 'r1' },
+      ],
+      T1,
+    );
+    expect(cleared.entities).toHaveLength(0);
+    expect(cleared.relationships).toHaveLength(0);
+    expect(cleared.attributes).toHaveLength(0);
   });
 });

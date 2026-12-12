@@ -900,3 +900,203 @@ export function removeSpecialization(
     updatedAt: resolveTimestamp(now),
   };
 }
+
+export type DiagramNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization';
+
+export interface DiagramNodeRef {
+  readonly kind: DiagramNodeKind;
+  readonly id: string;
+}
+
+export interface ExpandedCascadeSet {
+  readonly entityIds: ReadonlySet<string>;
+  readonly relationshipIds: ReadonlySet<string>;
+  readonly attributeIds: ReadonlySet<string>;
+  readonly specializationIds: ReadonlySet<string>;
+}
+
+/**
+ * Expande um conjunto de nós selecionados incluindo atributos descendentes e pares associativos
+ * de forma deduplicada, evitando duplo deslocamento ao mover grupos selecionados.
+ */
+export function expandCascadedTargets(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+): ExpandedCascadeSet {
+  const entityIds = new Set<string>();
+  const relationshipIds = new Set<string>();
+  const attributeIds = new Set<string>();
+  const specializationIds = new Set<string>();
+
+  const entityMap = new Map(diagram.entities.map((e) => [e.id, e]));
+  const relationshipSet = new Set(diagram.relationships.map((r) => r.id));
+  const attributeSet = new Set(diagram.attributes.map((a) => a.id));
+  const specializationSet = new Set(diagram.specializations.map((s) => s.id));
+
+  for (const target of targets) {
+    if (target.kind === 'entity') {
+      const entity = entityMap.get(target.id);
+      if (!entity) continue;
+      entityIds.add(entity.id);
+      for (const attrId of collectCascadeAttributeIds(diagram.attributes, entity.id, 'entity')) {
+        attributeIds.add(attrId);
+      }
+      if (
+        entity.kind === 'associative' &&
+        entity.associatedRelationshipId &&
+        relationshipSet.has(entity.associatedRelationshipId)
+      ) {
+        relationshipIds.add(entity.associatedRelationshipId);
+        for (const attrId of collectCascadeAttributeIds(
+          diagram.attributes,
+          entity.associatedRelationshipId,
+          'relationship',
+        )) {
+          attributeIds.add(attrId);
+        }
+      }
+    } else if (target.kind === 'relationship') {
+      if (!relationshipSet.has(target.id)) continue;
+      relationshipIds.add(target.id);
+      for (const attrId of collectCascadeAttributeIds(
+        diagram.attributes,
+        target.id,
+        'relationship',
+      )) {
+        attributeIds.add(attrId);
+      }
+      for (const entity of diagram.entities) {
+        if (entity.kind === 'associative' && entity.associatedRelationshipId === target.id) {
+          entityIds.add(entity.id);
+          for (const attrId of collectCascadeAttributeIds(
+            diagram.attributes,
+            entity.id,
+            'entity',
+          )) {
+            attributeIds.add(attrId);
+          }
+        }
+      }
+    } else if (target.kind === 'attribute') {
+      if (!attributeSet.has(target.id)) continue;
+      attributeIds.add(target.id);
+      for (const attrId of collectCascadeAttributeIds(
+        diagram.attributes,
+        target.id,
+        'attribute',
+      )) {
+        attributeIds.add(attrId);
+      }
+    } else if (target.kind === 'specialization') {
+      if (!specializationSet.has(target.id)) continue;
+      specializationIds.add(target.id);
+    }
+  }
+
+  return { entityIds, relationshipIds, attributeIds, specializationIds };
+}
+
+/**
+ * Desloca um conjunto de nós (e suas cascatas) por `(dx, dy)` uma única vez em um único passo atômico.
+ */
+export function translateNodes(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+  dx: number,
+  dy: number,
+  now?: string,
+): ConceptualDiagram {
+  if (
+    targets.length === 0 ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy) ||
+    (dx === 0 && dy === 0)
+  ) {
+    return diagram;
+  }
+
+  const { entityIds, relationshipIds, attributeIds, specializationIds } = expandCascadedTargets(
+    diagram,
+    targets,
+  );
+  if (
+    entityIds.size === 0 &&
+    relationshipIds.size === 0 &&
+    attributeIds.size === 0 &&
+    specializationIds.size === 0
+  ) {
+    return diagram;
+  }
+
+  const relPosById = new Map(diagram.relationships.map((r) => [r.id, r.position]));
+
+  return {
+    ...diagram,
+    entities:
+      entityIds.size > 0
+        ? diagram.entities.map((entity) => {
+            if (!entityIds.has(entity.id)) return entity;
+            const linkedRelPos =
+              entity.kind === 'associative' && entity.associatedRelationshipId
+                ? relPosById.get(entity.associatedRelationshipId)
+                : undefined;
+            const base = linkedRelPos ?? entity.position;
+            return {
+              ...entity,
+              position: { x: base.x + dx, y: base.y + dy },
+            };
+          })
+        : diagram.entities,
+    relationships:
+      relationshipIds.size > 0
+        ? diagram.relationships.map((rel) =>
+            relationshipIds.has(rel.id)
+              ? { ...rel, position: { x: rel.position.x + dx, y: rel.position.y + dy } }
+              : rel,
+          )
+        : diagram.relationships,
+    attributes: translateAttributes(diagram.attributes, attributeIds, dx, dy),
+    specializations:
+      specializationIds.size > 0
+        ? diagram.specializations.map((spec) =>
+            specializationIds.has(spec.id)
+              ? { ...spec, position: { x: spec.position.x + dx, y: spec.position.y + dy } }
+              : spec,
+          )
+        : diagram.specializations,
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+/**
+ * Remove vários nós selecionados em um único passo atômico (1 entrada no histórico Undo).
+ */
+export function removeNodes(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+  now?: string,
+): ConceptualDiagram {
+  if (targets.length === 0) return diagram;
+
+  const timestamp = resolveTimestamp(now);
+  let next = diagram;
+
+  for (const target of targets) {
+    switch (target.kind) {
+      case 'specialization':
+        next = removeSpecialization(next, target.id, timestamp);
+        break;
+      case 'attribute':
+        next = removeAttribute(next, target.id, timestamp);
+        break;
+      case 'relationship':
+        next = removeRelationship(next, target.id, timestamp);
+        break;
+      case 'entity':
+        next = removeEntity(next, target.id, timestamp);
+        break;
+    }
+  }
+
+  return next;
+}

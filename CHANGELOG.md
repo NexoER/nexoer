@@ -15,8 +15,10 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 - Cena geométrica EER compartilhada (`src/core/geometry/scene.ts`) e gerador puro de SVG autocontido (`src/core/io/svgExporter.ts`) com cálculo exato de bounding box e três temas: **Colorido Claro**, **Tema Escuro** e **Preto e Branco (ABNT / Prova)**.
 - Rasterizador seguro SVG → PNG em alta resolução (2x) com fundo sólido opaco e limite de segurança de `8192px` / `32 MP` (`src/app/exportImage.ts`).
 - Campos `"id": "./"` e `"scope": "./"` em `public/manifest.webmanifest` preparando o escopo PWA no subcaminho do GitHub Pages.
+- Seleção por área (retângulo marquee) com o botão esquerdo do mouse no fundo do canvas, suporte a multi-seleção (`Shift+Clique`, `Shift+Área`, `Ctrl+A`), arraste e exclusão em grupo em um único passo de Undo (`translateNodes`, `removeNodes`) e pan via botão do meio (scroll pressionado), `Espaço + arraste` ou botão **Mover tela**.
 
 ### Corrigido
+- Modo **Conectar** agora desativa automaticamente após concluir uma ligação (voltando ao seletor padrão, com `Shift` opcional para manter ativo em ligações seguidas e clique no fundo para cancelar).
 - Acesso seguro ao `localStorage` (`safeStorage`) evitando erro `SecurityError` em navegadores com armazenamento bloqueado ou iframes restritos (como Moodle/Canvas).
 - Espaçamento da linha dupla na especialização total ajustado para manter nitidez em impressão P&B e zoom padrão.
 - Reorganização da `Toolbar` removendo `Exemplo` e `Novo` para manter a barra em uma única linha em telas `1366×768`.

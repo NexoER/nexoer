@@ -37,7 +37,10 @@ const ANCHOR_OPTIONS: readonly { readonly value: AnchorSide; readonly label: str
 export interface QuickEditBarProps {
   readonly diagram: ConceptualDiagram;
   readonly selection: Selection | null;
+  readonly selectedCount: number;
   readonly onSelectNode: (selection: Selection) => void;
+  readonly onClearSelection: () => void;
+  readonly onDeleteSelected: () => void;
   readonly onUpdateEntity: (entityId: string, patch: UpdateEntityPatch) => void;
   readonly onUpdateAttribute: (attributeId: string, patch: UpdateAttributePatch) => void;
   readonly onUpdateRelationship: (relationshipId: string, patch: UpdateRelationshipPatch) => void;
@@ -65,7 +68,10 @@ function isSelectableKind(kind: ValidationTargetKind): kind is SelectionKind {
 export function QuickEditBar({
   diagram,
   selection,
+  selectedCount,
   onSelectNode,
+  onClearSelection,
+  onDeleteSelected,
   onUpdateEntity,
   onUpdateAttribute,
   onUpdateRelationship,
@@ -105,10 +111,35 @@ export function QuickEditBar({
       <section className={styles.section}>
         <h2 className={styles.heading}>Propriedades</h2>
 
-        {!selection && (
+        {!selection && selectedCount === 0 && (
           <p className={styles.emptyNote}>
             Selecione uma entidade, atributo, relacionamento ou especialização no canvas para editar.
           </p>
+        )}
+
+        {!selection && selectedCount > 1 && (
+          <div className={styles.connectionCard}>
+            <p className={styles.emptyNote}>
+              <strong>{selectedCount} elementos selecionados.</strong> Arraste qualquer item
+              selecionado para mover o grupo ou pressione Delete para remover todos de uma vez.
+            </p>
+            <div className={styles.multiSelectActions}>
+              <button
+                type="button"
+                className={styles.smallBtn}
+                onClick={onDeleteSelected}
+              >
+                Remover selecionados
+              </button>
+              <button
+                type="button"
+                className={styles.neutralBtn}
+                onClick={onClearSelection}
+              >
+                Limpar seleção
+              </button>
+            </div>
+          </div>
         )}
 
         {selectedEntity && (

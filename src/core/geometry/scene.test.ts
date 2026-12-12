@@ -7,7 +7,7 @@ import {
   connectEntityToRelationship,
 } from '../commands/commands.ts';
 import { createEmptyDiagram } from '../model/diagram.ts';
-import { buildDiagramScene } from './scene.ts';
+import { buildDiagramScene, findNodesInBox } from './scene.ts';
 
 describe('buildDiagramScene', () => {
   it('retorna fallback seguro de bounding box para diagrama vazio', () => {
@@ -91,5 +91,29 @@ describe('buildDiagramScene', () => {
     expect(scene.connections).toHaveLength(2);
     expect(scene.connections.every((c) => Boolean(c.pathD))).toBe(true);
     expect(scene.specializations[0]?.constraintLabel).toBe('(t,e)');
+  });
+
+  it('findNodesInBox seleciona nós que intersectam a área independente da direção do arraste', () => {
+    let diagram = createEmptyDiagram('Area');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 100, y: 100 } });
+    diagram = addEntity(diagram, { id: 'e2', name: 'Pedido', position: { x: 500, y: 400 } });
+    diagram = addAttribute(diagram, {
+      id: 'a1',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'cpf',
+      position: { x: 100, y: 30 },
+    });
+
+    const scene = buildDiagramScene(diagram);
+    // Arraste invertido (da direita-baixo para esquerda-cima) cobrindo apenas e1 e a1
+    const hits = findNodesInBox(scene, { minX: 200, minY: 160, maxX: 0, maxY: 0 });
+    expect(hits).toEqual(
+      expect.arrayContaining([
+        { kind: 'entity', id: 'e1' },
+        { kind: 'attribute', id: 'a1' },
+      ]),
+    );
+    expect(hits.some((h) => h.id === 'e2')).toBe(false);
   });
 });

@@ -539,3 +539,113 @@ export function buildDiagramScene(
     bounds: bounds.finish(),
   };
 }
+
+export interface SelectionBox {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+export interface SceneNodeHit {
+  readonly kind: SceneNodeKind;
+  readonly id: string;
+}
+
+function rectsIntersect(
+  aMinX: number,
+  aMinY: number,
+  aMaxX: number,
+  aMaxY: number,
+  bMinX: number,
+  bMinY: number,
+  bMaxX: number,
+  bMaxY: number,
+): boolean {
+  return aMaxX >= bMinX && aMinX <= bMaxX && aMaxY >= bMinY && aMinY <= bMaxY;
+}
+
+/**
+ * Retorna todos os nós da cena cuja área visual intersecta o retângulo de seleção `box`.
+ */
+export function findNodesInBox(scene: DiagramScene, box: SelectionBox): SceneNodeHit[] {
+  const minX = Math.min(box.minX, box.maxX);
+  const maxX = Math.max(box.minX, box.maxX);
+  const minY = Math.min(box.minY, box.maxY);
+  const maxY = Math.max(box.minY, box.maxY);
+
+  const hits: SceneNodeHit[] = [];
+
+  for (const item of [...scene.linkedAssociativeEntities, ...scene.standaloneEntities]) {
+    if (
+      rectsIntersect(
+        item.left,
+        item.top,
+        item.left + item.width,
+        item.top + item.height,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'entity', id: item.entity.id });
+    }
+  }
+
+  for (const item of scene.relationships) {
+    const hw = item.width / 2;
+    const hh = item.height / 2;
+    if (
+      rectsIntersect(
+        item.pos.x - hw,
+        item.pos.y - hh,
+        item.pos.x + hw,
+        item.pos.y + hh,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'relationship', id: item.relationship.id });
+    }
+  }
+
+  const specHalf = SPECIALIZATION_SIZE / 2;
+  for (const item of scene.specializations) {
+    if (
+      rectsIntersect(
+        item.pos.x - specHalf,
+        item.pos.y - specHalf,
+        item.pos.x + specHalf,
+        item.pos.y + specHalf,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'specialization', id: item.specialization.id });
+    }
+  }
+
+  for (const item of scene.attributes) {
+    if (
+      rectsIntersect(
+        item.pos.x - ATTRIBUTE_RADIUS,
+        item.pos.y - ATTRIBUTE_RADIUS,
+        item.pos.x + ATTRIBUTE_RADIUS,
+        item.pos.y + ATTRIBUTE_RADIUS,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'attribute', id: item.attribute.id });
+    }
+  }
+
+  return hits;
+}
