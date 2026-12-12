@@ -2,6 +2,8 @@
   "name": "NexoER — Modelagem de Dados Conceitual",
   "short_name": "NexoER",
   "description": "Modelador de dados conceitual (EER) na notação Heuser/brModelo, gratuito e offline.",
+  "id": "./",
+  "scope": "./",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#F8FAFC",

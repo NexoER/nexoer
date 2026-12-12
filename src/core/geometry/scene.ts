@@ -1,0 +1,651 @@
+import {
+  formatCardinality,
+  type ConceptualAttribute,
+  type ConceptualDiagram,
+  type ConceptualEntity,
+  type ConceptualRelationship,
+  type ConceptualSpecialization,
+  type Position,
+} from '../model/diagram.ts';
+import {
+  ATTRIBUTE_RADIUS,
+  ENTITY_HEIGHT,
+  RELATIONSHIP_HEIGHT,
+  SPECIALIZATION_SIZE,
+  getCardinalityLabelPosition,
+  getDiamondAnchor,
+  getDiamondAnchorSide,
+  getEntityWidth,
+  getRectAnchor,
+  getRectAnchorSide,
+  getRelationshipWidth,
+  getSelfLoopPoints,
+} from './layout.ts';
+
+export type SceneNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization';
+
+export type NodePositionResolver = (
+  kind: SceneNodeKind,
+  id: string,
+  fallback: Position,
+) => Position;
+
+export const SPEC_TOTAL_LINE_OFFSET = 2.4;
+export const SPEC_TOTAL_LINE_STROKE_WIDTH = 1.5;
+
+export interface EntitySceneItem {
+  readonly entity: ConceptualEntity;
+  readonly pos: Position;
+  readonly width: number;
+  readonly height: number;
+  readonly left: number;
+  readonly top: number;
+  readonly isEncapsulated: boolean;
+}
+
+export interface RelationshipSceneItem {
+  readonly relationship: ConceptualRelationship;
+  readonly pos: Position;
+  readonly width: number;
+  readonly height: number;
+  readonly outerPoints: string;
+  readonly innerPoints?: string;
+}
+
+export interface ConnectionSceneItem {
+  readonly id: string;
+  readonly pathD?: string;
+  readonly line?: {
+    readonly x1: number;
+    readonly y1: number;
+    readonly x2: number;
+    readonly y2: number;
+  };
+  readonly labelPos: Position;
+  readonly cardText: string;
+  readonly role?: string;
+  readonly roleBadgeWidth?: number;
+}
+
+export interface AttributeSceneItem {
+  readonly attribute: ConceptualAttribute;
+  readonly pos: Position;
+  readonly anchor: Position;
+  readonly labelOnLeft: boolean;
+  readonly textX: number;
+  readonly suffix: string;
+}
+
+export interface SpecializationChildLine {
+  readonly childId: string;
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+}
+
+export interface SpecializationSceneItem {
+  readonly specialization: ConceptualSpecialization;
+  readonly parentName: string;
+  readonly pos: Position;
+  readonly parentAnchor: Position;
+  readonly topApex: Position;
+  readonly bottomMid: Position;
+  readonly normalX: number;
+  readonly normalY: number;
+  readonly trianglePoints: string;
+  readonly constraintLabel: string;
+  readonly labelPos: Position;
+  readonly childLines: readonly SpecializationChildLine[];
+}
+
+export interface SceneBounds {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly width: number;
+  readonly height: number;
+  readonly isEmpty: boolean;
+}
+
+export interface DiagramScene {
+  readonly linkedAssociativeEntities: readonly EntitySceneItem[];
+  readonly standaloneEntities: readonly EntitySceneItem[];
+  readonly relationships: readonly RelationshipSceneItem[];
+  readonly connections: readonly ConnectionSceneItem[];
+  readonly attributes: readonly AttributeSceneItem[];
+  readonly specializations: readonly SpecializationSceneItem[];
+  readonly bounds: SceneBounds;
+}
+
+const EMPTY_BOUNDS: SceneBounds = {
+  minX: 0,
+  minY: 0,
+  maxX: 320,
+  maxY: 180,
+  width: 320,
+  height: 180,
+  isEmpty: true,
+};
+
+export function buildAttributeSuffix(attr: ConceptualAttribute): string {
+  if (attr.isOptional && attr.isMultivalued) return ' (0,n)';
+  if (attr.isOptional) return ' (0,1)';
+  if (attr.isMultivalued) return ' (1,n)';
+  return '';
+}
+
+export function diamondPoints(cx: number, cy: number, width: number, height: number): string {
+  const hw = width / 2;
+  const hh = height / 2;
+  return `${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}`;
+}
+
+export function specializationTrianglePoints(cx: number, cy: number, size: number): string {
+  const half = size / 2;
+  return `${cx},${cy - half} ${cx - half},${cy + half} ${cx + half},${cy + half}`;
+}
+
+class BoundsAccumulator {
+  minX = Number.POSITIVE_INFINITY;
+  minY = Number.POSITIVE_INFINITY;
+  maxX = Number.NEGATIVE_INFINITY;
+  maxY = Number.NEGATIVE_INFINITY;
+  hasAny = false;
+
+  includePoint(x: number, y: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < this.minX) this.minX = x;
+    if (x > this.maxX) this.maxX = x;
+    if (y < this.minY) this.minY = y;
+    if (y > this.maxY) this.maxY = y;
+    this.hasAny = true;
+  }
+
+  includeRect(minX: number, minY: number, maxX: number, maxY: number): void {
+    this.includePoint(minX, minY);
+    this.includePoint(maxX, maxY);
+  }
+
+  includeQuadraticBezier(p0: Position, p1: Position, p2: Position): void {
+    this.includePoint(p0.x, p0.y);
+    this.includePoint(p2.x, p2.y);
+
+    const denomX = p0.x - 2 * p1.x + p2.x;
+    if (Math.abs(denomX) > 1e-6) {
+      const tx = (p0.x - p1.x) / denomX;
+      if (tx > 0 && tx < 1) {
+        const omt = 1 - tx;
+        const bx = omt * omt * p0.x + 2 * omt * tx * p1.x + tx * tx * p2.x;
+        const by = omt * omt * p0.y + 2 * omt * tx * p1.y + tx * tx * p2.y;
+        this.includePoint(bx, by);
+      }
+    }
+
+    const denomY = p0.y - 2 * p1.y + p2.y;
+    if (Math.abs(denomY) > 1e-6) {
+      const ty = (p0.y - p1.y) / denomY;
+      if (ty > 0 && ty < 1) {
+        const omt = 1 - ty;
+        const bx = omt * omt * p0.x + 2 * omt * ty * p1.x + ty * ty * p2.x;
+        const by = omt * omt * p0.y + 2 * omt * ty * p1.y + ty * ty * p2.y;
+        this.includePoint(bx, by);
+      }
+    }
+  }
+
+  finish(): SceneBounds {
+    if (!this.hasAny) return EMPTY_BOUNDS;
+    return {
+      minX: this.minX,
+      minY: this.minY,
+      maxX: this.maxX,
+      maxY: this.maxY,
+      width: Math.max(1, this.maxX - this.minX),
+      height: Math.max(1, this.maxY - this.minY),
+      isEmpty: false,
+    };
+  }
+}
+
+const defaultResolvePos: NodePositionResolver = (_kind, _id, fallback) => fallback;
+
+/**
+ * Constrói a cena geométrica completa de um diagrama conceitual Heuser/brModelo,
+ * compartilhada entre o canvas interativo e o exportador puro SVG/PNG.
+ */
+export function buildDiagramScene(
+  diagram: ConceptualDiagram,
+  resolvePos: NodePositionResolver = defaultResolvePos,
+): DiagramScene {
+  const entityMap = new Map<string, ConceptualEntity>();
+  for (const entity of diagram.entities) entityMap.set(entity.id, entity);
+
+  const relationshipMap = new Map<string, ConceptualRelationship>();
+  for (const rel of diagram.relationships) relationshipMap.set(rel.id, rel);
+
+  const attributeMap = new Map<string, ConceptualAttribute>();
+  for (const attr of diagram.attributes) attributeMap.set(attr.id, attr);
+
+  const bounds = new BoundsAccumulator();
+
+  const entityItemMap = new Map<string, EntitySceneItem>();
+  const linkedAssociativeEntities: EntitySceneItem[] = [];
+  const standaloneEntities: EntitySceneItem[] = [];
+
+  for (const entity of diagram.entities) {
+    const linkedRel =
+      entity.kind === 'associative' && entity.associatedRelationshipId
+        ? relationshipMap.get(entity.associatedRelationshipId)
+        : undefined;
+
+    let item: EntitySceneItem;
+    if (linkedRel) {
+      const relPos = resolvePos('relationship', linkedRel.id, linkedRel.position);
+      const relWidth = getRelationshipWidth(linkedRel.name);
+      const width = Math.max(getEntityWidth(entity.name), relWidth + 36);
+      const height = RELATIONSHIP_HEIGHT + 46;
+      item = {
+        entity,
+        pos: relPos,
+        width,
+        height,
+        left: relPos.x - width / 2,
+        top: relPos.y - height / 2,
+        isEncapsulated: true,
+      };
+      linkedAssociativeEntities.push(item);
+    } else {
+      const pos = resolvePos('entity', entity.id, entity.position);
+      const width = getEntityWidth(entity.name);
+      const height = ENTITY_HEIGHT;
+      item = {
+        entity,
+        pos,
+        width,
+        height,
+        left: pos.x - width / 2,
+        top: pos.y - height / 2,
+        isEncapsulated: false,
+      };
+      standaloneEntities.push(item);
+    }
+
+    entityItemMap.set(entity.id, item);
+
+    const estimatedTextHalfW = Math.ceil(entity.name.length * 8.6) / 2 + 8;
+    const halfW = Math.max(item.width / 2 + 2, estimatedTextHalfW);
+    bounds.includeRect(
+      item.pos.x - halfW,
+      item.top - 2,
+      item.pos.x + halfW,
+      item.top + item.height + 2,
+    );
+  }
+
+  const relationships: RelationshipSceneItem[] = [];
+  for (const rel of diagram.relationships) {
+    const pos = resolvePos('relationship', rel.id, rel.position);
+    const width = getRelationshipWidth(rel.name);
+    const height = RELATIONSHIP_HEIGHT;
+    const item: RelationshipSceneItem = {
+      relationship: rel,
+      pos,
+      width,
+      height,
+      outerPoints: diamondPoints(pos.x, pos.y, width, height),
+      ...(rel.identifying
+        ? { innerPoints: diamondPoints(pos.x, pos.y, width - 14, height - 10) }
+        : {}),
+    };
+    relationships.push(item);
+
+    const estimatedTextHalfW = Math.ceil(rel.name.length * 8.4) / 2 + 8;
+    const halfW = Math.max(width / 2 + 2, estimatedTextHalfW);
+    bounds.includeRect(
+      pos.x - halfW,
+      pos.y - height / 2 - 2,
+      pos.x + halfW,
+      pos.y + height / 2 + 2,
+    );
+  }
+
+  const specializations: SpecializationSceneItem[] = [];
+  for (const spec of diagram.specializations) {
+    const parentBox = entityItemMap.get(spec.parentEntityId);
+    if (!parentBox) continue;
+
+    const specPos = resolvePos('specialization', spec.id, spec.position);
+    const half = SPECIALIZATION_SIZE / 2;
+    const topApex: Position = { x: specPos.x, y: specPos.y - half };
+    const bottomMid: Position = { x: specPos.x, y: specPos.y + half };
+    const parentAnchor = getRectAnchor(parentBox.pos, parentBox.width, parentBox.height, topApex);
+
+    const pvx = topApex.x - parentAnchor.x;
+    const pvy = topApex.y - parentAnchor.y;
+    const plen = Math.hypot(pvx, pvy);
+    const normalX = plen === 0 ? 1 : -pvy / plen;
+    const normalY = plen === 0 ? 0 : pvx / plen;
+
+    const childLines: SpecializationChildLine[] = [];
+    for (const childId of spec.childEntityIds) {
+      const childBox = entityItemMap.get(childId);
+      if (!childBox) continue;
+      const childAnchor = getRectAnchor(childBox.pos, childBox.width, childBox.height, bottomMid);
+      childLines.push({
+        childId,
+        x1: bottomMid.x,
+        y1: bottomMid.y,
+        x2: childAnchor.x,
+        y2: childAnchor.y,
+      });
+      bounds.includePoint(childAnchor.x, childAnchor.y);
+    }
+
+    const constraintLabel = `(${spec.total ? 't' : 'p'},${spec.disjoint ? 'e' : 's'})`;
+    const labelPos: Position = { x: specPos.x + half + 10, y: specPos.y + 5 };
+
+    specializations.push({
+      specialization: spec,
+      parentName: parentBox.entity.name,
+      pos: specPos,
+      parentAnchor,
+      topApex,
+      bottomMid,
+      normalX,
+      normalY,
+      trianglePoints: specializationTrianglePoints(specPos.x, specPos.y, SPECIALIZATION_SIZE),
+      constraintLabel,
+      labelPos,
+      childLines,
+    });
+
+    bounds.includePoint(parentAnchor.x, parentAnchor.y);
+    bounds.includeRect(
+      specPos.x - half - 3,
+      specPos.y - half - 3,
+      labelPos.x + 44,
+      specPos.y + half + 3,
+    );
+  }
+
+  const connections: ConnectionSceneItem[] = [];
+  for (const rel of diagram.relationships) {
+    const relPos = resolvePos('relationship', rel.id, rel.position);
+    const relWidth = getRelationshipWidth(rel.name);
+    const grouped = new Map<string, (typeof rel.connections)[number][]>();
+    for (const conn of rel.connections) {
+      const list = grouped.get(conn.entityId) ?? [];
+      list.push(conn);
+      grouped.set(conn.entityId, list);
+    }
+
+    for (const conn of rel.connections) {
+      const entityBox = entityItemMap.get(conn.entityId);
+      if (!entityBox) continue;
+      const siblings = grouped.get(conn.entityId) ?? [conn];
+      const cardText = formatCardinality(conn.cardinality);
+      const roleBadgeWidth = conn.role ? Math.max(48, conn.role.length * 8) : undefined;
+
+      if (siblings.length > 1) {
+        const index = siblings.findIndex((item) => item.id === conn.id);
+        const loop = getSelfLoopPoints(entityBox.pos, relPos, index, siblings.length, {
+          entityWidth: entityBox.width,
+          entityHeight: entityBox.height,
+          relWidth,
+          entityAnchor: conn.entityAnchor,
+          relationshipAnchor: conn.relationshipAnchor,
+        });
+        connections.push({
+          id: conn.id,
+          pathD: `M ${loop.start.x} ${loop.start.y} Q ${loop.control.x} ${loop.control.y} ${loop.end.x} ${loop.end.y}`,
+          labelPos: loop.labelPos,
+          cardText,
+          ...(conn.role ? { role: conn.role, roleBadgeWidth } : {}),
+        });
+        bounds.includeQuadraticBezier(loop.start, loop.control, loop.end);
+        bounds.includeRect(
+          loop.labelPos.x - 24,
+          loop.labelPos.y - 12,
+          loop.labelPos.x + 24,
+          loop.labelPos.y + 10,
+        );
+        if (roleBadgeWidth !== undefined) {
+          bounds.includeRect(
+            loop.labelPos.x - roleBadgeWidth / 2 - 2,
+            loop.labelPos.y + 9,
+            loop.labelPos.x + roleBadgeWidth / 2 + 2,
+            loop.labelPos.y + 26,
+          );
+        }
+      } else {
+        const start = getRectAnchorSide(
+          entityBox.pos,
+          entityBox.width,
+          entityBox.height,
+          conn.entityAnchor,
+          relPos,
+        );
+        const end = getDiamondAnchorSide(
+          relPos,
+          relWidth,
+          RELATIONSHIP_HEIGHT,
+          conn.relationshipAnchor,
+          entityBox.pos,
+        );
+        const labelPos = getCardinalityLabelPosition(end, start);
+        connections.push({
+          id: conn.id,
+          line: { x1: start.x, y1: start.y, x2: end.x, y2: end.y },
+          labelPos,
+          cardText,
+          ...(conn.role ? { role: conn.role, roleBadgeWidth } : {}),
+        });
+        bounds.includePoint(start.x, start.y);
+        bounds.includePoint(end.x, end.y);
+        bounds.includeRect(
+          labelPos.x - 24,
+          labelPos.y - 12,
+          labelPos.x + 24,
+          labelPos.y + 10,
+        );
+        if (roleBadgeWidth !== undefined) {
+          bounds.includeRect(
+            labelPos.x - roleBadgeWidth / 2 - 2,
+            labelPos.y + 9,
+            labelPos.x + roleBadgeWidth / 2 + 2,
+            labelPos.y + 26,
+          );
+        }
+      }
+    }
+  }
+
+  const attributes: AttributeSceneItem[] = [];
+  for (const attr of diagram.attributes) {
+    const attrPos = resolvePos('attribute', attr.id, attr.position);
+    let anchor: Position | null = null;
+
+    if (attr.ownerKind === 'entity') {
+      const box = entityItemMap.get(attr.ownerId);
+      if (box) {
+        anchor = getRectAnchor(box.pos, box.width, box.height, attrPos);
+      }
+    } else if (attr.ownerKind === 'relationship') {
+      const rel = relationshipMap.get(attr.ownerId);
+      if (rel) {
+        const relPos = resolvePos('relationship', rel.id, rel.position);
+        anchor = getDiamondAnchor(relPos, getRelationshipWidth(rel.name), RELATIONSHIP_HEIGHT, attrPos);
+      }
+    } else {
+      const parentAttr = attributeMap.get(attr.ownerId);
+      if (parentAttr) {
+        const parentPos = resolvePos('attribute', parentAttr.id, parentAttr.position);
+        const dx = attrPos.x - parentPos.x;
+        const dy = attrPos.y - parentPos.y;
+        const dist = Math.hypot(dx, dy);
+        anchor =
+          dist <= ATTRIBUTE_RADIUS
+            ? parentPos
+            : {
+                x: parentPos.x + (dx / dist) * ATTRIBUTE_RADIUS,
+                y: parentPos.y + (dy / dist) * ATTRIBUTE_RADIUS,
+              };
+      }
+    }
+
+    if (!anchor) continue;
+
+    const suffix = buildAttributeSuffix(attr);
+    const labelOnLeft = attrPos.x < anchor.x - 4;
+    const textX = labelOnLeft
+      ? attrPos.x - ATTRIBUTE_RADIUS - 6
+      : attrPos.x + ATTRIBUTE_RADIUS + 6;
+
+    attributes.push({
+      attribute: attr,
+      pos: attrPos,
+      anchor,
+      labelOnLeft,
+      textX,
+      suffix,
+    });
+
+    const estimatedTextWidth =
+      Math.ceil(attr.name.length * 8.2) + Math.ceil(suffix.length * 7.2) + 8;
+
+    bounds.includePoint(anchor.x, anchor.y);
+    bounds.includeRect(
+      attrPos.x - ATTRIBUTE_RADIUS - 3,
+      attrPos.y - 12,
+      attrPos.x + ATTRIBUTE_RADIUS + 3,
+      attrPos.y + 12,
+    );
+    if (labelOnLeft) {
+      bounds.includeRect(textX - estimatedTextWidth, attrPos.y - 11, textX, attrPos.y + 10);
+    } else {
+      bounds.includeRect(textX, attrPos.y - 11, textX + estimatedTextWidth, attrPos.y + 10);
+    }
+  }
+
+  return {
+    linkedAssociativeEntities,
+    standaloneEntities,
+    relationships,
+    connections,
+    attributes,
+    specializations,
+    bounds: bounds.finish(),
+  };
+}
+
+export interface SelectionBox {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+export interface SceneNodeHit {
+  readonly kind: SceneNodeKind;
+  readonly id: string;
+}
+
+function rectsIntersect(
+  aMinX: number,
+  aMinY: number,
+  aMaxX: number,
+  aMaxY: number,
+  bMinX: number,
+  bMinY: number,
+  bMaxX: number,
+  bMaxY: number,
+): boolean {
+  return aMaxX >= bMinX && aMinX <= bMaxX && aMaxY >= bMinY && aMinY <= bMaxY;
+}
+
+/**
+ * Retorna todos os nós da cena cuja área visual intersecta o retângulo de seleção `box`.
+ */
+export function findNodesInBox(scene: DiagramScene, box: SelectionBox): SceneNodeHit[] {
+  const minX = Math.min(box.minX, box.maxX);
+  const maxX = Math.max(box.minX, box.maxX);
+  const minY = Math.min(box.minY, box.maxY);
+  const maxY = Math.max(box.minY, box.maxY);
+
+  const hits: SceneNodeHit[] = [];
+
+  for (const item of [...scene.linkedAssociativeEntities, ...scene.standaloneEntities]) {
+    if (
+      rectsIntersect(
+        item.left,
+        item.top,
+        item.left + item.width,
+        item.top + item.height,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'entity', id: item.entity.id });
+    }
+  }
+
+  for (const item of scene.relationships) {
+    const hw = item.width / 2;
+    const hh = item.height / 2;
+    if (
+      rectsIntersect(
+        item.pos.x - hw,
+        item.pos.y - hh,
+        item.pos.x + hw,
+        item.pos.y + hh,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'relationship', id: item.relationship.id });
+    }
+  }
+
+  const specHalf = SPECIALIZATION_SIZE / 2;
+  for (const item of scene.specializations) {
+    if (
+      rectsIntersect(
+        item.pos.x - specHalf,
+        item.pos.y - specHalf,
+        item.pos.x + specHalf,
+        item.pos.y + specHalf,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'specialization', id: item.specialization.id });
+    }
+  }
+
+  for (const item of scene.attributes) {
+    if (
+      rectsIntersect(
+        item.pos.x - ATTRIBUTE_RADIUS,
+        item.pos.y - ATTRIBUTE_RADIUS,
+        item.pos.x + ATTRIBUTE_RADIUS,
+        item.pos.y + ATTRIBUTE_RADIUS,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'attribute', id: item.attribute.id });
+    }
+  }
+
+  return hits;
+}

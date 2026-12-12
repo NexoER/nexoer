@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyDiagram } from '../model/diagram.ts';
+import { MAX_NOTES_LENGTH, createEmptyDiagram } from '../model/diagram.ts';
 import {
   addAttribute,
   addEntity,
@@ -7,17 +7,21 @@ import {
   addSpecialization,
   connectEntityToRelationship,
   disconnectEntityFromRelationship,
+  expandCascadedTargets,
   moveAttribute,
   moveEntity,
   moveRelationship,
   moveSpecialization,
   removeAttribute,
   removeEntity,
+  removeNodes,
   removeRelationship,
   removeSpecialization,
   renameDiagram,
+  translateNodes,
   updateAttribute,
   updateConnection,
+  updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
@@ -298,6 +302,33 @@ describe('commands', () => {
     expect(diagram.entities.find((e) => e.id === 'e_assoc')?.associatedRelationshipId).toBeUndefined();
   });
 
+  it('move entidade associativa com posição desalinhada sem teletransportar o relacionamento', () => {
+    let diagram = createEmptyDiagram('Associativa Desalinhada', { id: 'diag_assoc', now: T0 });
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 300, y: 200 } }, T1);
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'e_assoc',
+        name: 'Inscricao',
+        kind: 'associative',
+        associatedRelationshipId: 'r1',
+        position: { x: 50, y: 50 }, // posição obsoleta diferente de r1
+      },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e_assoc', ownerKind: 'entity', name: 'data', position: { x: 300, y: 120 } },
+      T1,
+    );
+
+    // Mover 20px à direita a partir da posição visual (300, 200) -> (320, 200)
+    diagram = moveEntity(diagram, 'e_assoc', { x: 320, y: 200 }, T1);
+    expect(diagram.entities.find((e) => e.id === 'e_assoc')?.position).toEqual({ x: 320, y: 200 });
+    expect(diagram.relationships.find((r) => r.id === 'r1')?.position).toEqual({ x: 320, y: 200 });
+    expect(diagram.attributes.find((a) => a.id === 'a1')?.position).toEqual({ x: 320, y: 120 });
+  });
+
   it('mantém flags de atributo consistentes e exige ownerKind correto na remoção', () => {
     let diagram = createEmptyDiagram('Invariantes', { id: 'diag_1', now: T0 });
     diagram = addEntity(diagram, { id: 'e_1', name: 'Item', position: { x: 0, y: 0 } }, T1);
@@ -359,5 +390,129 @@ describe('commands', () => {
     expect(updateConnection(diagram, 'r_1', 'c_1', { relationshipAnchor: 'bottom' }, T1)).toBe(
       diagram,
     );
+  });
+
+  it('atualiza, limita e limpa notes do diagrama preservando no-op', () => {
+    const base = createEmptyDiagram('Notas', { id: 'diag_n', now: T0 });
+    expect(updateDiagramNotes(base, '   ', T1)).toBe(base);
+
+    const withNote = updateDiagramNotes(base, '  Modelo de aula  ', T1);
+    expect(withNote.notes).toBe('Modelo de aula');
+    expect(updateDiagramNotes(withNote, 'Modelo de aula', T1)).toBe(withNote);
+
+    const capped = updateDiagramNotes(withNote, 'a'.repeat(MAX_NOTES_LENGTH + 50), T1);
+    expect(capped.notes?.length).toBe(MAX_NOTES_LENGTH);
+
+    const cleared = updateDiagramNotes(capped, null, T1);
+    expect(cleared.notes).toBeUndefined();
+  });
+
+  it('translateNodes move grupos sem duplicar cascata de atributos nem par associativo e removeNodes apaga em lote', () => {
+    let diagram = createEmptyDiagram('Lote', { id: 'diag_batch', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 100, y: 100 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'nome', position: { x: 100, y: 40 } },
+      T1,
+    );
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 300, y: 100 } }, T1);
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'e_assoc',
+        name: 'Inscricao',
+        kind: 'associative',
+        associatedRelationshipId: 'r1',
+        position: { x: 300, y: 100 },
+      },
+      T1,
+    );
+
+    // Selecionar e1 + a1 + e_assoc + r1 juntos deve mover cada um exatamente +40, +20 (nunca +80, +40!)
+    const moved = translateNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e1' },
+        { kind: 'attribute', id: 'a1' },
+        { kind: 'entity', id: 'e_assoc' },
+        { kind: 'relationship', id: 'r1' },
+      ],
+      40,
+      20,
+      T1,
+    );
+
+    expect(moved.entities.find((e) => e.id === 'e1')?.position).toEqual({ x: 140, y: 120 });
+    expect(moved.attributes.find((a) => a.id === 'a1')?.position).toEqual({ x: 140, y: 60 });
+    expect(moved.entities.find((e) => e.id === 'e_assoc')?.position).toEqual({ x: 340, y: 120 });
+    expect(moved.relationships.find((r) => r.id === 'r1')?.position).toEqual({ x: 340, y: 120 });
+
+    // removeNodes apaga tudo em 1 operação atômica
+    const cleared = removeNodes(
+      moved,
+      [
+        { kind: 'entity', id: 'e1' },
+        { kind: 'attribute', id: 'a1' },
+        { kind: 'entity', id: 'e_assoc' },
+        { kind: 'relationship', id: 'r1' },
+      ],
+      T1,
+    );
+    expect(cleared.entities).toHaveLength(0);
+    expect(cleared.relationships).toHaveLength(0);
+    expect(cleared.attributes).toHaveLength(0);
+  });
+
+  it('expandCascadedTargets, translateNodes e removeNodes cobrem especializações, cascatas implícitas e guardas no-op', () => {
+    let diagram = createEmptyDiagram('Cascata Completa', { id: 'diag_casc', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_pai', name: 'Pessoa', position: { x: 100, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'e_filho', name: 'Aluno', position: { x: 100, y: 260 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_end', ownerId: 'e_pai', ownerKind: 'entity', name: 'endereco', position: { x: 40, y: 80 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_rua', ownerId: 'a_end', ownerKind: 'attribute', name: 'rua', position: { x: 10, y: 60 } },
+      T1,
+    );
+    diagram = addSpecialization(
+      diagram,
+      { id: 's1', parentEntityId: 'e_pai', childEntityIds: ['e_filho'], position: { x: 100, y: 180 } },
+      T1,
+    );
+
+    const expanded = expandCascadedTargets(diagram, [
+      { kind: 'entity', id: 'e_pai' },
+      { kind: 'specialization', id: 's1' },
+      { kind: 'entity', id: 'inexistente' },
+    ]);
+    expect(expanded.entityIds).toEqual(new Set(['e_pai']));
+    expect(expanded.attributeIds).toEqual(new Set(['a_end', 'a_rua']));
+    expect(expanded.specializationIds).toEqual(new Set(['s1']));
+
+    // Guardas de no-op preservam referência
+    expect(translateNodes(diagram, [], 20, 20, T1)).toBe(diagram);
+    expect(translateNodes(diagram, [{ kind: 'entity', id: 'e_pai' }], 0, 0, T1)).toBe(diagram);
+    expect(translateNodes(diagram, [{ kind: 'entity', id: 'e_pai' }], Number.NaN, 10, T1)).toBe(diagram);
+    expect(translateNodes(diagram, [{ kind: 'entity', id: 'inexistente' }], 20, 20, T1)).toBe(diagram);
+    expect(removeNodes(diagram, [{ kind: 'specialization', id: 'inexistente' }], T1)).toBe(diagram);
+
+    const moved = translateNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e_pai' },
+        { kind: 'specialization', id: 's1' },
+      ],
+      30,
+      -10,
+      T1,
+    );
+    expect(moved.attributes.find((a) => a.id === 'a_rua')?.position).toEqual({ x: 40, y: 50 });
+    expect(moved.specializations.find((s) => s.id === 's1')?.position).toEqual({ x: 130, y: 170 });
+
+    const removedSpec = removeNodes(moved, [{ kind: 'specialization', id: 's1' }], T1);
+    expect(removedSpec.specializations).toHaveLength(0);
   });
 });

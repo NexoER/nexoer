@@ -11,6 +11,10 @@
   width: 100%;
   height: 100%;
   display: block;
+  cursor: default;
+}
+
+.svgPanArmed {
   cursor: grab;
 }
 
@@ -20,6 +24,13 @@
 
 .svgPanning {
   cursor: grabbing;
+}
+
+.marqueeBox {
+  fill: var(--color-entity-soft);
+  fill-opacity: 0.42;
+  stroke: var(--color-entity);
+  pointer-events: none;
 }
 
 .nodeGroup {

@@ -1,4 +1,5 @@
 import {
+  MAX_NOTES_LENGTH,
   createId,
   type AnchorSide,
   type AttributeOwnerKind,
@@ -15,6 +16,16 @@ import {
 
 function resolveTimestamp(now?: string): string {
   return now ?? new Date().toISOString();
+}
+
+function normalizeOptionalNotes(
+  notes: string | null | undefined,
+  fallback?: string,
+): string | undefined {
+  if (notes === undefined) return fallback;
+  if (notes === null) return undefined;
+  const normalized = notes.trim().slice(0, MAX_NOTES_LENGTH);
+  return normalized.length > 0 ? normalized : undefined;
 }
 
 function collectCascadeAttributeIds(
@@ -74,6 +85,7 @@ export interface AddEntityInput {
   readonly kind?: EntityKind;
   readonly position: Position;
   readonly associatedRelationshipId?: string;
+  readonly notes?: string;
 }
 
 export interface UpdateEntityPatch {
@@ -81,6 +93,7 @@ export interface UpdateEntityPatch {
   readonly kind?: EntityKind;
   readonly position?: Position;
   readonly associatedRelationshipId?: string | null;
+  readonly notes?: string | null;
 }
 
 export interface AddAttributeInput {
@@ -94,6 +107,7 @@ export interface AddAttributeInput {
   readonly isDerived?: boolean;
   readonly isOptional?: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface UpdateAttributePatch {
@@ -104,6 +118,7 @@ export interface UpdateAttributePatch {
   readonly isDerived?: boolean;
   readonly isOptional?: boolean;
   readonly position?: Position;
+  readonly notes?: string | null;
 }
 
 export interface AddRelationshipInput {
@@ -111,12 +126,14 @@ export interface AddRelationshipInput {
   readonly name: string;
   readonly identifying?: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface UpdateRelationshipPatch {
   readonly name?: string;
   readonly identifying?: boolean;
   readonly position?: Position;
+  readonly notes?: string | null;
 }
 
 export interface ConnectEntityInput {
@@ -143,6 +160,7 @@ export interface AddSpecializationInput {
   readonly total?: boolean;
   readonly disjoint?: boolean;
   readonly position: Position;
+  readonly notes?: string;
 }
 
 export interface UpdateSpecializationPatch {
@@ -151,6 +169,7 @@ export interface UpdateSpecializationPatch {
   readonly total?: boolean;
   readonly disjoint?: boolean;
   readonly position?: Position;
+  readonly notes?: string | null;
 }
 
 export function renameDiagram(
@@ -170,11 +189,30 @@ export function renameDiagram(
   };
 }
 
+export function updateDiagramNotes(
+  diagram: ConceptualDiagram,
+  notes: string | null,
+  now?: string,
+): ConceptualDiagram {
+  const nextNotes = normalizeOptionalNotes(notes);
+  if (nextNotes === diagram.notes) {
+    return diagram;
+  }
+
+  const { notes: _ignored, ...rest } = diagram;
+  return {
+    ...rest,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
 export function addEntity(
   diagram: ConceptualDiagram,
   input: AddEntityInput,
   now?: string,
 ): ConceptualDiagram {
+  const notes = normalizeOptionalNotes(input.notes);
   const entity: ConceptualEntity = {
     id: input.id ?? createId('ent'),
     name: input.name.trim() || 'Entidade',
@@ -183,6 +221,7 @@ export function addEntity(
     ...(input.associatedRelationshipId !== undefined
       ? { associatedRelationshipId: input.associatedRelationshipId }
       : {}),
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -219,12 +258,14 @@ export function updateEntity(
     associatedRel !== undefined &&
     (current.kind !== 'associative' || current.associatedRelationshipId !== rawAssociated);
 
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
   const updated: ConceptualEntity = {
     id: current.id,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
     kind: nextKind,
     position: patch.position ?? (shouldAlignToRel ? associatedRel.position : current.position),
     ...(rawAssociated !== undefined ? { associatedRelationshipId: rawAssociated } : {}),
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   if (
@@ -232,7 +273,8 @@ export function updateEntity(
     updated.kind === current.kind &&
     updated.position.x === current.position.x &&
     updated.position.y === current.position.y &&
-    updated.associatedRelationshipId === current.associatedRelationshipId
+    updated.associatedRelationshipId === current.associatedRelationshipId &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -253,18 +295,27 @@ export function moveEntity(
   const current = diagram.entities.find((entity) => entity.id === entityId);
   if (!current) return diagram;
 
-  const dx = position.x - current.position.x;
-  const dy = position.y - current.position.y;
-  if (dx === 0 && dy === 0) return diagram;
-
-  const movedAttrIds = new Set(collectCascadeAttributeIds(diagram.attributes, entityId, 'entity'));
   const linkedRelId =
     current.kind === 'associative' ? current.associatedRelationshipId : undefined;
-  const hasLinkedRel =
-    linkedRelId !== undefined && diagram.relationships.some((rel) => rel.id === linkedRelId);
+  const linkedRel = linkedRelId
+    ? diagram.relationships.find((rel) => rel.id === linkedRelId)
+    : undefined;
+  const anchorOrigin = linkedRel ? linkedRel.position : current.position;
 
-  if (hasLinkedRel && linkedRelId) {
-    for (const attrId of collectCascadeAttributeIds(diagram.attributes, linkedRelId, 'relationship')) {
+  const dx = position.x - anchorOrigin.x;
+  const dy = position.y - anchorOrigin.y;
+  if (
+    dx === 0 &&
+    dy === 0 &&
+    current.position.x === position.x &&
+    current.position.y === position.y
+  ) {
+    return diagram;
+  }
+
+  const movedAttrIds = new Set(collectCascadeAttributeIds(diagram.attributes, entityId, 'entity'));
+  if (linkedRel) {
+    for (const attrId of collectCascadeAttributeIds(diagram.attributes, linkedRel.id, 'relationship')) {
       movedAttrIds.add(attrId);
     }
   }
@@ -274,14 +325,11 @@ export function moveEntity(
     entities: diagram.entities.map((entity) =>
       entity.id === entityId ? { ...entity, position } : entity,
     ),
-    relationships:
-      hasLinkedRel && linkedRelId
-        ? diagram.relationships.map((rel) =>
-            rel.id === linkedRelId
-              ? { ...rel, position: { x: rel.position.x + dx, y: rel.position.y + dy } }
-              : rel,
-          )
-        : diagram.relationships,
+    relationships: linkedRel
+      ? diagram.relationships.map((rel) =>
+          rel.id === linkedRel.id ? { ...rel, position } : rel,
+        )
+      : diagram.relationships,
     attributes: translateAttributes(diagram.attributes, movedAttrIds, dx, dy),
     updatedAt: resolveTimestamp(now),
   };
@@ -335,6 +383,7 @@ export function addAttribute(
     return diagram;
   }
 
+  const notes = normalizeOptionalNotes(input.notes);
   const attribute: ConceptualAttribute = {
     id: input.id ?? createId('attr'),
     ownerId: input.ownerId,
@@ -346,6 +395,7 @@ export function addAttribute(
     isDerived: input.isDerived ?? false,
     isOptional: input.isOptional ?? false,
     position: input.position,
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -380,8 +430,10 @@ export function updateAttribute(
     isIdentifier = false;
   }
 
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
+  const { notes: _ignoredAttrNotes, ...attrRest } = current;
   const updated: ConceptualAttribute = {
-    ...current,
+    ...attrRest,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
     isIdentifier,
     isPartialKey,
@@ -389,6 +441,7 @@ export function updateAttribute(
     isDerived,
     isOptional,
     position: patch.position ?? current.position,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   if (
@@ -399,7 +452,8 @@ export function updateAttribute(
     updated.isDerived === current.isDerived &&
     updated.isOptional === current.isOptional &&
     updated.position.x === current.position.x &&
-    updated.position.y === current.position.y
+    updated.position.y === current.position.y &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -466,12 +520,14 @@ export function addRelationship(
   input: AddRelationshipInput,
   now?: string,
 ): ConceptualDiagram {
+  const notes = normalizeOptionalNotes(input.notes);
   const relationship: ConceptualRelationship = {
     id: input.id ?? createId('rel'),
     name: input.name.trim() || 'Relacionamento',
     identifying: input.identifying ?? false,
     position: input.position,
     connections: [],
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -491,18 +547,22 @@ export function updateRelationship(
   if (index === -1) return diagram;
 
   const current = diagram.relationships[index]!;
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
+  const { notes: _ignoredRelNotes, ...relRest } = current;
   const updated: ConceptualRelationship = {
-    ...current,
+    ...relRest,
     name: patch.name !== undefined ? patch.name.trim() || current.name : current.name,
     identifying: patch.identifying ?? current.identifying,
     position: patch.position ?? current.position,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   if (
     updated.name === current.name &&
     updated.identifying === current.identifying &&
     updated.position.x === current.position.x &&
-    updated.position.y === current.position.y
+    updated.position.y === current.position.y &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -735,6 +795,7 @@ export function addSpecialization(
     diagram.entities.some((entity) => entity.id === childId),
   );
 
+  const notes = normalizeOptionalNotes(input.notes);
   const specialization: ConceptualSpecialization = {
     id: input.id ?? createId('spec'),
     parentEntityId: input.parentEntityId,
@@ -742,6 +803,7 @@ export function addSpecialization(
     total: input.total ?? false,
     disjoint: input.disjoint ?? true,
     position: input.position,
+    ...(notes !== undefined ? { notes } : {}),
   };
 
   return {
@@ -779,13 +841,16 @@ export function updateSpecialization(
         ]
       : current.childEntityIds;
 
+  const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
+  const { notes: _ignoredSpecNotes, ...specRest } = current;
   const updated: ConceptualSpecialization = {
-    ...current,
+    ...specRest,
     parentEntityId: patch.parentEntityId ?? current.parentEntityId,
     childEntityIds: nextChildIds,
     total: patch.total ?? current.total,
     disjoint: patch.disjoint ?? current.disjoint,
     position: patch.position ?? current.position,
+    ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
   };
 
   const sameChildren =
@@ -798,7 +863,8 @@ export function updateSpecialization(
     updated.total === current.total &&
     updated.disjoint === current.disjoint &&
     updated.position.x === current.position.x &&
-    updated.position.y === current.position.y
+    updated.position.y === current.position.y &&
+    updated.notes === current.notes
   ) {
     return diagram;
   }
@@ -833,4 +899,204 @@ export function removeSpecialization(
     specializations: diagram.specializations.filter((spec) => spec.id !== specializationId),
     updatedAt: resolveTimestamp(now),
   };
+}
+
+export type DiagramNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization';
+
+export interface DiagramNodeRef {
+  readonly kind: DiagramNodeKind;
+  readonly id: string;
+}
+
+export interface ExpandedCascadeSet {
+  readonly entityIds: ReadonlySet<string>;
+  readonly relationshipIds: ReadonlySet<string>;
+  readonly attributeIds: ReadonlySet<string>;
+  readonly specializationIds: ReadonlySet<string>;
+}
+
+/**
+ * Expande um conjunto de nós selecionados incluindo atributos descendentes e pares associativos
+ * de forma deduplicada, evitando duplo deslocamento ao mover grupos selecionados.
+ */
+export function expandCascadedTargets(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+): ExpandedCascadeSet {
+  const entityIds = new Set<string>();
+  const relationshipIds = new Set<string>();
+  const attributeIds = new Set<string>();
+  const specializationIds = new Set<string>();
+
+  const entityMap = new Map(diagram.entities.map((e) => [e.id, e]));
+  const relationshipSet = new Set(diagram.relationships.map((r) => r.id));
+  const attributeSet = new Set(diagram.attributes.map((a) => a.id));
+  const specializationSet = new Set(diagram.specializations.map((s) => s.id));
+
+  for (const target of targets) {
+    if (target.kind === 'entity') {
+      const entity = entityMap.get(target.id);
+      if (!entity) continue;
+      entityIds.add(entity.id);
+      for (const attrId of collectCascadeAttributeIds(diagram.attributes, entity.id, 'entity')) {
+        attributeIds.add(attrId);
+      }
+      if (
+        entity.kind === 'associative' &&
+        entity.associatedRelationshipId &&
+        relationshipSet.has(entity.associatedRelationshipId)
+      ) {
+        relationshipIds.add(entity.associatedRelationshipId);
+        for (const attrId of collectCascadeAttributeIds(
+          diagram.attributes,
+          entity.associatedRelationshipId,
+          'relationship',
+        )) {
+          attributeIds.add(attrId);
+        }
+      }
+    } else if (target.kind === 'relationship') {
+      if (!relationshipSet.has(target.id)) continue;
+      relationshipIds.add(target.id);
+      for (const attrId of collectCascadeAttributeIds(
+        diagram.attributes,
+        target.id,
+        'relationship',
+      )) {
+        attributeIds.add(attrId);
+      }
+      for (const entity of diagram.entities) {
+        if (entity.kind === 'associative' && entity.associatedRelationshipId === target.id) {
+          entityIds.add(entity.id);
+          for (const attrId of collectCascadeAttributeIds(
+            diagram.attributes,
+            entity.id,
+            'entity',
+          )) {
+            attributeIds.add(attrId);
+          }
+        }
+      }
+    } else if (target.kind === 'attribute') {
+      if (!attributeSet.has(target.id)) continue;
+      attributeIds.add(target.id);
+      for (const attrId of collectCascadeAttributeIds(
+        diagram.attributes,
+        target.id,
+        'attribute',
+      )) {
+        attributeIds.add(attrId);
+      }
+    } else if (target.kind === 'specialization') {
+      if (!specializationSet.has(target.id)) continue;
+      specializationIds.add(target.id);
+    }
+  }
+
+  return { entityIds, relationshipIds, attributeIds, specializationIds };
+}
+
+/**
+ * Desloca um conjunto de nós (e suas cascatas) por `(dx, dy)` uma única vez em um único passo atômico.
+ */
+export function translateNodes(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+  dx: number,
+  dy: number,
+  now?: string,
+): ConceptualDiagram {
+  if (
+    targets.length === 0 ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy) ||
+    (dx === 0 && dy === 0)
+  ) {
+    return diagram;
+  }
+
+  const { entityIds, relationshipIds, attributeIds, specializationIds } = expandCascadedTargets(
+    diagram,
+    targets,
+  );
+  if (
+    entityIds.size === 0 &&
+    relationshipIds.size === 0 &&
+    attributeIds.size === 0 &&
+    specializationIds.size === 0
+  ) {
+    return diagram;
+  }
+
+  const relPosById = new Map(diagram.relationships.map((r) => [r.id, r.position]));
+
+  return {
+    ...diagram,
+    entities:
+      entityIds.size > 0
+        ? diagram.entities.map((entity) => {
+            if (!entityIds.has(entity.id)) return entity;
+            const linkedRelPos =
+              entity.kind === 'associative' && entity.associatedRelationshipId
+                ? relPosById.get(entity.associatedRelationshipId)
+                : undefined;
+            const base = linkedRelPos ?? entity.position;
+            return {
+              ...entity,
+              position: { x: base.x + dx, y: base.y + dy },
+            };
+          })
+        : diagram.entities,
+    relationships:
+      relationshipIds.size > 0
+        ? diagram.relationships.map((rel) =>
+            relationshipIds.has(rel.id)
+              ? { ...rel, position: { x: rel.position.x + dx, y: rel.position.y + dy } }
+              : rel,
+          )
+        : diagram.relationships,
+    attributes: translateAttributes(diagram.attributes, attributeIds, dx, dy),
+    specializations:
+      specializationIds.size > 0
+        ? diagram.specializations.map((spec) =>
+            specializationIds.has(spec.id)
+              ? { ...spec, position: { x: spec.position.x + dx, y: spec.position.y + dy } }
+              : spec,
+          )
+        : diagram.specializations,
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+/**
+ * Remove vários nós selecionados em um único passo atômico (1 entrada no histórico Undo).
+ */
+export function removeNodes(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+  now?: string,
+): ConceptualDiagram {
+  if (targets.length === 0) return diagram;
+
+  const timestamp = resolveTimestamp(now);
+  let next = diagram;
+
+  for (const target of targets) {
+    switch (target.kind) {
+      case 'specialization':
+        next = removeSpecialization(next, target.id, timestamp);
+        break;
+      case 'attribute':
+        next = removeAttribute(next, target.id, timestamp);
+        break;
+      case 'relationship':
+        next = removeRelationship(next, target.id, timestamp);
+        break;
+      case 'entity':
+        next = removeEntity(next, target.id, timestamp);
+        break;
+    }
+  }
+
+  return next;
 }

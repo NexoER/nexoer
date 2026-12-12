@@ -1,0 +1,298 @@
+import { ATTRIBUTE_RADIUS } from '../geometry/layout.ts';
+import {
+  SPEC_TOTAL_LINE_OFFSET,
+  SPEC_TOTAL_LINE_STROKE_WIDTH,
+  buildDiagramScene,
+  type EntitySceneItem,
+} from '../geometry/scene.ts';
+import type { ConceptualDiagram } from '../model/diagram.ts';
+
+export type ExportSvgTheme = 'light' | 'dark' | 'bw';
+
+export interface ExportSvgOptions {
+  readonly theme?: ExportSvgTheme;
+  readonly padding?: number;
+}
+
+export interface RenderedSvgResult {
+  readonly svg: string;
+  readonly width: number;
+  readonly height: number;
+  readonly viewBox: string;
+  readonly backgroundColor: string;
+  readonly isEmpty: boolean;
+}
+
+interface ResolvedPalette {
+  readonly background: string;
+  readonly surface: string;
+  readonly textPrimary: string;
+  readonly textSecondary: string;
+  readonly entityStroke: string;
+  readonly entitySoft: string;
+  readonly relationshipStroke: string;
+  readonly relationshipSoft: string;
+  readonly specializationStroke: string;
+  readonly specializationSoft: string;
+  readonly badgeBg: string;
+  readonly badgeOpacity: string;
+}
+
+const FONT_SANS = "Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const FONT_MONO = "'JetBrains Mono', Consolas, 'Courier New', monospace";
+
+const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
+  light: {
+    background: '#FFFFFF',
+    surface: '#FFFFFF',
+    textPrimary: '#0F172A',
+    textSecondary: '#475569',
+    entityStroke: '#2563EB',
+    entitySoft: '#EFF6FF',
+    relationshipStroke: '#0D9488',
+    relationshipSoft: '#F0FDFA',
+    specializationStroke: '#7C3AED',
+    specializationSoft: '#F5F3FF',
+    badgeBg: '#FFFFFF',
+    badgeOpacity: '0.94',
+  },
+  dark: {
+    background: '#0F172A',
+    surface: '#1E293B',
+    textPrimary: '#F8FAFC',
+    textSecondary: '#CBD5E1',
+    entityStroke: '#60A5FA',
+    entitySoft: '#172554',
+    relationshipStroke: '#2DD4BF',
+    relationshipSoft: '#134E4A',
+    specializationStroke: '#A78BFA',
+    specializationSoft: '#2E1065',
+    badgeBg: '#0F172A',
+    badgeOpacity: '0.94',
+  },
+  bw: {
+    background: '#FFFFFF',
+    surface: '#FFFFFF',
+    textPrimary: '#000000',
+    textSecondary: '#000000',
+    entityStroke: '#000000',
+    entitySoft: '#FFFFFF',
+    relationshipStroke: '#000000',
+    relationshipSoft: '#FFFFFF',
+    specializationStroke: '#000000',
+    specializationSoft: '#FFFFFF',
+    badgeBg: '#FFFFFF',
+    badgeOpacity: '1',
+  },
+};
+
+/**
+ * Escapa texto para inclusão segura em XML/SVG, removendo caracteres de controle e noncharacters proibidos em XML 1.0.
+ */
+export function escapeXml(value: string): string {
+  return value
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmt(n: number): string {
+  return Number.isInteger(n) ? String(n) : Number(n.toFixed(2)).toString();
+}
+
+function renderEntitySvg(item: EntitySceneItem, palette: ResolvedPalette): string {
+  const { entity, pos, width, height, left, top, isEncapsulated } = item;
+  const fill = isEncapsulated ? palette.entitySoft : palette.surface;
+  const dashAttr =
+    entity.kind === 'associative' && !isEncapsulated ? ' stroke-dasharray="7 4"' : '';
+
+  const parts: string[] = [
+    `<rect x="${fmt(left)}" y="${fmt(top)}" width="${fmt(width)}" height="${fmt(height)}" rx="6" fill="${fill}" stroke="${palette.entityStroke}" stroke-width="2.5"${dashAttr} />`,
+  ];
+
+  if (entity.kind === 'weak') {
+    parts.push(
+      `<rect x="${fmt(left + 5)}" y="${fmt(top + 5)}" width="${fmt(width - 10)}" height="${fmt(height - 10)}" rx="3" fill="none" stroke="${palette.entityStroke}" stroke-width="1.75" />`,
+    );
+  }
+
+  parts.push(
+    `<text x="${fmt(pos.x)}" y="${fmt(isEncapsulated ? top + 16 : pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="${isEncapsulated ? '12.5' : '15'}" font-weight="600">${escapeXml(entity.name)}</text>`,
+  );
+
+  if (entity.kind === 'associative' && !isEncapsulated) {
+    parts.push(
+      `<text x="${fmt(pos.x)}" y="${fmt(top + height - 7)}" text-anchor="middle" fill="${palette.textSecondary}" font-family="${FONT_MONO}" font-size="10">sem relacionamento</text>`,
+    );
+  }
+
+  return `<g>${parts.join('')}</g>`;
+}
+
+/**
+ * Gera um documento SVG 100% autocontido (sem variáveis CSS nem classes externas) pronto para
+ * download, inserção em documentos/slides, impressão P&B (ABNT) ou rasterização em PNG 2x.
+ */
+export function renderDiagramToSvgString(
+  diagram: ConceptualDiagram,
+  options: ExportSvgOptions = {},
+): RenderedSvgResult {
+  const theme: ExportSvgTheme = options.theme ?? 'light';
+  const padding = options.padding ?? 32;
+  const palette = PALETTES[theme];
+  const scene = buildDiagramScene(diagram);
+
+  const minX = Math.floor(scene.bounds.minX - padding);
+  const minY = Math.floor(scene.bounds.minY - padding);
+  const width = Math.ceil(scene.bounds.width + padding * 2);
+  const height = Math.ceil(scene.bounds.height + padding * 2);
+  const viewBox = `${minX} ${minY} ${width} ${height}`;
+
+  const chunks: string[] = [];
+
+  // Fundo sólido opaco
+  chunks.push(
+    `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${palette.background}" />`,
+  );
+
+  // 1. Especializações / Generalizações
+  for (const spec of scene.specializations) {
+    const specParts: string[] = [];
+    if (spec.specialization.total) {
+      const dx = spec.normalX * SPEC_TOTAL_LINE_OFFSET;
+      const dy = spec.normalY * SPEC_TOTAL_LINE_OFFSET;
+      specParts.push(
+        `<line x1="${fmt(spec.parentAnchor.x + dx)}" y1="${fmt(spec.parentAnchor.y + dy)}" x2="${fmt(spec.pos.x + dx)}" y2="${fmt(spec.pos.y + dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
+        `<line x1="${fmt(spec.parentAnchor.x - dx)}" y1="${fmt(spec.parentAnchor.y - dy)}" x2="${fmt(spec.pos.x - dx)}" y2="${fmt(spec.pos.y - dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
+      );
+    } else {
+      specParts.push(
+        `<line x1="${fmt(spec.parentAnchor.x)}" y1="${fmt(spec.parentAnchor.y)}" x2="${fmt(spec.topApex.x)}" y2="${fmt(spec.topApex.y)}" stroke="${palette.specializationStroke}" stroke-width="2" />`,
+      );
+    }
+
+    for (const childLine of spec.childLines) {
+      specParts.push(
+        `<line x1="${fmt(childLine.x1)}" y1="${fmt(childLine.y1)}" x2="${fmt(childLine.x2)}" y2="${fmt(childLine.y2)}" stroke="${palette.specializationStroke}" stroke-width="2" />`,
+      );
+    }
+
+    specParts.push(
+      `<polygon points="${spec.trianglePoints}" fill="${palette.specializationSoft}" stroke="${palette.specializationStroke}" stroke-width="2.5" />`,
+      `<text x="${fmt(spec.labelPos.x)}" y="${fmt(spec.labelPos.y)}" fill="${palette.textPrimary}" font-family="${FONT_MONO}" font-size="12" font-weight="600">${escapeXml(spec.constraintLabel)}</text>`,
+    );
+
+    chunks.push(`<g>${specParts.join('')}</g>`);
+  }
+
+  // 2. Entidades associativas vinculadas (moldura externa abaixo das conexões para mostrar ligações do losango interno)
+  for (const entityItem of scene.linkedAssociativeEntities) {
+    chunks.push(renderEntitySvg(entityItem, palette));
+  }
+
+  // 3. Linhas e curvas de ligação Entidade <-> Relacionamento
+  for (const conn of scene.connections) {
+    if (conn.pathD) {
+      chunks.push(
+        `<path d="${conn.pathD}" fill="none" stroke="${palette.textSecondary}" stroke-width="2" />`,
+      );
+    } else if (conn.line) {
+      chunks.push(
+        `<line x1="${fmt(conn.line.x1)}" y1="${fmt(conn.line.y1)}" x2="${fmt(conn.line.x2)}" y2="${fmt(conn.line.y2)}" stroke="${palette.textSecondary}" stroke-width="2" />`,
+      );
+    }
+  }
+
+  // 4. Atributos em pirulito
+  for (const attrItem of scene.attributes) {
+    const { attribute: attr, pos, anchor, labelOnLeft, textX, suffix } = attrItem;
+    const strokeColor = attr.isIdentifier ? palette.entityStroke : palette.textSecondary;
+    const circleFill = attr.isIdentifier ? palette.entityStroke : palette.surface;
+    const dashAttr = attr.isDerived ? ' stroke-dasharray="4 3"' : '';
+    const underlineAttr = attr.isPartialKey ? ' text-decoration="underline"' : '';
+    const fontFamily = attr.isIdentifier ? FONT_MONO : FONT_SANS;
+    const fontWeight = attr.isIdentifier ? '600' : '400';
+
+    const attrParts: string[] = [
+      `<line x1="${fmt(anchor.x)}" y1="${fmt(anchor.y)}" x2="${fmt(pos.x)}" y2="${fmt(pos.y)}" stroke="${palette.textSecondary}" stroke-width="1.75"${dashAttr} />`,
+      `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${ATTRIBUTE_RADIUS}" fill="${circleFill}" stroke="${strokeColor}" stroke-width="2" />`,
+    ];
+
+    if (attr.isPartialKey && !attr.isIdentifier) {
+      attrParts.push(
+        `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${fmt(ATTRIBUTE_RADIUS * 0.45)}" fill="${palette.entityStroke}" />`,
+      );
+    }
+
+    const suffixTspan = suffix
+      ? `<tspan fill="${palette.textSecondary}" font-family="${FONT_MONO}" font-size="11">${escapeXml(suffix)}</tspan>`
+      : '';
+
+    attrParts.push(
+      `<text x="${fmt(textX)}" y="${fmt(pos.y + 4)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
+    );
+
+    chunks.push(`<g>${attrParts.join('')}</g>`);
+  }
+
+  // 5. Relacionamentos (Losangos)
+  for (const relItem of scene.relationships) {
+    const { relationship: rel, pos, outerPoints, innerPoints } = relItem;
+    const relParts: string[] = [
+      `<polygon points="${outerPoints}" fill="${palette.relationshipSoft}" stroke="${palette.relationshipStroke}" stroke-width="2.5" />`,
+    ];
+
+    if (innerPoints) {
+      relParts.push(
+        `<polygon points="${innerPoints}" fill="none" stroke="${palette.relationshipStroke}" stroke-width="1.75" />`,
+      );
+    }
+
+    relParts.push(
+      `<text x="${fmt(pos.x)}" y="${fmt(pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="14" font-weight="600">${escapeXml(rel.name)}</text>`,
+    );
+
+    chunks.push(`<g>${relParts.join('')}</g>`);
+  }
+
+  // 6. Entidades independentes
+  for (const entityItem of scene.standaloneEntities) {
+    chunks.push(renderEntitySvg(entityItem, palette));
+  }
+
+  // 7. Badges de cardinalidade e papéis acima dos nós
+  for (const conn of scene.connections) {
+    const badgeParts: string[] = [
+      `<rect x="${fmt(conn.labelPos.x - 22)}" y="${fmt(conn.labelPos.y - 10)}" width="44" height="18" rx="4" fill="${palette.badgeBg}" fill-opacity="${palette.badgeOpacity}" />`,
+      `<text x="${fmt(conn.labelPos.x)}" y="${fmt(conn.labelPos.y + 3)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_MONO}" font-size="12" font-weight="600">${escapeXml(conn.cardText)}</text>`,
+    ];
+
+    if (conn.role && conn.roleBadgeWidth !== undefined) {
+      badgeParts.push(
+        `<rect x="${fmt(conn.labelPos.x - conn.roleBadgeWidth / 2)}" y="${fmt(conn.labelPos.y + 9)}" width="${fmt(conn.roleBadgeWidth)}" height="15" rx="3" fill="${palette.badgeBg}" fill-opacity="${palette.badgeOpacity}" />`,
+        `<text x="${fmt(conn.labelPos.x)}" y="${fmt(conn.labelPos.y + 20)}" text-anchor="middle" fill="${palette.textSecondary}" font-family="${FONT_SANS}" font-size="11" font-style="italic">${escapeXml(conn.role)}</text>`,
+      );
+    }
+
+    chunks.push(`<g>${badgeParts.join('')}</g>`);
+  }
+
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${viewBox}" role="img" aria-labelledby="nexoer-diagram-title">`,
+    `<title id="nexoer-diagram-title">${escapeXml(diagram.name)}</title>`,
+    ...chunks,
+    '</svg>',
+  ].join('\n');
+
+  return {
+    svg,
+    width,
+    height,
+    viewBox,
+    backgroundColor: palette.background,
+    isEmpty: scene.bounds.isEmpty,
+  };
+}

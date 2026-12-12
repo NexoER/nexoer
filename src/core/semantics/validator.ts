@@ -93,28 +93,28 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
           suggestion: `Conecte "${entity.name}" a um relacionamento e marque o relacionamento como identificador.`,
         });
       } else {
-        const hasValidStrongOwner = identifyingRefs.some((ref) =>
+        const hasValidOwner = identifyingRefs.some((ref) =>
           ref.relationship.connections.some((conn) => {
             if (conn.entityId === entity.id) return false;
             const owner = getEntityById(diagram, conn.entityId);
             return (
-              owner?.kind === 'strong' &&
+              owner !== undefined &&
               conn.cardinality.min === '1' &&
               conn.cardinality.max === '1'
             );
           }),
         );
-        if (!hasValidStrongOwner) {
+        if (!hasValidOwner) {
           issues.push({
             id: `WEAK_ENTITY_OWNER_CARDINALITY:${entity.id}`,
             code: 'WEAK_ENTITY_OWNER_CARDINALITY',
             severity: 'warning',
             targetKind: 'entity',
             targetId: entity.id,
-            title: `Entidade fraca "${entity.name}" sem proprietária forte (1,1)`,
+            title: `Entidade fraca "${entity.name}" sem proprietária (1,1)`,
             explanation:
-              'Na notação Heuser, cada ocorrência da entidade fraca pertence a exatamente uma entidade forte proprietária, indicada por cardinalidade (1,1) na ponta da entidade forte.',
-            suggestion: `Conecte o relacionamento identificador de "${entity.name}" a uma entidade forte com cardinalidade (1,1).`,
+              'Na notação Heuser, cada ocorrência da entidade fraca pertence a exatamente uma entidade proprietária, indicada por cardinalidade (1,1) na ponta da proprietária.',
+            suggestion: `Conecte o relacionamento identificador de "${entity.name}" a uma entidade proprietária com cardinalidade (1,1).`,
           });
         }
       }
@@ -226,9 +226,10 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
   const byOwnerAndName = new Map<string, ConceptualAttribute[]>();
 
   for (const attr of diagram.attributes) {
+    const ownerEntity =
+      attr.ownerKind === 'entity' ? getEntityById(diagram, attr.ownerId) : undefined;
+
     if (attr.isIdentifier) {
-      const ownerEntity =
-        attr.ownerKind === 'entity' ? getEntityById(diagram, attr.ownerId) : undefined;
       if (attr.ownerKind !== 'entity' || ownerEntity?.kind === 'weak') {
         issues.push({
           id: `INVALID_IDENTIFIER_OWNER:${attr.id}`,
@@ -245,6 +246,37 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
               : `Desmarque "Identificador" em "${attr.name}".`,
         });
       }
+
+      if (attr.isPartialKey || attr.isOptional || attr.isMultivalued || attr.isDerived) {
+        issues.push({
+          id: `CONFLICTING_IDENTIFIER_FLAGS:${attr.id}`,
+          code: 'CONFLICTING_IDENTIFIER_FLAGS',
+          severity: 'warning',
+          targetKind: 'attribute',
+          targetId: attr.id,
+          title: `Identificador "${attr.name}" com propriedade incompatível`,
+          explanation:
+            'Um atributo identificador (●) deve ser obrigatório, monovalorado e armazenado — não pode ser opcional, multivalorado, derivado ou chave parcial ao mesmo tempo.',
+          suggestion: `Mantenha apenas "Identificador" marcado em "${attr.name}".`,
+        });
+      }
+    }
+
+    if (attr.isPartialKey && (attr.ownerKind !== 'entity' || ownerEntity?.kind !== 'weak')) {
+      issues.push({
+        id: `INVALID_PARTIAL_KEY_OWNER:${attr.id}`,
+        code: 'INVALID_PARTIAL_KEY_OWNER',
+        severity: 'warning',
+        targetKind: 'attribute',
+        targetId: attr.id,
+        title: `Chave parcial "${attr.name}" fora de entidade fraca`,
+        explanation:
+          'Na notação Heuser, chave parcial (discriminador) aplica-se apenas a atributos de entidades fracas.',
+        suggestion:
+          attr.ownerKind === 'entity'
+            ? `Marque "${attr.name}" como identificador ou altere a entidade para fraca.`
+            : `Desmarque "Chave parcial" em "${attr.name}".`,
+      });
     }
 
     const normalized = normalizeName(attr.name);

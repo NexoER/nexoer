@@ -98,17 +98,37 @@
 }
 
 .smallBtn {
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   cursor: pointer;
 }
 
 .smallBtn:hover {
   border-color: var(--color-error);
-  color: var(--color-error);
+  color: var(--color-error-text);
+}
+
+.neutralBtn {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.neutralBtn:hover {
+  border-color: var(--color-entity);
+}
+
+.multiSelectActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .emptyNote {

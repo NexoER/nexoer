@@ -3,7 +3,9 @@ import styles from './Toolbar.module.css';
 
 export interface ToolbarProps {
   readonly selection: Selection | null;
+  readonly selectedCount: number;
   readonly connectMode: boolean;
+  readonly panMode: boolean;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly snapEnabled: boolean;
@@ -13,6 +15,7 @@ export interface ToolbarProps {
   readonly onAddAttribute: () => void;
   readonly onAddSpecialization: () => void;
   readonly onToggleConnectMode: () => void;
+  readonly onTogglePanMode: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onDeleteSelected: () => void;
@@ -20,13 +23,13 @@ export interface ToolbarProps {
   readonly onZoomOut: () => void;
   readonly onZoomIn: () => void;
   readonly onResetView: () => void;
-  readonly onLoadExample: () => void;
-  readonly onNewDiagram: () => void;
 }
 
 export function Toolbar({
   selection,
+  selectedCount,
   connectMode,
+  panMode,
   canUndo,
   canRedo,
   snapEnabled,
@@ -36,6 +39,7 @@ export function Toolbar({
   onAddAttribute,
   onAddSpecialization,
   onToggleConnectMode,
+  onTogglePanMode,
   onUndo,
   onRedo,
   onDeleteSelected,
@@ -43,8 +47,6 @@ export function Toolbar({
   onZoomOut,
   onZoomIn,
   onResetView,
-  onLoadExample,
-  onNewDiagram,
 }: ToolbarProps) {
   const canAddAttribute =
     selection !== null &&
@@ -126,16 +128,25 @@ export function Toolbar({
           className={`${styles.btn} ${styles.btnDanger}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onDeleteSelected}
-          disabled={selection === null}
-          title="Remover selecionado (Delete)"
+          disabled={selectedCount === 0}
+          title="Remover selecionado(s) (Delete)"
         >
-          Remover
+          {selectedCount > 1 ? `Remover (${selectedCount})` : 'Remover'}
         </button>
       </div>
 
       <span className={styles.separator} aria-hidden="true" />
 
       <div className={styles.group}>
+        <button
+          type="button"
+          className={`${styles.btn} ${panMode ? styles.btnActive : ''}`}
+          onClick={onTogglePanMode}
+          aria-pressed={panMode}
+          title="Mover tela com botão esquerdo (ou segure Espaço / botão do meio)"
+        >
+          Mover tela
+        </button>
         <button
           type="button"
           className={`${styles.btn} ${snapEnabled ? styles.btnSnapActive : ''}`}
@@ -148,25 +159,14 @@ export function Toolbar({
         <button type="button" className={styles.btn} onClick={onZoomOut} aria-label="Reduzir zoom">
           −
         </button>
-        <span className={styles.zoomLabel} aria-label={`Zoom atual ${Math.round(zoom * 100)}%`}>
+        <output className={styles.zoomLabel} aria-label={`Zoom atual ${Math.round(zoom * 100)}%`}>
           {Math.round(zoom * 100)}%
-        </span>
+        </output>
         <button type="button" className={styles.btn} onClick={onZoomIn} aria-label="Aumentar zoom">
           +
         </button>
         <button type="button" className={styles.btn} onClick={onResetView}>
           Resetar vista
-        </button>
-      </div>
-
-      <span className={styles.separator} aria-hidden="true" />
-
-      <div className={styles.group}>
-        <button type="button" className={styles.btn} onClick={onLoadExample}>
-          Exemplo
-        </button>
-        <button type="button" className={styles.btn} onClick={onNewDiagram}>
-          Novo
         </button>
       </div>
     </nav>

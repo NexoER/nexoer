@@ -5,8 +5,9 @@ import {
   addRelationship,
   addSpecialization,
   connectEntityToRelationship,
+  updateDiagramNotes,
 } from '../commands/commands.ts';
-import { createEmptyDiagram } from '../model/diagram.ts';
+import { MAX_NOTES_LENGTH, createEmptyDiagram } from '../model/diagram.ts';
 import { deserializeDiagram, serializeDiagram } from './serializer.ts';
 
 function buildFullDiagram() {
@@ -254,5 +255,106 @@ describe('serializer', () => {
       ],
     };
     expect(deserializeDiagram(JSON.stringify(invalidAnchor)).ok).toBe(false);
+  });
+
+  it('preserva notes opcionais, aceita BOM UTF-8, serializa compacto e orienta sobre schema futuro', () => {
+    let diagram = buildFullDiagram();
+    diagram = updateDiagramNotes(diagram, '  Modelo de referência da aula 04  ');
+    diagram = addEntity(diagram, {
+      id: 'e_nota',
+      name: 'Nota',
+      position: { x: 20, y: 20 },
+      notes: 'Observação da entidade',
+    });
+
+    const compact = serializeDiagram(diagram, { pretty: false });
+    expect(compact.includes('\n')).toBe(false);
+
+    const withBom = `\uFEFF${compact}`;
+    const parsed = deserializeDiagram(withBom);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.diagram.notes).toBe('Modelo de referência da aula 04');
+      expect(parsed.diagram.entities.find((e) => e.id === 'e_nota')?.notes).toBe(
+        'Observação da entidade',
+      );
+    }
+
+    const futureVersion = { ...diagram, schemaVersion: 2 };
+    const futureRes = deserializeDiagram(JSON.stringify(futureVersion));
+    expect(futureRes.ok).toBe(false);
+    if (!futureRes.ok) {
+      expect(futureRes.error).toContain('versão mais recente');
+    }
+
+    const hugeNotes = { ...diagram, notes: 'x'.repeat(MAX_NOTES_LENGTH + 1) };
+    expect(deserializeDiagram(JSON.stringify(hugeNotes)).ok).toBe(false);
+  });
+
+  it('rejeita coordenadas extremas (1e308), nomes invisíveis/gigantes e valida cadeia profunda em tempo linear', () => {
+    const base = buildFullDiagram();
+
+    const extremePos = {
+      ...base,
+      entities: [{ ...base.entities[0]!, position: { x: 1e308, y: 0 } }],
+    };
+    expect(deserializeDiagram(JSON.stringify(extremePos)).ok).toBe(false);
+
+    const invisibleName = {
+      ...base,
+      name: '\u200B\u0000\uFEFF',
+    };
+    expect(deserializeDiagram(JSON.stringify(invisibleName)).ok).toBe(false);
+
+    const longName = {
+      ...base,
+      name: 'A'.repeat(250),
+    };
+    expect(deserializeDiagram(JSON.stringify(longName)).ok).toBe(false);
+
+    // Cadeia de 500 sub-atributos acíclicos deve validar instantaneamente em O(N)
+    let chainDiagram = createEmptyDiagram('Cadeia');
+    chainDiagram = addEntity(chainDiagram, { id: 'e_root', name: 'Root', position: { x: 0, y: 0 } });
+    const chainAttrs: {
+      id: string;
+      ownerId: string;
+      ownerKind: 'entity' | 'attribute';
+      name: string;
+      isIdentifier: boolean;
+      isPartialKey: boolean;
+      isMultivalued: boolean;
+      isDerived: boolean;
+      isOptional: boolean;
+      position: { x: number; y: number };
+    }[] = [
+      {
+        id: 'a_0',
+        ownerId: 'e_root',
+        ownerKind: 'entity',
+        name: 'n0',
+        isIdentifier: false,
+        isPartialKey: false,
+        isMultivalued: false,
+        isDerived: false,
+        isOptional: false,
+        position: { x: 10, y: 10 },
+      },
+    ];
+    for (let i = 1; i < 500; i++) {
+      chainAttrs.push({
+        id: `a_${i}`,
+        ownerId: `a_${i - 1}`,
+        ownerKind: 'attribute' as const,
+        name: `n${i}`,
+        isIdentifier: false,
+        isPartialKey: false,
+        isMultivalued: false,
+        isDerived: false,
+        isOptional: false,
+        position: { x: 10 + i, y: 10 },
+      });
+    }
+    const chainPayload = { ...chainDiagram, attributes: chainAttrs };
+    expect(deserializeDiagram(JSON.stringify(chainPayload)).ok).toBe(true);
   });
 });

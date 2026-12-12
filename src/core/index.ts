@@ -1,5 +1,6 @@
 export {
   CURRENT_SCHEMA_VERSION,
+  MAX_NOTES_LENGTH,
   createEmptyDiagram,
   createId,
   formatCardinality,
@@ -32,17 +33,21 @@ export {
   addSpecialization,
   connectEntityToRelationship,
   disconnectEntityFromRelationship,
+  expandCascadedTargets,
   moveAttribute,
   moveEntity,
   moveRelationship,
   moveSpecialization,
   removeAttribute,
   removeEntity,
+  removeNodes,
   removeRelationship,
   removeSpecialization,
   renameDiagram,
+  translateNodes,
   updateAttribute,
   updateConnection,
+  updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
@@ -51,6 +56,9 @@ export {
   type AddRelationshipInput,
   type AddSpecializationInput,
   type ConnectEntityInput,
+  type DiagramNodeKind,
+  type DiagramNodeRef,
+  type ExpandedCascadeSet,
   type UpdateAttributePatch,
   type UpdateConnectionPatch,
   type UpdateEntityPatch,
@@ -86,7 +94,40 @@ export {
   deserializeDiagram,
   serializeDiagram,
   type DeserializeResult,
+  type SerializeOptions,
 } from './io/serializer.ts';
+
+export { toSafeFilename } from './io/filename.ts';
+
+export {
+  escapeXml,
+  renderDiagramToSvgString,
+  type ExportSvgOptions,
+  type ExportSvgTheme,
+  type RenderedSvgResult,
+} from './io/svgExporter.ts';
+
+export {
+  SPEC_TOTAL_LINE_OFFSET,
+  SPEC_TOTAL_LINE_STROKE_WIDTH,
+  buildAttributeSuffix,
+  buildDiagramScene,
+  diamondPoints,
+  findNodesInBox,
+  specializationTrianglePoints,
+  type AttributeSceneItem,
+  type ConnectionSceneItem,
+  type DiagramScene,
+  type EntitySceneItem,
+  type NodePositionResolver,
+  type RelationshipSceneItem,
+  type SceneBounds,
+  type SceneNodeHit,
+  type SceneNodeKind,
+  type SelectionBox,
+  type SpecializationChildLine,
+  type SpecializationSceneItem,
+} from './geometry/scene.ts';
 
 export {
   ATTRIBUTE_RADIUS,

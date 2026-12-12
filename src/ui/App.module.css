@@ -1,4 +1,5 @@
 .shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -11,11 +12,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 10px 16px;
+  gap: 8px 14px;
+  padding: 8px 16px;
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-sm);
+  z-index: 20;
 }
 
 .brand {
@@ -50,8 +52,8 @@
 }
 
 .diagramNameInput {
-  min-width: 160px;
-  max-width: 260px;
+  min-width: 150px;
+  max-width: 240px;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -70,24 +72,156 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.themeButton {
+.autosaveStatus {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background-color: var(--bg-subtle);
+  white-space: nowrap;
+}
+
+.autosaveWarn {
+  color: var(--color-warning-text);
+  background-color: var(--color-warning-soft);
+}
+
+.menuContainer {
+  position: relative;
+}
+
+.topbarButton {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 6px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-subtle);
+  color: var(--text-primary);
   cursor: pointer;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   font-weight: 500;
+  white-space: nowrap;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.themeButton:hover {
+.topbarButton:hover:not(:disabled) {
+  border-color: var(--color-entity);
+}
+
+.topbarButton:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.topbarButtonPrimary {
+  background-color: var(--color-entity-soft);
+  border-color: var(--color-entity);
+  color: var(--color-entity);
+  font-weight: 600;
+}
+
+.dropdownMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 248px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+
+.dropdownMenuStart {
+  left: 0;
+  right: auto;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background-color: var(--bg-subtle);
+}
+
+.menuShortcut {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.menuDivider {
+  height: 1px;
+  margin: 4px 2px;
+  background-color: var(--border-subtle);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 0.84rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.bannerWarning {
+  background-color: var(--color-warning-soft);
+  color: var(--text-primary);
+  border-bottom-color: var(--color-warning);
+}
+
+.bannerError {
+  background-color: var(--color-error-soft);
+  color: var(--text-primary);
+  border-bottom-color: var(--color-error);
+}
+
+.bannerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.bannerButton {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bannerButton:hover {
   border-color: var(--color-entity);
 }
 
@@ -97,8 +231,78 @@
   display: flex;
 }
 
+.toastRegion {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  font-size: 0.84rem;
+}
+
+.toastAction {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-entity);
+  background-color: var(--color-entity-soft);
+  color: var(--color-entity);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toastClose {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.dropOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(15, 23, 42, 0.52);
+  pointer-events: none;
+}
+
+.dropCard {
+  padding: 24px 32px;
+  border-radius: var(--radius-md);
+  border: 2px dashed var(--color-entity);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 @media (max-width: 920px) {
   .studioMain {
     flex-direction: column;
+  }
+
+  .autosaveStatus {
+    display: none;
   }
 }
