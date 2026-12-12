@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   canRedo,
   canUndo,
   createEmptyDiagram,
   createHistory,
+  createId,
   pushHistory,
   redoHistory,
   undoHistory,
@@ -11,6 +12,15 @@ import {
   type HistoryState,
 } from '../core/index.ts';
 import { createStarterDiagram } from './sampleDiagram.ts';
+import {
+  AUTOSAVE_STORAGE_KEY,
+  loadAutosavedDiagram,
+  parseExternalAutosaveEvent,
+  readStoredTheme,
+  writeAutosavedDiagram,
+  writeStoredTheme,
+  type ExternalAutosaveConflict,
+} from './storage.ts';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -27,9 +37,12 @@ export interface Viewport {
   readonly zoom: number;
 }
 
+export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'unavailable' | 'paused-conflict';
+
 export const MIN_ZOOM = 0.35;
 export const MAX_ZOOM = 2.5;
 const DEFAULT_VIEWPORT: Viewport = { panX: 0, panY: 0, zoom: 1 };
+const AUTOSAVE_DEBOUNCE_MS = 400;
 
 export function clampZoom(zoom: number): number {
   if (!Number.isFinite(zoom)) return 1;
@@ -82,6 +95,7 @@ export function zoomViewportAt(
 
 export interface AppSessionState {
   readonly diagram: ConceptualDiagram;
+  readonly getLatestDiagram: () => ConceptualDiagram;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly undo: () => void;
@@ -102,26 +116,92 @@ export interface AppSessionState {
   readonly resetToEmptyDiagram: () => void;
   readonly theme: ThemeMode;
   readonly toggleTheme: () => void;
+  readonly autosaveStatus: AutosaveStatus;
+  readonly lastSavedAt: string | null;
+  readonly storageWarning: string | null;
+  readonly dismissStorageWarning: () => void;
+  readonly externalConflict: ExternalAutosaveConflict | null;
+  readonly acceptExternalConflict: () => void;
+  readonly keepCurrentTabVersion: () => void;
 }
 
 function resolveInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
-  const stored = window.localStorage.getItem('nexoer:theme');
-  if (stored === 'light' || stored === 'dark') return stored;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const stored = readStoredTheme();
+  if (stored) return stored;
+  try {
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+interface InitialSessionBootstrap {
+  readonly diagram: ConceptualDiagram;
+  readonly autosaveStatus: AutosaveStatus;
+  readonly lastSavedAt: string | null;
+  readonly storageWarning: string | null;
+}
+
+function bootstrapInitialSession(): InitialSessionBootstrap {
+  const loaded = loadAutosavedDiagram();
+  if (loaded.status === 'restored') {
+    return {
+      diagram: loaded.diagram,
+      autosaveStatus: 'saved',
+      lastSavedAt: loaded.savedAt,
+      storageWarning: null,
+    };
+  }
+  if (loaded.status === 'corrupt') {
+    return {
+      diagram: createStarterDiagram(),
+      autosaveStatus: 'idle',
+      lastSavedAt: null,
+      storageWarning: loaded.warning,
+    };
+  }
+  if (loaded.status === 'unavailable') {
+    return {
+      diagram: createStarterDiagram(),
+      autosaveStatus: 'unavailable',
+      lastSavedAt: null,
+      storageWarning:
+        'O armazenamento local do navegador está bloqueado. Suas alterações não serão salvas automaticamente — use "Salvar" para baixar o arquivo .nexoer.json.',
+    };
+  }
+  return {
+    diagram: createStarterDiagram(),
+    autosaveStatus: 'idle',
+    lastSavedAt: null,
+    storageWarning: null,
+  };
 }
 
 /**
- * Estado principal da camada de aplicação com histórico undo/redo, seleção segura e viewport.
+ * Estado principal da camada de aplicação com histórico undo/redo, auto-save resiliente, seleção segura e viewport.
  */
 export function useAppSession(): AppSessionState {
+  const [bootstrap] = useState<InitialSessionBootstrap>(bootstrapInitialSession);
   const [history, setHistory] = useState<HistoryState<ConceptualDiagram>>(() =>
-    createHistory(createStarterDiagram()),
+    createHistory(bootstrap.diagram),
   );
   const [selection, setSelection] = useState<Selection | null>(null);
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
   const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
   const [theme, setTheme] = useState<ThemeMode>(resolveInitialTheme);
+
+  const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>(bootstrap.autosaveStatus);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(bootstrap.lastSavedAt);
+  const [storageWarning, setStorageWarning] = useState<string | null>(bootstrap.storageWarning);
+  const [externalConflict, setExternalConflict] = useState<ExternalAutosaveConflict | null>(null);
+
+  const tabIdRef = useRef<string>(createId('tab'));
+  const latestDiagramRef = useRef<ConceptualDiagram>(history.present);
+  const hasDirtyChangeRef = useRef<boolean>(false);
+  const pendingSaveRef = useRef<ConceptualDiagram | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const conflictPausedRef = useRef<boolean>(false);
 
   const effectiveSelection = selectionExists(history.present, selection) ? selection : null;
 
@@ -133,19 +213,127 @@ export function useAppSession(): AppSessionState {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    window.localStorage.setItem('nexoer:theme', theme);
+    writeStoredTheme(theme);
   }, [theme]);
 
+  const flushDiagramNow = useCallback((targetDiagram: ConceptualDiagram) => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingSaveRef.current = null;
+
+    const result = writeAutosavedDiagram(targetDiagram, tabIdRef.current);
+    if (result.ok) {
+      setAutosaveStatus('saved');
+      setLastSavedAt(result.savedAt);
+    } else if (result.reason === 'quota') {
+      setAutosaveStatus('unavailable');
+      setStorageWarning(
+        'O espaço local do navegador ficou cheio. Use "Salvar" para baixar o arquivo .nexoer.json com segurança.',
+      );
+    } else {
+      setAutosaveStatus('unavailable');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasDirtyChangeRef.current || conflictPausedRef.current) {
+      return;
+    }
+
+    pendingSaveRef.current = history.present;
+    setAutosaveStatus('saving');
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+
+    saveTimerRef.current = window.setTimeout(() => {
+      const toPersist = pendingSaveRef.current;
+      if (toPersist && !conflictPausedRef.current) {
+        flushDiagramNow(toPersist);
+      }
+    }, AUTOSAVE_DEBOUNCE_MS);
+
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [flushDiagramNow, history.present]);
+
+  useEffect(() => {
+    const flushIfPending = () => {
+      const pending = pendingSaveRef.current;
+      if (pending && !conflictPausedRef.current) {
+        writeAutosavedDiagram(pending, tabIdRef.current);
+        pendingSaveRef.current = null;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushIfPending();
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== AUTOSAVE_STORAGE_KEY) return;
+      const incoming = parseExternalAutosaveEvent(event.newValue, tabIdRef.current);
+      if (!incoming) return;
+
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      pendingSaveRef.current = null;
+      conflictPausedRef.current = true;
+      setExternalConflict(incoming);
+      setAutosaveStatus('paused-conflict');
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', flushIfPending);
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', flushIfPending);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const getLatestDiagram = useCallback(() => latestDiagramRef.current, []);
+
   const dispatch = useCallback((updater: (current: ConceptualDiagram) => ConceptualDiagram) => {
-    setHistory((prev) => pushHistory(prev, updater(prev.present)));
+    hasDirtyChangeRef.current = true;
+    const optimistic = updater(latestDiagramRef.current);
+    latestDiagramRef.current = optimistic;
+    setHistory((prev) => {
+      const next = pushHistory(prev, updater(prev.present));
+      latestDiagramRef.current = next.present;
+      return next;
+    });
   }, []);
 
   const undo = useCallback(() => {
-    setHistory((prev) => undoHistory(prev));
+    hasDirtyChangeRef.current = true;
+    setHistory((prev) => {
+      const next = undoHistory(prev);
+      latestDiagramRef.current = next.present;
+      return next;
+    });
   }, []);
 
   const redo = useCallback(() => {
-    setHistory((prev) => redoHistory(prev));
+    hasDirtyChangeRef.current = true;
+    setHistory((prev) => {
+      const next = redoHistory(prev);
+      latestDiagramRef.current = next.present;
+      return next;
+    });
   }, []);
 
   const clearSelection = useCallback(() => {
@@ -179,14 +367,19 @@ export function useAppSession(): AppSessionState {
     setSnapEnabled((prev) => !prev);
   }, []);
 
-  const loadDiagram = useCallback((next: ConceptualDiagram) => {
-    setHistory((prev) => pushHistory(prev, next));
+  const loadDiagram = useCallback((nextDiagram: ConceptualDiagram) => {
+    hasDirtyChangeRef.current = true;
+    latestDiagramRef.current = nextDiagram;
+    setHistory((prev) => pushHistory(prev, nextDiagram));
     setSelection(null);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
 
   const resetToEmptyDiagram = useCallback(() => {
-    setHistory((prev) => pushHistory(prev, createEmptyDiagram()));
+    hasDirtyChangeRef.current = true;
+    const empty = createEmptyDiagram();
+    latestDiagramRef.current = empty;
+    setHistory((prev) => pushHistory(prev, empty));
     setSelection(null);
     setViewport(DEFAULT_VIEWPORT);
   }, []);
@@ -195,8 +388,34 @@ export function useAppSession(): AppSessionState {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
 
+  const dismissStorageWarning = useCallback(() => {
+    setStorageWarning(null);
+  }, []);
+
+  const acceptExternalConflict = useCallback(() => {
+    if (!externalConflict) return;
+    conflictPausedRef.current = false;
+    hasDirtyChangeRef.current = false;
+    const incoming = externalConflict.diagram;
+    const savedAt = externalConflict.savedAt;
+    latestDiagramRef.current = incoming;
+    setHistory((prev) => pushHistory(prev, incoming));
+    setSelection(null);
+    setExternalConflict(null);
+    setAutosaveStatus('saved');
+    setLastSavedAt(savedAt);
+  }, [externalConflict]);
+
+  const keepCurrentTabVersion = useCallback(() => {
+    conflictPausedRef.current = false;
+    hasDirtyChangeRef.current = true;
+    setExternalConflict(null);
+    flushDiagramNow(latestDiagramRef.current);
+  }, [flushDiagramNow]);
+
   return {
     diagram: history.present,
+    getLatestDiagram,
     canUndo: canUndo(history),
     canRedo: canRedo(history),
     undo,
@@ -217,5 +436,12 @@ export function useAppSession(): AppSessionState {
     resetToEmptyDiagram,
     theme,
     toggleTheme,
+    autosaveStatus,
+    lastSavedAt,
+    storageWarning,
+    dismissStorageWarning,
+    externalConflict,
+    acceptExternalConflict,
+    keepCurrentTabVersion,
   };
 }
