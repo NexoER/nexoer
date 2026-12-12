@@ -1,4 +1,4 @@
-import { useEffect, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
 
 export interface DraftTextInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
@@ -22,6 +22,7 @@ export function DraftTextInput({
   ...rest
 }: DraftTextInputProps) {
   const [draft, setDraft] = useState(value);
+  const skipBlurCommitRef = useRef(false);
 
   useEffect(() => {
     setDraft(value);
@@ -44,6 +45,7 @@ export function DraftTextInput({
     if (event.key === 'Enter') {
       event.preventDefault();
       commitDraft();
+      skipBlurCommitRef.current = true;
       event.currentTarget.blur();
       return;
     }
@@ -51,6 +53,7 @@ export function DraftTextInput({
     if (event.key === 'Escape') {
       event.preventDefault();
       setDraft(value);
+      skipBlurCommitRef.current = true;
       event.currentTarget.blur();
       return;
     }
@@ -65,7 +68,11 @@ export function DraftTextInput({
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={(event) => {
-        commitDraft();
+        if (skipBlurCommitRef.current) {
+          skipBlurCommitRef.current = false;
+        } else {
+          commitDraft();
+        }
         onBlur?.(event);
       }}
       onKeyDown={handleKeyDown}

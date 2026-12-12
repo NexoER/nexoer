@@ -14,12 +14,12 @@
   cursor: grab;
 }
 
-.svgPanning {
-  cursor: grabbing;
-}
-
 .svgConnectMode {
   cursor: crosshair;
+}
+
+.svgPanning {
+  cursor: grabbing;
 }
 
 .nodeGroup {

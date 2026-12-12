@@ -362,7 +362,7 @@ export function App() {
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
-            resetKey={diagram.id}
+            resetKey={`${diagram.id}:${diagram.updatedAt}`}
             value={diagram.name}
             onCommit={(name) => dispatch((current) => renameDiagram(current, name))}
           />

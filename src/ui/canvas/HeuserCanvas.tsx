@@ -64,6 +64,7 @@ interface PanState {
   readonly lastClientX: number;
   readonly lastClientY: number;
   readonly moved: boolean;
+  readonly clearOnClick: boolean;
 }
 
 const ENTITY_KIND_LABELS: Record<EntityKind, string> = {
@@ -327,6 +328,7 @@ export function HeuserCanvas({
         lastClientX: event.clientX,
         lastClientY: event.clientY,
         moved: false,
+        clearOnClick: false,
       });
       return;
     }
@@ -340,6 +342,7 @@ export function HeuserCanvas({
       lastClientX: event.clientX,
       lastClientY: event.clientY,
       moved: false,
+      clearOnClick: true,
     });
   };
 
@@ -351,6 +354,10 @@ export function HeuserCanvas({
   ) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+
+    if (document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur();
+    }
 
     if (connectMode && (kind === 'entity' || kind === 'relationship')) {
       onConnectClick(kind, id);
@@ -424,7 +431,7 @@ export function HeuserCanvas({
     }
 
     if (panState && event.pointerId === panState.pointerId) {
-      if (!panState.moved && !connectMode) {
+      if (panState.clearOnClick && !panState.moved && !connectMode) {
         onSelect(null);
       }
       setPanState(null);
@@ -568,6 +575,75 @@ export function HeuserCanvas({
     );
   };
 
+  const connectionRenderItems: {
+    readonly id: string;
+    readonly pathD?: string;
+    readonly line?: { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
+    readonly labelPos: Position;
+    readonly cardText: string;
+    readonly role?: string;
+  }[] = [];
+
+  for (const rel of diagram.relationships) {
+    const relPos = getNodePos('relationship', rel.id, rel.position);
+    const relWidth = getRelationshipWidth(rel.name);
+    const grouped = new Map<string, (typeof rel.connections)[number][]>();
+    for (const conn of rel.connections) {
+      const list = grouped.get(conn.entityId) ?? [];
+      list.push(conn);
+      grouped.set(conn.entityId, list);
+    }
+
+    for (const conn of rel.connections) {
+      const entity = entityMap.get(conn.entityId);
+      if (!entity) continue;
+      const entityBox = getEntityRenderBox(entity);
+      const siblings = grouped.get(conn.entityId) ?? [conn];
+      const cardText = formatCardinality(conn.cardinality);
+
+      if (siblings.length > 1) {
+        const index = siblings.findIndex((item) => item.id === conn.id);
+        const loop = getSelfLoopPoints(entityBox.pos, relPos, index, siblings.length, {
+          entityWidth: entityBox.width,
+          entityHeight: entityBox.height,
+          relWidth,
+          entityAnchor: conn.entityAnchor,
+          relationshipAnchor: conn.relationshipAnchor,
+        });
+        connectionRenderItems.push({
+          id: conn.id,
+          pathD: `M ${loop.start.x} ${loop.start.y} Q ${loop.control.x} ${loop.control.y} ${loop.end.x} ${loop.end.y}`,
+          labelPos: loop.labelPos,
+          cardText,
+          ...(conn.role ? { role: conn.role } : {}),
+        });
+      } else {
+        const start = getRectAnchorSide(
+          entityBox.pos,
+          entityBox.width,
+          entityBox.height,
+          conn.entityAnchor,
+          relPos,
+        );
+        const end = getDiamondAnchorSide(
+          relPos,
+          relWidth,
+          RELATIONSHIP_HEIGHT,
+          conn.relationshipAnchor,
+          entityBox.pos,
+        );
+        const labelPos = getCardinalityLabelPosition(end, start);
+        connectionRenderItems.push({
+          id: conn.id,
+          line: { x1: start.x, y1: start.y, x2: end.x, y2: end.y },
+          labelPos,
+          cardText,
+          ...(conn.role ? { role: conn.role } : {}),
+        });
+      }
+    }
+  }
+
   return (
     <div className={`${styles.canvasWrapper} dot-grid-bg`}>
       <svg
@@ -706,153 +782,28 @@ export function HeuserCanvas({
             );
           })}
 
-          {/* 2. Ligações Entidade <-> Relacionamento */}
-          {diagram.relationships.map((rel) => {
-            const relPos = getNodePos('relationship', rel.id, rel.position);
-            const relWidth = getRelationshipWidth(rel.name);
-            const grouped = new Map<string, (typeof rel.connections)[number][]>();
-            for (const conn of rel.connections) {
-              const list = grouped.get(conn.entityId) ?? [];
-              list.push(conn);
-              grouped.set(conn.entityId, list);
-            }
-
-            return rel.connections.map((conn) => {
-              const entity = entityMap.get(conn.entityId);
-              if (!entity) return null;
-              const entityBox = getEntityRenderBox(entity);
-              const siblings = grouped.get(conn.entityId) ?? [conn];
-              const cardText = formatCardinality(conn.cardinality);
-
-              if (siblings.length > 1) {
-                const index = siblings.findIndex((item) => item.id === conn.id);
-                const loop = getSelfLoopPoints(entityBox.pos, relPos, index, siblings.length);
-                return (
-                  <g key={conn.id}>
-                    <path
-                      d={`M ${loop.start.x} ${loop.start.y} Q ${loop.control.x} ${loop.control.y} ${loop.end.x} ${loop.end.y}`}
-                      fill="none"
-                      stroke="var(--text-secondary)"
-                      strokeWidth={2}
-                    />
-                    <rect
-                      x={loop.labelPos.x - 22}
-                      y={loop.labelPos.y - 10}
-                      width={44}
-                      height={18}
-                      rx={4}
-                      className={styles.cardinalityBadgeBg}
-                    />
-                    <text
-                      x={loop.labelPos.x}
-                      y={loop.labelPos.y + 3}
-                      textAnchor="middle"
-                      fill="var(--text-primary)"
-                      fontFamily="var(--font-mono)"
-                      fontSize="12"
-                      fontWeight="600"
-                    >
-                      {cardText}
-                    </text>
-                    {conn.role && (
-                      <>
-                        <rect
-                          x={loop.labelPos.x - Math.max(24, conn.role.length * 4)}
-                          y={loop.labelPos.y + 9}
-                          width={Math.max(48, conn.role.length * 8)}
-                          height={15}
-                          rx={3}
-                          className={styles.cardinalityBadgeBg}
-                        />
-                        <text
-                          x={loop.labelPos.x}
-                          y={loop.labelPos.y + 20}
-                          textAnchor="middle"
-                          fill="var(--text-secondary)"
-                          fontFamily="var(--font-sans)"
-                          fontSize="11"
-                          fontStyle="italic"
-                        >
-                          {conn.role}
-                        </text>
-                      </>
-                    )}
-                  </g>
-                );
-              }
-
-              const start = getRectAnchorSide(
-                entityBox.pos,
-                entityBox.width,
-                entityBox.height,
-                conn.entityAnchor,
-                relPos,
-              );
-              const end = getDiamondAnchorSide(
-                relPos,
-                relWidth,
-                RELATIONSHIP_HEIGHT,
-                conn.relationshipAnchor,
-                entityBox.pos,
-              );
-              const labelPos = getCardinalityLabelPosition(relPos, start);
-
-              return (
-                <g key={conn.id}>
-                  <line
-                    x1={start.x}
-                    y1={start.y}
-                    x2={end.x}
-                    y2={end.y}
-                    stroke="var(--text-secondary)"
-                    strokeWidth={2}
-                  />
-                  <rect
-                    x={labelPos.x - 22}
-                    y={labelPos.y - 10}
-                    width={44}
-                    height={18}
-                    rx={4}
-                    className={styles.cardinalityBadgeBg}
-                  />
-                  <text
-                    x={labelPos.x}
-                    y={labelPos.y + 3}
-                    textAnchor="middle"
-                    fill="var(--text-primary)"
-                    fontFamily="var(--font-mono)"
-                    fontSize="12"
-                    fontWeight="600"
-                  >
-                    {cardText}
-                  </text>
-                  {conn.role && (
-                    <>
-                      <rect
-                        x={labelPos.x - Math.max(24, conn.role.length * 4)}
-                        y={labelPos.y + 9}
-                        width={Math.max(48, conn.role.length * 8)}
-                        height={15}
-                        rx={3}
-                        className={styles.cardinalityBadgeBg}
-                      />
-                      <text
-                        x={labelPos.x}
-                        y={labelPos.y + 20}
-                        textAnchor="middle"
-                        fill="var(--text-secondary)"
-                        fontFamily="var(--font-sans)"
-                        fontSize="11"
-                        fontStyle="italic"
-                      >
-                        {conn.role}
-                      </text>
-                    </>
-                  )}
-                </g>
-              );
-            });
-          })}
+          {/* 2. Linhas e curvas de ligação Entidade <-> Relacionamento */}
+          {connectionRenderItems.map((item) =>
+            item.pathD ? (
+              <path
+                key={item.id}
+                d={item.pathD}
+                fill="none"
+                stroke="var(--text-secondary)"
+                strokeWidth={2}
+              />
+            ) : item.line ? (
+              <line
+                key={item.id}
+                x1={item.line.x1}
+                y1={item.line.y1}
+                x2={item.line.x2}
+                y2={item.line.y2}
+                stroke="var(--text-secondary)"
+                strokeWidth={2}
+              />
+            ) : null,
+          )}
 
           {/* 3. Entidades associativas vinculadas (moldura externa envolvendo o losango na notação Heuser) */}
           {linkedAssociativeEntities.map((entity) => renderEntityBox(entity))}
@@ -1021,6 +972,54 @@ export function HeuserCanvas({
 
           {/* 6. Entidades independentes (Forte, Fraca ou Associativa ainda sem relacionamento) */}
           {standaloneEntities.map((entity) => renderEntityBox(entity))}
+
+          {/* 7. Badges de cardinalidade e papéis acima dos nós (evita sobreposição oculta) */}
+          {connectionRenderItems.map((item) => (
+            <g key={`label_${item.id}`} pointerEvents="none">
+              <rect
+                x={item.labelPos.x - 22}
+                y={item.labelPos.y - 10}
+                width={44}
+                height={18}
+                rx={4}
+                className={styles.cardinalityBadgeBg}
+              />
+              <text
+                x={item.labelPos.x}
+                y={item.labelPos.y + 3}
+                textAnchor="middle"
+                fill="var(--text-primary)"
+                fontFamily="var(--font-mono)"
+                fontSize="12"
+                fontWeight="600"
+              >
+                {item.cardText}
+              </text>
+              {item.role && (
+                <>
+                  <rect
+                    x={item.labelPos.x - Math.max(24, item.role.length * 4)}
+                    y={item.labelPos.y + 9}
+                    width={Math.max(48, item.role.length * 8)}
+                    height={15}
+                    rx={3}
+                    className={styles.cardinalityBadgeBg}
+                  />
+                  <text
+                    x={item.labelPos.x}
+                    y={item.labelPos.y + 20}
+                    textAnchor="middle"
+                    fill="var(--text-secondary)"
+                    fontFamily="var(--font-sans)"
+                    fontSize="11"
+                    fontStyle="italic"
+                  >
+                    {item.role}
+                  </text>
+                </>
+              )}
+            </g>
+          ))}
         </g>
       </svg>
 

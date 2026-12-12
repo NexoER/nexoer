@@ -227,6 +227,16 @@ export function updateEntity(
     ...(rawAssociated !== undefined ? { associatedRelationshipId: rawAssociated } : {}),
   };
 
+  if (
+    updated.name === current.name &&
+    updated.kind === current.kind &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y &&
+    updated.associatedRelationshipId === current.associatedRelationshipId
+  ) {
+    return diagram;
+  }
+
   return {
     ...diagram,
     entities: diagram.entities.map((entity, i) => (i === index ? updated : entity)),
@@ -381,6 +391,19 @@ export function updateAttribute(
     position: patch.position ?? current.position,
   };
 
+  if (
+    updated.name === current.name &&
+    updated.isIdentifier === current.isIdentifier &&
+    updated.isPartialKey === current.isPartialKey &&
+    updated.isMultivalued === current.isMultivalued &&
+    updated.isDerived === current.isDerived &&
+    updated.isOptional === current.isOptional &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y
+  ) {
+    return diagram;
+  }
+
   return {
     ...diagram,
     attributes: diagram.attributes.map((attr, i) => (i === index ? updated : attr)),
@@ -474,6 +497,15 @@ export function updateRelationship(
     identifying: patch.identifying ?? current.identifying,
     position: patch.position ?? current.position,
   };
+
+  if (
+    updated.name === current.name &&
+    updated.identifying === current.identifying &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y
+  ) {
+    return diagram;
+  }
 
   return {
     ...diagram,
@@ -642,6 +674,16 @@ export function updateConnection(
       : {}),
   };
 
+  if (
+    updatedConn.cardinality.min === current.cardinality.min &&
+    updatedConn.cardinality.max === current.cardinality.max &&
+    updatedConn.role === current.role &&
+    updatedConn.entityAnchor === current.entityAnchor &&
+    updatedConn.relationshipAnchor === current.relationshipAnchor
+  ) {
+    return diagram;
+  }
+
   const updatedRel: ConceptualRelationship = {
     ...rel,
     connections: rel.connections.map((conn, i) => (i === connIndex ? updatedConn : conn)),
@@ -745,6 +787,21 @@ export function updateSpecialization(
     disjoint: patch.disjoint ?? current.disjoint,
     position: patch.position ?? current.position,
   };
+
+  const sameChildren =
+    updated.childEntityIds.length === current.childEntityIds.length &&
+    updated.childEntityIds.every((id, i) => id === current.childEntityIds[i]);
+
+  if (
+    updated.parentEntityId === current.parentEntityId &&
+    sameChildren &&
+    updated.total === current.total &&
+    updated.disjoint === current.disjoint &&
+    updated.position.x === current.position.x &&
+    updated.position.y === current.position.y
+  ) {
+    return diagram;
+  }
 
   return {
     ...diagram,

@@ -109,4 +109,5 @@ export {
   snapPosition,
   snapToGrid,
   type SelfLoopGeometry,
+  type SelfLoopOptions,
 } from './geometry/layout.ts';

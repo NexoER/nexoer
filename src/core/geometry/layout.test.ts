@@ -111,5 +111,22 @@ describe('geometry layout', () => {
     expect(getDiamondAnchorSide(center, 128, 80, 'bottom', farLeft)).toEqual({ x: 100, y: 140 });
     expect(getDiamondAnchorSide(center, 128, 80, 'right', farLeft)).toEqual({ x: 164, y: 100 });
     expect(getDiamondAnchorSide(center, 128, 80, 'auto', farLeft)).toEqual({ x: 36, y: 100 });
+
+    // Auto-relacionamento respeita dimensões reais e âncoras manuais
+    const customLoop = getSelfLoopPoints(
+      { x: 100, y: 200 },
+      { x: 400, y: 200 },
+      0,
+      2,
+      {
+        entityWidth: 220,
+        entityHeight: 80,
+        relWidth: 180,
+        entityAnchor: 'top',
+        relationshipAnchor: 'bottom',
+      },
+    );
+    expect(customLoop.start).toEqual({ x: 100, y: 160 });
+    expect(customLoop.end).toEqual({ x: 400, y: 240 });
   });
 });

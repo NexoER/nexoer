@@ -117,7 +117,7 @@ export function QuickEditBar({
               <span className={styles.label}>Nome da entidade</span>
               <DraftTextInput
                 className={styles.input}
-                resetKey={selectedEntity.id}
+                resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
                 value={selectedEntity.name}
                 onCommit={(name) => onUpdateEntity(selectedEntity.id, { name })}
               />
@@ -168,7 +168,7 @@ export function QuickEditBar({
               <span className={styles.label}>Nome do atributo</span>
               <DraftTextInput
                 className={styles.input}
-                resetKey={selectedAttribute.id}
+                resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
                 value={selectedAttribute.name}
                 onCommit={(name) => onUpdateAttribute(selectedAttribute.id, { name })}
               />
@@ -177,12 +177,12 @@ export function QuickEditBar({
             {isEntityAttribute && (
               <>
                 <label
-                  className={`${styles.checkboxRow} ${!canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
+                  className={`${styles.checkboxRow} ${!canUseIdentifier && !selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
                 >
                   <input
                     type="checkbox"
                     checked={selectedAttribute.isIdentifier}
-                    disabled={!canUseIdentifier}
+                    disabled={!canUseIdentifier && !selectedAttribute.isIdentifier}
                     onChange={(e) =>
                       onUpdateAttribute(selectedAttribute.id, { isIdentifier: e.target.checked })
                     }
@@ -193,12 +193,12 @@ export function QuickEditBar({
                 </label>
 
                 <label
-                  className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
+                  className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
                 >
                   <input
                     type="checkbox"
                     checked={selectedAttribute.isPartialKey}
-                    disabled={selectedAttribute.isIdentifier}
+                    disabled={selectedAttribute.isIdentifier && canUseIdentifier}
                     onChange={(e) =>
                       onUpdateAttribute(selectedAttribute.id, { isPartialKey: e.target.checked })
                     }
@@ -220,12 +220,12 @@ export function QuickEditBar({
             </label>
 
             <label
-              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
+              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
             >
               <input
                 type="checkbox"
                 checked={selectedAttribute.isOptional}
-                disabled={selectedAttribute.isIdentifier}
+                disabled={selectedAttribute.isIdentifier && canUseIdentifier}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isOptional: e.target.checked })
                 }
@@ -234,12 +234,12 @@ export function QuickEditBar({
             </label>
 
             <label
-              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier ? styles.checkboxRowDisabled : ''}`}
+              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
             >
               <input
                 type="checkbox"
                 checked={selectedAttribute.isDerived}
-                disabled={selectedAttribute.isIdentifier}
+                disabled={selectedAttribute.isIdentifier && canUseIdentifier}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isDerived: e.target.checked })
                 }
@@ -255,7 +255,7 @@ export function QuickEditBar({
               <span className={styles.label}>Nome do relacionamento</span>
               <DraftTextInput
                 className={styles.input}
-                resetKey={selectedRelationship.id}
+                resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
                 value={selectedRelationship.name}
                 onCommit={(name) => onUpdateRelationship(selectedRelationship.id, { name })}
               />
@@ -321,7 +321,7 @@ export function QuickEditBar({
                       <span className={styles.label}>Papel (opcional)</span>
                       <DraftTextInput
                         className={styles.input}
-                        resetKey={conn.id}
+                        resetKey={`${conn.id}:${diagram.updatedAt}`}
                         allowEmpty
                         placeholder="ex.: gestor"
                         value={conn.role ?? ''}

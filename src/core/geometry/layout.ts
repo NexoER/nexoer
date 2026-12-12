@@ -15,6 +15,15 @@ export interface SelfLoopGeometry {
   readonly labelPos: Position;
 }
 
+export interface SelfLoopOptions {
+  readonly entityWidth?: number;
+  readonly entityHeight?: number;
+  readonly relWidth?: number;
+  readonly relHeight?: number;
+  readonly entityAnchor?: AnchorSide;
+  readonly relationshipAnchor?: AnchorSide;
+}
+
 /**
  * Alinha uma coordenada numérica ao múltiplo mais próximo da grade, evitando `-0`.
  */
@@ -177,7 +186,13 @@ export function getSelfLoopPoints(
   relCenter: Position,
   index: number,
   total: number,
+  options: SelfLoopOptions = {},
 ): SelfLoopGeometry {
+  const entW = options.entityWidth ?? ENTITY_WIDTH;
+  const entH = options.entityHeight ?? ENTITY_HEIGHT;
+  const relW = options.relWidth ?? RELATIONSHIP_WIDTH;
+  const relH = options.relHeight ?? RELATIONSHIP_HEIGHT;
+
   const vx = relCenter.x - entityCenter.x;
   const vy = relCenter.y - entityCenter.y;
   const len = Math.hypot(vx, vy);
@@ -198,8 +213,8 @@ export function getSelfLoopPoints(
     y: entityCenter.y + ny * anchorPull,
   };
 
-  const start = getRectAnchor(entityCenter, ENTITY_WIDTH, ENTITY_HEIGHT, startTarget);
-  const end = getDiamondAnchor(relCenter, RELATIONSHIP_WIDTH, RELATIONSHIP_HEIGHT, endTarget);
+  const start = getRectAnchorSide(entityCenter, entW, entH, options.entityAnchor, startTarget);
+  const end = getDiamondAnchorSide(relCenter, relW, relH, options.relationshipAnchor, endTarget);
 
   const midX = (start.x + end.x) / 2;
   const midY = (start.y + end.y) / 2;

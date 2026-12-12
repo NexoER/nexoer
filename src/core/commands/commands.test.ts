@@ -352,5 +352,12 @@ describe('commands', () => {
     );
     expect(diagram.relationships[0]?.connections[0]?.entityAnchor).toBeUndefined();
     expect(diagram.relationships[0]?.connections[0]?.relationshipAnchor).toBe('bottom');
+
+    // No-op em updates com valores idênticos retorna a mesma referência (não polui Undo)
+    expect(updateEntity(diagram, 'e_1', { name: 'Cliente' }, T1)).toBe(diagram);
+    expect(updateRelationship(diagram, 'r_1', { name: 'Faz' }, T1)).toBe(diagram);
+    expect(updateConnection(diagram, 'r_1', 'c_1', { relationshipAnchor: 'bottom' }, T1)).toBe(
+      diagram,
+    );
   });
 });
