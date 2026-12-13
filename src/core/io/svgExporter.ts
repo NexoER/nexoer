@@ -257,9 +257,9 @@ export function renderDiagramToSvgString(
     }
   }
 
-  // 4. Atributos em pirulito
+  // 4. Atributos em pirulito / escadinha ortogonal
   for (const attrItem of scene.attributes) {
-    const { attribute: attr, pos, anchor, labelOnLeft, textX, suffix } = attrItem;
+    const { attribute: attr, pos, stemPoints, labelOnLeft, textX, textY, suffix } = attrItem;
     const strokeColor = attr.isIdentifier ? palette.entityStroke : palette.textSecondary;
     const circleFill = attr.isIdentifier ? palette.entityStroke : palette.surface;
     const dashAttr = attr.isDerived ? ' stroke-dasharray="4 3"' : '';
@@ -268,7 +268,7 @@ export function renderDiagramToSvgString(
     const fontWeight = attr.isIdentifier ? '600' : '400';
 
     const attrParts: string[] = [
-      `<line x1="${fmt(anchor.x)}" y1="${fmt(anchor.y)}" x2="${fmt(pos.x)}" y2="${fmt(pos.y)}" stroke="${palette.textSecondary}" stroke-width="1.75"${dashAttr} />`,
+      `<polyline points="${stemPoints}" fill="none" stroke="${palette.textSecondary}" stroke-width="1.75" stroke-linejoin="round"${dashAttr} />`,
       `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${ATTRIBUTE_RADIUS}" fill="${circleFill}" stroke="${strokeColor}" stroke-width="2" />`,
     ];
 
@@ -283,7 +283,7 @@ export function renderDiagramToSvgString(
       : '';
 
     attrParts.push(
-      `<text x="${fmt(textX)}" y="${fmt(pos.y + 4)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
+      `<text x="${fmt(textX)}" y="${fmt(textY)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
     );
 
     chunks.push(`<g>${attrParts.join('')}</g>`);

@@ -193,4 +193,46 @@ describe('buildDiagramScene', () => {
     expect(truncated).toHaveLength(24);
     expect(truncated[23]?.endsWith('…')).toBe(true);
   });
+
+  it('gera hastes ortogonais em L acima da entidade e garfo ortogonal para atributos compostos', () => {
+    let diagram = createEmptyDiagram('Escadinha');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 160, y: 180 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_id',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'id',
+      isIdentifier: true,
+      position: { x: 112, y: 100 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_end',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'endereco',
+      position: { x: 124, y: 124 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_rua',
+      ownerId: 'a_end',
+      ownerKind: 'attribute',
+      name: 'rua',
+      position: { x: 240, y: 112 },
+    });
+
+    const scene = buildDiagramScene(diagram);
+    const idItem = scene.attributes.find((a) => a.attribute.id === 'a_id')!;
+    const endItem = scene.attributes.find((a) => a.attribute.id === 'a_end')!;
+    const ruaItem = scene.attributes.find((a) => a.attribute.id === 'a_rua')!;
+
+    // Haste em L com 3 vértices (topo -> cotovelo -> bolinha) e rótulo sempre à direita (┌─● id)
+    expect(idItem.stemPoints.split(' ')).toHaveLength(3);
+    expect(idItem.anchor.y).toBe(150);
+    expect(idItem.labelOnLeft).toBe(false);
+
+    // Atributo composto eleva o rótulo acima do galho horizontal (textY < pos.y)
+    expect(endItem.textY).toBeLessThan(endItem.pos.y);
+    // Sub-atributo usa garfo ortogonal de 4 pontos
+    expect(ruaItem.stemPoints.split(' ')).toHaveLength(4);
+  });
 });

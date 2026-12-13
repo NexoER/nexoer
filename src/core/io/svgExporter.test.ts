@@ -159,5 +159,8 @@ describe('svgExporter', () => {
     const { svg } = renderDiagramToSvgString(diagram, { theme: 'light' });
     expect(svg).toContain('😀');
     expect(svg).not.toContain('\uD800');
+    // Atributos renderizam via <polyline> com hastes ortogonais
+    const richBw = renderDiagramToSvgString(buildRichDiagram(), { theme: 'bw' });
+    expect(richBw.svg).toContain('<polyline points="');
   });
 });

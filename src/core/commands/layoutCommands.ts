@@ -1,9 +1,8 @@
 import {
   ATTRIBUTE_RADIUS,
   SPECIALIZATION_SIZE,
-  snapToGrid,
 } from '../geometry/layout.ts';
-import { buildDiagramScene } from '../geometry/scene.ts';
+import { buildAttributeSuffix, buildDiagramScene } from '../geometry/scene.ts';
 import {
   getAttributesOf,
   type ConceptualAttribute,
@@ -333,9 +332,18 @@ export function autoArrangeAttributes(
     ownerHeight = encapsulatingAssoc ? encapsulatingAssoc.height : relBox.height;
   }
 
-  // Conta conexões entrando pela esquerda vs direita para escolher o lado mais livre
-  let leftBusy = 0;
-  let rightBusy = 0;
+  // Verifica se o corredor superior ou inferior já está ocupado por ligações/especializações
+  let topBusy = 0;
+  let bottomBusy = 0;
+  const checkVerticalCorridor = (target: Position) => {
+    if (Math.abs(target.x - ownerPos.x) >= ownerWidth * 0.85) return;
+    if (target.y < ownerPos.y - ownerHeight / 2 - 10) {
+      topBusy += 1;
+    } else if (target.y > ownerPos.y + ownerHeight / 2 + 10) {
+      bottomBusy += 1;
+    }
+  };
+
   for (const rel of diagram.relationships) {
     if (
       ownerKind === 'entity' &&
@@ -344,27 +352,29 @@ export function autoArrangeAttributes(
       if (rel.id === linkedRelId) {
         for (const conn of rel.connections) {
           const ent = diagram.entities.find((e) => e.id === conn.entityId);
-          if (!ent) continue;
-          if (ent.position.x < ownerPos.x - 20) leftBusy += 1;
-          else if (ent.position.x > ownerPos.x + 20) rightBusy += 1;
+          if (ent) checkVerticalCorridor(ent.position);
         }
-      } else if (rel.position.x < ownerPos.x - 20) {
-        leftBusy += 1;
-      } else if (rel.position.x > ownerPos.x + 20) {
-        rightBusy += 1;
+      } else {
+        checkVerticalCorridor(rel.position);
       }
     } else if (ownerKind === 'relationship' && rel.id === ownerId) {
       for (const conn of rel.connections) {
         const ent = diagram.entities.find((e) => e.id === conn.entityId);
-        if (!ent) continue;
-        if (ent.position.x < ownerPos.x - 20) leftBusy += 1;
-        else if (ent.position.x > ownerPos.x + 20) rightBusy += 1;
+        if (ent) checkVerticalCorridor(ent.position);
       }
     }
   }
 
-  const bothHorizontalSidesBusy = leftBusy > 0 && rightBusy > 0;
-  const primarySide: 'left' | 'right' = rightBusy > leftBusy ? 'left' : 'right';
+  if (ownerKind === 'entity') {
+    for (const spec of diagram.specializations) {
+      if (spec.parentEntityId === ownerId || spec.childEntityIds.includes(ownerId)) {
+        checkVerticalCorridor(spec.position);
+      }
+    }
+  }
+
+  // Padrão brModelo Desktop: escadinha em L acima do elemento (ou abaixo se o topo estiver ocupado)
+  const placeBelow = topBusy > 0 && bottomBusy === 0;
 
   const ordered = [...directAttrs].sort((a, b) => {
     const rank = (attr: ConceptualAttribute) =>
@@ -374,7 +384,6 @@ export function autoArrangeAttributes(
 
   const targetPositions = new Map<string, Position>();
   const rowStep = 24;
-  const sideOffset = ownerWidth / 2 + 28;
 
   const estimateSubtreeRows = (attrId: string, visited = new Set<string>()): number => {
     const children = getAttributesOf(diagram, attrId, 'attribute');
@@ -385,7 +394,7 @@ export function autoArrangeAttributes(
       visited.add(child.id);
       total += estimateSubtreeRows(child.id, visited);
     }
-    return Math.max(1, total);
+    return Math.max(2, total);
   };
 
   const placeSubAttributes = (
@@ -398,9 +407,9 @@ export function autoArrangeAttributes(
     if (children.length === 0) return;
     const rowCounts = children.map((child) => estimateSubtreeRows(child.id));
     const totalRows = rowCounts.reduce((acc, n) => acc + n, 0);
-    const rowStep = 24;
     let cursorY = parentPos.y - ((totalRows - 1) * rowStep) / 2;
-    const dynamicOffset = Math.max(96, Math.ceil(parent.name.length * 8.4) + 34);
+    const suffixLen = buildAttributeSuffix(parent).length;
+    const dynamicOffset = Math.max(104, Math.ceil((parent.name.length + suffixLen) * 8.2) + 38);
     const subX = side === 'right' ? parentPos.x + dynamicOffset : parentPos.x - dynamicOffset;
 
     children.forEach((child, idx) => {
@@ -408,8 +417,8 @@ export function autoArrangeAttributes(
       visited.add(child.id);
       const span = rowCounts[idx] ?? 1;
       const pos: Position = {
-        x: snapToGrid(subX, 10),
-        y: snapToGrid(cursorY + ((span - 1) * rowStep) / 2, 10),
+        x: Math.round(subX),
+        y: Math.round(cursorY + ((span - 1) * rowStep) / 2),
       };
       targetPositions.set(child.id, pos);
       placeSubAttributes(child, pos, side, visited);
@@ -417,56 +426,49 @@ export function autoArrangeAttributes(
     });
   };
 
-  const layoutVerticalBatch = (
-    batch: ConceptualAttribute[],
-    colX: number,
-    centerY: number,
-    subSide: 'left' | 'right',
-  ) => {
-    const rowCounts = batch.map((attr) => estimateSubtreeRows(attr.id));
-    const totalRows = rowCounts.reduce((acc, n) => acc + n, 0);
-    let cursorY = centerY - ((totalRows - 1) * rowStep) / 2;
+  const count = ordered.length;
+  const usableSpan =
+    ownerKind === 'entity'
+      ? Math.max(36, ownerWidth - 32)
+      : Math.max(28, Math.floor(ownerWidth * 0.55));
+  const stepX =
+    count <= 1 ? 0 : Math.max(6, Math.min(12, Math.floor(usableSpan / (count - 1))));
+  const baseLeftX =
+    ownerKind === 'entity'
+      ? Math.round(ownerPos.x - ownerWidth / 2 + 22)
+      : Math.round(ownerPos.x - ((count - 1) * stepX) / 2 + 6);
 
-    batch.forEach((attr, idx) => {
+  const rowCounts = ordered.map((attr) => estimateSubtreeRows(attr.id));
+  const totalRows = rowCounts.reduce((acc, n) => acc + n, 0);
+
+  if (!placeBelow) {
+    const ownerTop = ownerPos.y - ownerHeight / 2;
+    let cursorY = ownerTop - 26 - (totalRows - 1) * rowStep;
+
+    ordered.forEach((attr, idx) => {
       const span = rowCounts[idx]!;
-      const attrCenterY = cursorY + ((span - 1) * rowStep) / 2;
       const pos: Position = {
-        x: snapToGrid(colX, 10),
-        y: snapToGrid(attrCenterY, 10),
+        x: Math.round(baseLeftX + idx * stepX),
+        y: Math.round(cursorY + ((span - 1) * rowStep) / 2),
       };
       targetPositions.set(attr.id, pos);
-      placeSubAttributes(attr, pos, subSide);
+      placeSubAttributes(attr, pos, 'right');
       cursorY += span * rowStep;
     });
-  };
-
-  if (bothHorizontalSidesBusy) {
-    // Quando ambos os lados horizontais têm ligações (ex.: relacionamento binário horizontal),
-    // empilha verticalmente acima do elemento para nunca cruzar linhas nem badges de cardinalidade.
-    const totalRows = ordered.reduce((acc, attr) => acc + estimateSubtreeRows(attr.id), 0);
-    const centerY = ownerPos.y - ownerHeight / 2 - 26 - ((totalRows - 1) * rowStep) / 2;
-    layoutVerticalBatch(ordered, ownerPos.x + 24, centerY, 'right');
-  } else if (ordered.length <= 6) {
-    const colX = primarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset;
-    layoutVerticalBatch(ordered, colX, ownerPos.y, primarySide);
   } else {
-    const half = Math.ceil(ordered.length / 2);
-    const firstBatch = ordered.slice(0, half);
-    const secondBatch = ordered.slice(half);
-    const secondarySide: 'left' | 'right' = primarySide === 'right' ? 'left' : 'right';
+    const ownerBottom = ownerPos.y + ownerHeight / 2;
+    let cursorY = ownerBottom + 26;
 
-    layoutVerticalBatch(
-      firstBatch,
-      primarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset,
-      ownerPos.y,
-      primarySide,
-    );
-    layoutVerticalBatch(
-      secondBatch,
-      secondarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset,
-      ownerPos.y,
-      secondarySide,
-    );
+    ordered.forEach((attr, idx) => {
+      const span = rowCounts[idx]!;
+      const pos: Position = {
+        x: Math.round(baseLeftX + (count - 1 - idx) * stepX),
+        y: Math.round(cursorY + ((span - 1) * rowStep) / 2),
+      };
+      targetPositions.set(attr.id, pos);
+      placeSubAttributes(attr, pos, 'right');
+      cursorY += span * rowStep;
+    });
   }
 
   let changed = false;

@@ -30,7 +30,7 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerKind: 'entity',
       name: 'id',
       isIdentifier: true,
-      position: { x: 120, y: 100 },
+      position: { x: 112, y: 100 },
     },
     now,
   );
@@ -41,7 +41,7 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerId: 'ent_cliente',
       ownerKind: 'entity',
       name: 'nome',
-      position: { x: 200, y: 100 },
+      position: { x: 124, y: 124 },
     },
     now,
   );
@@ -59,7 +59,7 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerKind: 'entity',
       name: 'numero',
       isIdentifier: true,
-      position: { x: 600, y: 100 },
+      position: { x: 592, y: 100 },
     },
     now,
   );
@@ -70,7 +70,7 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerId: 'ent_pedido',
       ownerKind: 'entity',
       name: 'data',
-      position: { x: 680, y: 100 },
+      position: { x: 604, y: 124 },
     },
     now,
   );

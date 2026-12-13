@@ -8,6 +8,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
+  ENTITY_HEIGHT,
+  RELATIONSHIP_HEIGHT,
   addAttribute,
   addCanvasNote,
   addEntity,
@@ -641,25 +643,43 @@ export function App() {
   };
 
   const handleAddAttribute = () => {
-    if (!selection) return;
-    let ownerPos: Position | undefined;
-    if (selection.kind === 'entity') {
-      ownerPos = getEntityById(diagram, selection.id)?.position;
-    } else if (selection.kind === 'relationship') {
-      ownerPos = getRelationshipById(diagram, selection.id)?.position;
-    } else if (selection.kind === 'attribute') {
-      ownerPos = diagram.attributes.find((a) => a.id === selection.id)?.position;
-    }
-    if (!ownerPos || selection.kind === 'specialization' || selection.kind === 'note') return;
+    if (!selection || selection.kind === 'specialization' || selection.kind === 'note') return;
 
     const ownerAttrs = diagram.attributes.filter((a) => a.ownerId === selection.id);
     const id = createId('attr');
-    const col = ownerAttrs.length % 4;
-    const row = Math.floor(ownerAttrs.length / 4);
-    const pos: Position = {
-      x: ownerPos.x - 60 + col * 60,
-      y: ownerPos.y - 80 - row * 40,
-    };
+    let pos: Position;
+
+    if (selection.kind === 'entity') {
+      const entity = getEntityById(diagram, selection.id);
+      if (!entity) return;
+      const linkedRel =
+        entity.kind === 'associative' && entity.associatedRelationshipId
+          ? getRelationshipById(diagram, entity.associatedRelationshipId)
+          : undefined;
+      const effectivePos = linkedRel ? linkedRel.position : entity.position;
+      const effectiveHeight = linkedRel ? RELATIONSHIP_HEIGHT + 46 : ENTITY_HEIGHT;
+      const idx = ownerAttrs.length;
+      pos = {
+        x: Math.round(effectivePos.x + 26 - (idx % 6) * 12),
+        y: Math.round(effectivePos.y - effectiveHeight / 2 - 26 - idx * 24),
+      };
+    } else if (selection.kind === 'relationship') {
+      const rel = getRelationshipById(diagram, selection.id);
+      if (!rel) return;
+      const idx = ownerAttrs.length;
+      pos = {
+        x: Math.round(rel.position.x + 26 - (idx % 6) * 12),
+        y: Math.round(rel.position.y - RELATIONSHIP_HEIGHT / 2 - 26 - idx * 24),
+      };
+    } else {
+      const parentAttr = diagram.attributes.find((a) => a.id === selection.id);
+      if (!parentAttr) return;
+      const offset = Math.max(104, Math.ceil(parentAttr.name.length * 8.2) + 38);
+      pos = {
+        x: Math.round(parentAttr.position.x + offset),
+        y: Math.round(parentAttr.position.y + ownerAttrs.length * 24),
+      };
+    }
 
     const name = getNextUniqueName(
       'attr',

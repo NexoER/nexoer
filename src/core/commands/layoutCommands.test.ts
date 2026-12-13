@@ -4,6 +4,7 @@ import {
   addCanvasNote,
   addEntity,
   addRelationship,
+  addSpecialization,
   connectEntityToRelationship,
 } from './commands.ts';
 import {
@@ -90,7 +91,7 @@ describe('layoutCommands', () => {
     expect(distributed.canvasNotes?.find((n) => n.id === 'n1')?.position.x).toBe(500);
   });
 
-  it('autoArrangeAttributes coloca identificadores primeiro no lado livre sem sobrepor linhas verticais', () => {
+  it('autoArrangeAttributes empilha identificadores primeiro em escadinha L acima da entidade sem cruzar hastes', () => {
     let diagram = createEmptyDiagram('Organizar', { id: 'diag_arr', now: T0 });
     diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 120, y: 200 } }, T1);
     diagram = addEntity(diagram, { id: 'e2', name: 'Pedido', position: { x: 520, y: 200 } }, T1);
@@ -128,11 +129,11 @@ describe('layoutCommands', () => {
     const idAttr = arranged.attributes.find((a) => a.id === 'a_id')!;
     const nomeAttr = arranged.attributes.find((a) => a.id === 'a_nome')!;
 
-    // Como o relacionamento está à direita de e1, os pirulitos vão para o lado esquerdo livre
-    expect(idAttr.position.x).toBeLessThan(120);
-    expect(nomeAttr.position.x).toBeLessThan(120);
-    // Identificador fica acima do atributo comum com espaçamento vertical limpo
+    // Padrão brModelo Desktop: ambos acima da entidade (topY = 170)
     expect(idAttr.position.y).toBeLessThan(nomeAttr.position.y);
+    expect(nomeAttr.position.y).toBeLessThan(170);
+    // Identificador (mais alto) fica mais à esquerda para hastes em L nunca se cruzarem
+    expect(idAttr.position.x).toBeLessThan(nomeAttr.position.x);
   });
 
   it('alignNodes é idempotente em right/bottom mesmo com larguras e alturas ímpares/pares', () => {
@@ -267,7 +268,7 @@ describe('layoutCommands', () => {
       ]),
     ).toBe(1);
 
-    // > 6 atributos em uma entidade divide em 2 colunas (esquerda e direita)
+    // 8 atributos em uma entidade empilham em escadinha L estritamente crescente acima do topo
     for (let i = 1; i <= 8; i += 1) {
       diagram = addAttribute(
         diagram,
@@ -275,9 +276,38 @@ describe('layoutCommands', () => {
         T1,
       );
     }
-    const twoCols = autoArrangeAttributes(diagram, 'entity', 'e1', T1);
-    const e1Attrs = twoCols.attributes.filter((a) => a.ownerId === 'e1');
-    expect(e1Attrs.some((a) => a.position.x < 100)).toBe(true);
-    expect(e1Attrs.some((a) => a.position.x > 100)).toBe(true);
+    const staircase = autoArrangeAttributes(diagram, 'entity', 'e1', T1);
+    const e1Attrs = staircase.attributes.filter((a) => a.ownerId === 'e1');
+    expect(e1Attrs.every((a) => a.position.y < 70)).toBe(true);
+    for (let i = 1; i < e1Attrs.length; i += 1) {
+      expect(e1Attrs[i]!.position.x).toBeGreaterThan(e1Attrs[i - 1]!.position.x);
+      expect(e1Attrs[i]!.position.y).toBeGreaterThan(e1Attrs[i - 1]!.position.y);
+    }
+
+    // Quando o topo está ocupado (especialização diretamente acima), empilha abaixo com X invertido
+    let specDiag = createEmptyDiagram('TopoOcupado', { id: 'diag_spec_arr', now: T0 });
+    specDiag = addEntity(specDiag, { id: 'e_pai', name: 'Pessoa', position: { x: 200, y: 100 } }, T1);
+    specDiag = addEntity(specDiag, { id: 'e_filho', name: 'Aluno', position: { x: 200, y: 300 } }, T1);
+    specDiag = addSpecialization(
+      specDiag,
+      { id: 's1', parentEntityId: 'e_pai', childEntityIds: ['e_filho'], position: { x: 200, y: 200 } },
+      T1,
+    );
+    specDiag = addAttribute(
+      specDiag,
+      { id: 'af_id', ownerId: 'e_filho', ownerKind: 'entity', name: 'ra', isIdentifier: true, position: { x: 200, y: 250 } },
+      T1,
+    );
+    specDiag = addAttribute(
+      specDiag,
+      { id: 'af_curso', ownerId: 'e_filho', ownerKind: 'entity', name: 'curso', position: { x: 200, y: 250 } },
+      T1,
+    );
+    const arrangedChild = autoArrangeAttributes(specDiag, 'entity', 'e_filho', T1);
+    const ra = arrangedChild.attributes.find((a) => a.id === 'af_id')!;
+    const curso = arrangedChild.attributes.find((a) => a.id === 'af_curso')!;
+    expect(ra.position.y).toBeGreaterThan(330);
+    expect(curso.position.y).toBeGreaterThan(ra.position.y);
+    expect(curso.position.x).toBeLessThan(ra.position.x);
   });
 });

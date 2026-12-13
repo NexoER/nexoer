@@ -88,8 +88,10 @@ export interface AttributeSceneItem {
   readonly attribute: ConceptualAttribute;
   readonly pos: Position;
   readonly anchor: Position;
+  readonly stemPoints: string;
   readonly labelOnLeft: boolean;
   readonly textX: number;
+  readonly textY: number;
   readonly suffix: string;
 }
 
@@ -583,21 +585,96 @@ export function buildDiagramScene(
     }
   }
 
+  const ELBOW_ARM = 14;
+  const EDGE_INSET = 8;
+  const fmtCoord = (value: number): number => Number(value.toFixed(2));
+
+  // Identifica atributos compostos (que possuem sub-atributos) e guarda as posições dos filhos
+  const childAttrPositionsByOwner = new Map<string, Position[]>();
+  for (const attr of diagram.attributes) {
+    if (attr.ownerKind !== 'attribute') continue;
+    const childPos = resolvePos('attribute', attr.id, attr.position);
+    const list = childAttrPositionsByOwner.get(attr.ownerId) ?? [];
+    list.push(childPos);
+    childAttrPositionsByOwner.set(attr.ownerId, list);
+  }
+
   const attributes: AttributeSceneItem[] = [];
   for (const attr of diagram.attributes) {
     const attrPos = resolvePos('attribute', attr.id, attr.position);
     let anchor: Position | null = null;
+    let pts: Position[] = [];
+    let labelOnLeft = false;
 
     if (attr.ownerKind === 'entity') {
       const box = entityItemMap.get(attr.ownerId);
       if (box) {
-        anchor = getRectAnchor(box.pos, box.width, box.height, attrPos);
+        const left = box.left;
+        const right = box.left + box.width;
+        const top = box.top;
+        const bottom = box.top + box.height;
+
+        if (attrPos.y < top - 8) {
+          const stemX = Math.max(left + EDGE_INSET, Math.min(right - EDGE_INSET, attrPos.x - ELBOW_ARM));
+          anchor = { x: stemX, y: top };
+          pts =
+            Math.abs(attrPos.x - stemX) < 1
+              ? [anchor, attrPos]
+              : [anchor, { x: stemX, y: attrPos.y }, attrPos];
+          labelOnLeft = attrPos.x < stemX - 2;
+        } else if (attrPos.y > bottom + 8) {
+          const stemX = Math.max(left + EDGE_INSET, Math.min(right - EDGE_INSET, attrPos.x - ELBOW_ARM));
+          anchor = { x: stemX, y: bottom };
+          pts =
+            Math.abs(attrPos.x - stemX) < 1
+              ? [anchor, attrPos]
+              : [anchor, { x: stemX, y: attrPos.y }, attrPos];
+          labelOnLeft = attrPos.x < stemX - 2;
+        } else {
+          const sideX = attrPos.x < box.pos.x ? left : right;
+          const stemY = Math.max(top + 6, Math.min(bottom - 6, attrPos.y));
+          anchor = { x: sideX, y: stemY };
+          pts =
+            Math.abs(attrPos.y - stemY) < 1
+              ? [anchor, attrPos]
+              : [anchor, { x: attrPos.x, y: stemY }, attrPos];
+          labelOnLeft = attrPos.x < box.pos.x;
+        }
       }
     } else if (attr.ownerKind === 'relationship') {
       const rel = relationshipMap.get(attr.ownerId);
       if (rel) {
         const relPos = resolvePos('relationship', rel.id, rel.position);
-        anchor = getDiamondAnchor(relPos, getRelationshipWidth(rel.name), RELATIONSHIP_HEIGHT, attrPos);
+        const relWidth = getRelationshipWidth(rel.name);
+        const halfW = relWidth / 2;
+        const halfH = RELATIONSHIP_HEIGHT / 2;
+        const stemX = Math.max(
+          relPos.x - halfW + 14,
+          Math.min(relPos.x + halfW - 14, attrPos.x - ELBOW_ARM),
+        );
+        const slopeOffset = halfH * (1 - Math.abs(stemX - relPos.x) / halfW);
+        const diamondTopY = relPos.y - slopeOffset;
+        const diamondBottomY = relPos.y + slopeOffset;
+
+        if (attrPos.y < diamondTopY - 8) {
+          anchor = { x: stemX, y: diamondTopY };
+          pts =
+            Math.abs(attrPos.x - stemX) < 1
+              ? [anchor, attrPos]
+              : [anchor, { x: stemX, y: attrPos.y }, attrPos];
+          labelOnLeft = attrPos.x < stemX - 2;
+        } else if (attrPos.y > diamondBottomY + 8) {
+          anchor = { x: stemX, y: diamondBottomY };
+          pts =
+            Math.abs(attrPos.x - stemX) < 1
+              ? [anchor, attrPos]
+              : [anchor, { x: stemX, y: attrPos.y }, attrPos];
+          labelOnLeft = attrPos.x < stemX - 2;
+        } else {
+          anchor = getDiamondAnchor(relPos, relWidth, RELATIONSHIP_HEIGHT, attrPos);
+          pts = [anchor, attrPos];
+          labelOnLeft = attrPos.x < anchor.x - 4;
+        }
       }
     } else {
       const parentAttr = attributeMap.get(attr.ownerId);
@@ -605,38 +682,64 @@ export function buildDiagramScene(
         const parentPos = resolvePos('attribute', parentAttr.id, parentAttr.position);
         const dx = attrPos.x - parentPos.x;
         const dy = attrPos.y - parentPos.y;
-        const dist = Math.hypot(dx, dy);
-        anchor =
-          dist <= ATTRIBUTE_RADIUS
-            ? parentPos
-            : {
-                x: parentPos.x + (dx / dist) * ATTRIBUTE_RADIUS,
-                y: parentPos.y + (dy / dist) * ATTRIBUTE_RADIUS,
-              };
+
+        if (Math.abs(dx) > ATTRIBUTE_RADIUS + 18) {
+          const dir = dx >= 0 ? 1 : -1;
+          anchor = { x: parentPos.x + dir * ATTRIBUTE_RADIUS, y: parentPos.y };
+          const forkX = attrPos.x - dir * ELBOW_ARM;
+          if ((forkX - anchor.x) * dir > 2 && Math.abs(dy) >= 1) {
+            pts = [anchor, { x: forkX, y: parentPos.y }, { x: forkX, y: attrPos.y }, attrPos];
+          } else {
+            pts = [anchor, attrPos];
+          }
+          labelOnLeft = dx < 0;
+        } else {
+          const dist = Math.hypot(dx, dy);
+          anchor =
+            dist <= ATTRIBUTE_RADIUS
+              ? parentPos
+              : {
+                  x: parentPos.x + (dx / dist) * ATTRIBUTE_RADIUS,
+                  y: parentPos.y + (dy / dist) * ATTRIBUTE_RADIUS,
+                };
+          pts = [anchor, attrPos];
+          labelOnLeft = attrPos.x < anchor.x - 4;
+        }
       }
     }
 
     if (!anchor) continue;
 
     const suffix = buildAttributeSuffix(attr);
-    const labelOnLeft = attrPos.x < anchor.x - 4;
     const textX = labelOnLeft
       ? attrPos.x - ATTRIBUTE_RADIUS - 6
       : attrPos.x + ATTRIBUTE_RADIUS + 6;
+    const childPositions = childAttrPositionsByOwner.get(attr.id);
+    const hasChildOnLabelSide =
+      childPositions !== undefined &&
+      childPositions.some((cp) =>
+        labelOnLeft ? cp.x < attrPos.x - 20 : cp.x > attrPos.x + 20,
+      );
+    const textY = hasChildOnLabelSide ? attrPos.y - 8 : attrPos.y + 4;
+    const stemPoints = pts.map((p) => `${fmtCoord(p.x)},${fmtCoord(p.y)}`).join(' ');
 
     attributes.push({
       attribute: attr,
       pos: attrPos,
       anchor,
+      stemPoints,
       labelOnLeft,
       textX,
+      textY,
       suffix,
     });
 
     const estimatedTextWidth =
       Math.ceil(attr.name.length * 8.2) + Math.ceil(suffix.length * 7.2) + 8;
 
-    bounds.includePoint(anchor.x, anchor.y);
+    for (const p of pts) {
+      bounds.includePoint(p.x, p.y);
+    }
     bounds.includeRect(
       attrPos.x - ATTRIBUTE_RADIUS - 3,
       attrPos.y - 12,
@@ -644,9 +747,9 @@ export function buildDiagramScene(
       attrPos.y + 12,
     );
     if (labelOnLeft) {
-      bounds.includeRect(textX - estimatedTextWidth, attrPos.y - 11, textX, attrPos.y + 10);
+      bounds.includeRect(textX - estimatedTextWidth, textY - 12, textX, textY + 4);
     } else {
-      bounds.includeRect(textX, attrPos.y - 11, textX + estimatedTextWidth, attrPos.y + 10);
+      bounds.includeRect(textX, textY - 12, textX + estimatedTextWidth, textY + 4);
     }
   }
 

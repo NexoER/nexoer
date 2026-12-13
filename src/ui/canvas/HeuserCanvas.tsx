@@ -888,7 +888,8 @@ export function HeuserCanvas({
 
           {/* 4. Atributos em pirulito (Notação Heuser) */}
           {scene.attributes.map((attrItem) => {
-            const { attribute: attr, pos: attrPos, anchor, labelOnLeft, textX, suffix } = attrItem;
+            const { attribute: attr, pos: attrPos, stemPoints, labelOnLeft, textX, textY, suffix } =
+              attrItem;
             const isSelected = visualSelectedKeySet.has(
               selectionKey({ kind: 'attribute', id: attr.id }),
             );
@@ -909,13 +910,12 @@ export function HeuserCanvas({
                 onPointerDown={(e) => handleNodePointerDown(e, 'attribute', attr.id, attr.position)}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
               >
-                <line
-                  x1={anchor.x}
-                  y1={anchor.y}
-                  x2={attrPos.x}
-                  y2={attrPos.y}
+                <polyline
+                  points={stemPoints}
+                  fill="none"
                   stroke="var(--text-secondary)"
                   strokeWidth={1.75}
+                  strokeLinejoin="round"
                   strokeDasharray={attr.isDerived ? '4 3' : undefined}
                 />
                 {/* Hit-area ampliada invisível para clique e arraste confortáveis */}
@@ -946,7 +946,7 @@ export function HeuserCanvas({
                 )}
                 <text
                   x={textX}
-                  y={attrPos.y + 4}
+                  y={textY}
                   textAnchor={labelOnLeft ? 'end' : 'start'}
                   fill="var(--text-primary)"
                   fontFamily={attr.isIdentifier ? 'var(--font-mono)' : 'var(--font-sans)'}
