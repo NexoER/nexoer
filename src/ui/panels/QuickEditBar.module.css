@@ -108,6 +108,7 @@
 
 .backOwnerBtn {
   align-self: flex-start;
+  text-align: left;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-control);

@@ -47,6 +47,7 @@ export function AttributeListEditor({
   const [quickName, setQuickName] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const removeBtnRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map());
 
   const attributes = getAttributesOf(diagram, ownerId, ownerKind);
@@ -70,6 +71,9 @@ export function AttributeListEditor({
         : `${isSubAttribute ? 'Novo sub-atributo' : 'Novo atributo'} adicionado`,
     );
     requestAnimationFrame(() => {
+      if (listRef.current) {
+        listRef.current.scrollTop = listRef.current.scrollHeight;
+      }
       quickInputRef.current?.focus();
     });
   };
@@ -126,7 +130,7 @@ export function AttributeListEditor({
           <p className={styles.hint}>{emptyHint}</p>
         ) : null
       ) : (
-        <ul role="list" aria-labelledby={headingId} className={styles.list}>
+        <ul ref={listRef} role="list" aria-labelledby={headingId} className={styles.list}>
           {attributes.map((attr, index) => {
             const subCount = getAttributesOf(diagram, attr.id, 'attribute').length;
             const suffixText = buildAttributeSuffix(attr).trim();
@@ -152,9 +156,11 @@ export function AttributeListEditor({
                     }`}
                     aria-pressed={isKeyActive}
                     aria-label={
-                      isWeakEntity
-                        ? `Chave parcial: ${attr.name}`
-                        : `Identificador: ${attr.name}`
+                      hasWeakIdentifierConflict
+                        ? `Converter ${attr.name} para chave parcial (entidade fraca)`
+                        : isWeakEntity
+                          ? `Chave parcial: ${attr.name}`
+                          : `Identificador: ${attr.name}`
                     }
                     title={
                       hasWeakIdentifierConflict
