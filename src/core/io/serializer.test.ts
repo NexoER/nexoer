@@ -426,5 +426,22 @@ describe('serializer', () => {
       canvasNotes: [{ id: base.entities[0]!.id, text: 'Colisão', position: { x: 0, y: 0 } }],
     };
     expect(deserializeDiagram(JSON.stringify(dupIdPayload)).ok).toBe(false);
+
+    // Nome composto apenas por surrogate órfão e IDs com controle/zero-width/surrogate são rejeitados
+    expect(
+      deserializeDiagram(
+        JSON.stringify({ ...base, entities: [{ ...base.entities[0]!, name: '\uD800' }, ...base.entities.slice(1)] }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      deserializeDiagram(
+        JSON.stringify({ ...base, canvasNotes: [{ id: 'n_bad\u0000', text: 'Ok', position: { x: 0, y: 0 } }] }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      deserializeDiagram(
+        JSON.stringify({ ...base, canvasNotes: [{ id: 'n_bad\uD800', text: 'Ok', position: { x: 0, y: 0 } }] }),
+      ).ok,
+    ).toBe(false);
   });
 });

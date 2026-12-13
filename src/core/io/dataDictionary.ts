@@ -60,9 +60,10 @@ function escapeMarkdownParagraph(value: string): string {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
+        .replace(/\|/g, '\\|')
         .replace(/([\[\]`*_~!])/g, '\\$1');
       return escaped
-        .replace(/^(\s*)(#{1,6}\s|[-+]\s)/, '$1\\$2')
+        .replace(/^(\s*)(#{1,6}(?:\s|$)|[-+=]+)/, '$1\\$2')
         .replace(/^(\s*\d+)([.)]\s)/, '$1\\$2');
     })
     .join('\n');

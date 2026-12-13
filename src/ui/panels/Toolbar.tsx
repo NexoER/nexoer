@@ -125,6 +125,7 @@ export function Toolbar({
         <button
           type="button"
           className={styles.btn}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={onRedo}
           disabled={!canRedo}
           title="Refazer (Ctrl+Y)"

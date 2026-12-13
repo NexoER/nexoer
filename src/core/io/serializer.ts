@@ -76,12 +76,15 @@ function isRecord(value: unknown): value is JsonRecord {
 function isNonEmptyString(value: unknown, maxLength = MAX_NAME_LENGTH): value is string {
   if (typeof value !== 'string') return false;
   if (value.length > maxLength) return false;
-  const visible = value.replace(INVISIBLE_OR_CONTROL_PATTERN, '').trim();
-  return visible.length > 0;
+  return sanitizeSingleLineText(value).length > 0;
 }
 
 function isValidId(value: unknown): value is string {
-  return isNonEmptyString(value, MAX_ID_LENGTH);
+  if (!isNonEmptyString(value, MAX_ID_LENGTH)) return false;
+  return (
+    stripLoneSurrogates(value) === value &&
+    value.replace(INVISIBLE_OR_CONTROL_PATTERN, '') === value
+  );
 }
 
 function isValidIsoDate(value: unknown): value is string {

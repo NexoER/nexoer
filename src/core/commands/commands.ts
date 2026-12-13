@@ -52,7 +52,7 @@ function normalizeOptionalNotes(
   const cleaned = truncateCodePoints(
     stripLoneSurrogates(notes).replace(NOTE_INVALID_CONTROL_PATTERN, '').replace(/\r\n?/g, '\n').trim(),
     MAX_NOTES_LENGTH,
-  );
+  ).trim();
   const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
   return visible.length > 0 ? cleaned : undefined;
 }

@@ -355,6 +355,9 @@ export function useAppSession(): AppSessionState {
     hasDirtyChangeRef.current = true;
     const nextHistory = pushHistory(historyRef.current, nextPresent);
     historyRef.current = nextHistory;
+    if (!conflictPausedRef.current) {
+      pendingSaveRef.current = nextPresent;
+    }
     setHistory(nextHistory);
   }, []);
 

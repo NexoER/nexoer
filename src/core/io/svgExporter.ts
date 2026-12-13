@@ -184,7 +184,10 @@ export function renderDiagramToSvgString(
   options: ExportSvgOptions = {},
 ): RenderedSvgResult {
   const theme: ExportSvgTheme = options.theme ?? 'light';
-  const padding = options.padding ?? 32;
+  const padding =
+    typeof options.padding === 'number' && Number.isFinite(options.padding) && options.padding >= 0
+      ? options.padding
+      : 32;
   const palette = PALETTES[theme];
   const scene = buildDiagramScene(diagram);
 

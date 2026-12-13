@@ -117,7 +117,7 @@ describe('dataDictionary', () => {
     let diagram = createEmptyDiagram('Teste # [link](javascript:alert(1))');
     diagram = updateDiagramNotes(
       diagram,
-      '# Título falso\n- item falso\n1. lista falsa\n> citação\n![tracker](https://evil.test/p.png)',
+      '# Título falso\n- item falso\n1. lista falsa\n> citação\n---\n===\nCol A | Col B\n![tracker](https://evil.test/p.png)',
     );
     diagram = addEntity(diagram, {
       id: 'e1',
@@ -151,6 +151,9 @@ describe('dataDictionary', () => {
     expect(md).toContain('\\- item falso');
     expect(md).toContain('1\\. lista falsa');
     expect(md).toContain('&gt; citação');
+    expect(md).toContain('\\---');
+    expect(md).toContain('\\===');
+    expect(md).toContain('Col A \\| Col B');
     // Notas multilinha dentro de itens de lista usam <br> sem quebrar a lista
     expect(md).toContain('Linha 1 da spec<br>Linha 2 da spec');
     expect(md).toContain('Enunciado linha 1<br>\\[clique\\](javascript:alert(1))');
