@@ -170,5 +170,20 @@ describe('buildDiagramScene', () => {
     expect(findNodesInBox(scene, { minX: 150, minY: 120, maxX: 250, maxY: 180 })).toEqual([
       { kind: 'note', id: 'n1' },
     ]);
+
+    // Largura não finita (NaN) deve cair para DEFAULT_CANVAS_NOTE_WIDTH (240) sem propagar NaN
+    const nanDiagram = {
+      ...diagram,
+      canvasNotes: [
+        {
+          ...diagram.canvasNotes![0]!,
+          width: Number.NaN,
+        },
+      ],
+    };
+    const nanScene = buildDiagramScene(nanDiagram);
+    expect(nanScene.notes[0]?.width).toBe(240);
+    expect(Number.isFinite(nanScene.bounds.width)).toBe(true);
+    expect(Number.isFinite(nanScene.bounds.height)).toBe(true);
   });
 });

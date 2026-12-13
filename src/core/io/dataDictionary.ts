@@ -17,7 +17,7 @@ const ENTITY_KIND_LABELS: Record<EntityKind, string> = {
 };
 
 /**
- * Escapa texto para uso seguro dentro de células de tabela Markdown (sem quebrar colunas nem injetar HTML).
+ * Escapa texto para uso seguro dentro de células de tabela Markdown (sem quebrar colunas nem injetar links/HTML).
  */
 export function escapeMarkdownCell(value: string): string {
   return value
@@ -26,14 +26,46 @@ export function escapeMarkdownCell(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, '<br>');
+    .replace(/([\[\]`*_~!])/g, '\\$1')
+    .replace(/\r\n?|\n/g, '<br>');
 }
 
-function escapeMarkdownInline(value: string): string {
+function escapeMarkdownSingleLine(value: string): string {
   return value
+    .replace(/\r\n?|\n/g, ' ')
+    .replace(/\\/g, '\\\\')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/([\[\]`*_~!])/g, '\\$1');
+}
+
+function escapeMarkdownListText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/([\[\]`*_~!])/g, '\\$1')
+    .replace(/\r\n?|\n/g, '<br>');
+}
+
+function escapeMarkdownParagraph(value: string): string {
+  return value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => {
+      const escaped = line
+        .replace(/\\/g, '\\\\')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/([\[\]`*_~!])/g, '\\$1');
+      return escaped
+        .replace(/^(\s*)(#{1,6}\s|[-+]\s)/, '$1\\$2')
+        .replace(/^(\s*\d+)([.)]\s)/, '$1\\$2');
+    })
+    .join('\n');
 }
 
 function formatAttributeCardinality(attr: ConceptualAttribute): string {
@@ -88,11 +120,11 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
   const lines: string[] = [];
   const canvasNotes = getCanvasNotes(diagram);
 
-  lines.push(`# Dicionário de Dados — ${escapeMarkdownInline(diagram.name)}`);
+  lines.push(`# Dicionário de Dados — ${escapeMarkdownSingleLine(diagram.name)}`);
   lines.push('');
 
   if (diagram.notes) {
-    lines.push(escapeMarkdownInline(diagram.notes));
+    lines.push(escapeMarkdownParagraph(diagram.notes));
     lines.push('');
   }
 
@@ -118,15 +150,15 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
       if (entity.kind === 'associative' && entity.associatedRelationshipId) {
         const linkedRel = getRelationshipById(diagram, entity.associatedRelationshipId);
         if (linkedRel) {
-          kindLabel = `${kindLabel} (encapsula "${escapeMarkdownInline(linkedRel.name)}")`;
+          kindLabel = `${kindLabel} (encapsula "${escapeMarkdownSingleLine(linkedRel.name)}")`;
         }
       }
 
-      lines.push(`### ${escapeMarkdownInline(entity.name)}`);
+      lines.push(`### ${escapeMarkdownSingleLine(entity.name)}`);
       lines.push('');
       lines.push(`- **Tipo:** ${kindLabel}`);
       if (entity.notes) {
-        lines.push(`- **Observações:** ${escapeMarkdownInline(entity.notes)}`);
+        lines.push(`- **Observações:** ${escapeMarkdownListText(entity.notes)}`);
       }
       lines.push('');
 
@@ -150,18 +182,18 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
     lines.push('');
   } else {
     for (const rel of diagram.relationships) {
-      lines.push(`### ${escapeMarkdownInline(rel.name)}`);
+      lines.push(`### ${escapeMarkdownSingleLine(rel.name)}`);
       lines.push('');
       lines.push(`- **Tipo:** ${rel.identifying ? 'Identificador (entidade fraca)' : 'Normal'}`);
       if (rel.notes) {
-        lines.push(`- **Observações:** ${escapeMarkdownInline(rel.notes)}`);
+        lines.push(`- **Observações:** ${escapeMarkdownListText(rel.notes)}`);
       }
 
       if (rel.connections.length > 0) {
         const participants = rel.connections.map((conn) => {
           const ent = getEntityById(diagram, conn.entityId);
-          const entName = escapeMarkdownInline(ent?.name ?? conn.entityId);
-          const rolePart = conn.role ? ` _(${escapeMarkdownInline(conn.role)})_` : '';
+          const entName = escapeMarkdownSingleLine(ent?.name ?? conn.entityId);
+          const rolePart = conn.role ? ` _(${escapeMarkdownSingleLine(conn.role)})_` : '';
           return `${entName} ${formatCardinality(conn.cardinality)}${rolePart}`;
         });
         lines.push(`- **Participantes:** ${participants.join(' · ')}`);
@@ -171,7 +203,7 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
       if (reading && reading.sentences.length > 0) {
         lines.push('- **Leitura Heuser:**');
         for (const sentence of reading.sentences) {
-          lines.push(`  - ${escapeMarkdownInline(sentence)}`);
+          lines.push(`  - ${escapeMarkdownSingleLine(sentence)}`);
         }
       }
       lines.push('');
@@ -191,16 +223,16 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
     lines.push('');
     for (const spec of diagram.specializations) {
       const parent = getEntityById(diagram, spec.parentEntityId);
-      const parentName = escapeMarkdownInline(parent?.name ?? spec.parentEntityId);
+      const parentName = escapeMarkdownSingleLine(parent?.name ?? spec.parentEntityId);
       const children = spec.childEntityIds.map((id) =>
-        escapeMarkdownInline(getEntityById(diagram, id)?.name ?? id),
+        escapeMarkdownSingleLine(getEntityById(diagram, id)?.name ?? id),
       );
       const totalLabel = spec.total ? 'Total (t)' : 'Parcial (p)';
       const disjointLabel = spec.disjoint ? 'Exclusiva (e)' : 'Sobreposta (s)';
 
       lines.push(`- **${parentName}** → ${children.length > 0 ? children.join(', ') : '_sem subtipos_'} — ${totalLabel}, ${disjointLabel}`);
       if (spec.notes) {
-        lines.push(`  - **Observações:** ${escapeMarkdownInline(spec.notes)}`);
+        lines.push(`  - **Observações:** ${escapeMarkdownListText(spec.notes)}`);
       }
     }
     lines.push('');
@@ -211,7 +243,7 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
     lines.push(`## ${sectionNum}. Notas do Diagrama`);
     lines.push('');
     for (let i = 0; i < canvasNotes.length; i++) {
-      lines.push(`${i + 1}. ${escapeMarkdownInline(canvasNotes[i]!.text)}`);
+      lines.push(`${i + 1}. ${escapeMarkdownListText(canvasNotes[i]!.text)}`);
     }
     lines.push('');
   }

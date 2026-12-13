@@ -388,4 +388,30 @@ describe('serializer', () => {
     };
     expect(deserializeDiagram(JSON.stringify(emptyText)).ok).toBe(false);
   });
+
+  it('higieniza surrogates órfãos e normaliza notes apenas zero-width para undefined', () => {
+    const base = buildFullDiagram();
+    const payload = {
+      ...base,
+      name: `Clínica\uD800 OK`,
+      notes: '  \u200B\u200C  ',
+      entities: [
+        { ...base.entities[0]!, name: `Aluno\uDC00`, notes: 'Obs\uD800 válida\u0007' },
+        ...base.entities.slice(1),
+      ],
+      canvasNotes: [
+        { id: 'n_surr', text: 'Nota \uD800 com 😀 emoji', position: { x: 10, y: 10 } },
+      ],
+    };
+
+    const parsed = deserializeDiagram(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.diagram.name).toBe('Clínica OK');
+      expect(parsed.diagram.notes).toBeUndefined();
+      expect(parsed.diagram.entities[0]?.name).toBe('Aluno');
+      expect(parsed.diagram.entities[0]?.notes).toBe('Obs válida');
+      expect(parsed.diagram.canvasNotes?.[0]?.text).toBe('Nota  com 😀 emoji');
+    }
+  });
 });

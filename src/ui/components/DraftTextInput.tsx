@@ -22,24 +22,53 @@ export function DraftTextInput({
   ...rest
 }: DraftTextInputProps) {
   const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
   const skipBlurCommitRef = useRef(false);
+  const latestRef = useRef({ draft: value, value, allowEmpty, onCommit });
+  latestRef.current = { draft, value, allowEmpty, onCommit };
 
   useEffect(() => {
     setDraft(value);
+    latestRef.current.draft = value;
+    latestRef.current.value = value;
   }, [value, resetKey]);
 
   const commitDraft = () => {
-    const trimmed = draft.trim();
-    if (!trimmed && !allowEmpty) {
-      setDraft(value);
+    const current = latestRef.current;
+    const trimmed = current.draft.trim();
+    if (!trimmed && !current.allowEmpty) {
+      setDraft(current.value);
+      latestRef.current.draft = current.value;
       return;
     }
 
-    if (trimmed !== value.trim()) {
-      onCommit(trimmed);
+    if (trimmed !== current.value.trim()) {
+      latestRef.current.value = trimmed;
+      current.onCommit(trimmed);
     }
     setDraft(trimmed);
+    latestRef.current.draft = trimmed;
   };
+
+  useEffect(() => {
+    const flushIfActive = () => {
+      if (inputRef.current && document.activeElement === inputRef.current) {
+        commitDraft();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushIfActive();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', flushIfActive);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', flushIfActive);
+    };
+  }, []);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
@@ -64,6 +93,7 @@ export function DraftTextInput({
   return (
     <input
       {...rest}
+      ref={inputRef}
       type="text"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}

@@ -116,7 +116,6 @@ export function Toolbar({
         <button
           type="button"
           className={styles.btn}
-          onMouseDown={(e) => e.preventDefault()}
           onClick={onUndo}
           disabled={!canUndo}
           title="Desfazer (Ctrl+Z)"
@@ -126,7 +125,6 @@ export function Toolbar({
         <button
           type="button"
           className={styles.btn}
-          onMouseDown={(e) => e.preventDefault()}
           onClick={onRedo}
           disabled={!canRedo}
           title="Refazer (Ctrl+Y)"

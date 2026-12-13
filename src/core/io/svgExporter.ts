@@ -105,10 +105,11 @@ const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
 };
 
 /**
- * Escapa texto para inclusão segura em XML/SVG, removendo caracteres de controle e noncharacters proibidos em XML 1.0.
+ * Escapa texto para inclusão segura em XML/SVG, removendo controles, noncharacters e surrogates soltos proibidos em XML 1.0.
  */
 export function escapeXml(value: string): string {
   return value
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : ''))
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

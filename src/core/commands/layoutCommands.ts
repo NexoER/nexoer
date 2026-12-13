@@ -223,22 +223,22 @@ export function alignNodes(
     let dy = 0;
     switch (axis) {
       case 'left':
-        dx = Math.round(minLeft + root.width / 2 - root.centerX);
+        dx = Math.trunc(minLeft + root.width / 2 - root.centerX);
         break;
       case 'center-x':
-        dx = Math.round(midX - root.centerX);
+        dx = Math.trunc(midX - root.centerX);
         break;
       case 'right':
-        dx = Math.round(maxRight - root.width / 2 - root.centerX);
+        dx = Math.trunc(maxRight - root.width / 2 - root.centerX);
         break;
       case 'top':
-        dy = Math.round(minTop + root.height / 2 - root.centerY);
+        dy = Math.trunc(minTop + root.height / 2 - root.centerY);
         break;
       case 'center-y':
-        dy = Math.round(midY - root.centerY);
+        dy = Math.trunc(midY - root.centerY);
         break;
       case 'bottom':
-        dy = Math.round(maxBottom - root.height / 2 - root.centerY);
+        dy = Math.trunc(maxBottom - root.height / 2 - root.centerY);
         break;
     }
 
@@ -309,6 +309,8 @@ export function autoArrangeAttributes(
   const scene = buildDiagramScene(diagram);
   let ownerPos: Position;
   let ownerWidth: number;
+  let ownerHeight: number;
+  let linkedRelId: string | undefined;
 
   if (ownerKind === 'entity') {
     const box = [...scene.linkedAssociativeEntities, ...scene.standaloneEntities].find(
@@ -317,20 +319,40 @@ export function autoArrangeAttributes(
     if (!box) return diagram;
     ownerPos = box.pos;
     ownerWidth = box.width;
+    ownerHeight = box.height;
+    linkedRelId =
+      box.entity.kind === 'associative' ? box.entity.associatedRelationshipId : undefined;
   } else {
-    const box = scene.relationships.find((item) => item.relationship.id === ownerId);
-    if (!box) return diagram;
-    ownerPos = box.pos;
-    ownerWidth = box.width;
+    const relBox = scene.relationships.find((item) => item.relationship.id === ownerId);
+    if (!relBox) return diagram;
+    const encapsulatingAssoc = scene.linkedAssociativeEntities.find(
+      (item) => item.entity.associatedRelationshipId === ownerId,
+    );
+    ownerPos = relBox.pos;
+    ownerWidth = encapsulatingAssoc ? encapsulatingAssoc.width : relBox.width;
+    ownerHeight = encapsulatingAssoc ? encapsulatingAssoc.height : relBox.height;
   }
 
   // Conta conexões entrando pela esquerda vs direita para escolher o lado mais livre
   let leftBusy = 0;
   let rightBusy = 0;
   for (const rel of diagram.relationships) {
-    if (ownerKind === 'entity' && rel.connections.some((c) => c.entityId === ownerId)) {
-      if (rel.position.x < ownerPos.x - 20) leftBusy += 1;
-      else if (rel.position.x > ownerPos.x + 20) rightBusy += 1;
+    if (
+      ownerKind === 'entity' &&
+      (rel.connections.some((c) => c.entityId === ownerId) || rel.id === linkedRelId)
+    ) {
+      if (rel.id === linkedRelId) {
+        for (const conn of rel.connections) {
+          const ent = diagram.entities.find((e) => e.id === conn.entityId);
+          if (!ent) continue;
+          if (ent.position.x < ownerPos.x - 20) leftBusy += 1;
+          else if (ent.position.x > ownerPos.x + 20) rightBusy += 1;
+        }
+      } else if (rel.position.x < ownerPos.x - 20) {
+        leftBusy += 1;
+      } else if (rel.position.x > ownerPos.x + 20) {
+        rightBusy += 1;
+      }
     } else if (ownerKind === 'relationship' && rel.id === ownerId) {
       for (const conn of rel.connections) {
         const ent = diagram.entities.find((e) => e.id === conn.entityId);
@@ -341,6 +363,7 @@ export function autoArrangeAttributes(
     }
   }
 
+  const bothHorizontalSidesBusy = leftBusy > 0 && rightBusy > 0;
   const primarySide: 'left' | 'right' = rightBusy > leftBusy ? 'left' : 'right';
 
   const ordered = [...directAttrs].sort((a, b) => {
@@ -353,62 +376,92 @@ export function autoArrangeAttributes(
   const rowStep = 24;
   const sideOffset = ownerWidth / 2 + 28;
 
+  const estimateSubtreeRows = (attrId: string, visited = new Set<string>()): number => {
+    const children = getAttributesOf(diagram, attrId, 'attribute');
+    if (children.length === 0) return 1;
+    let total = 0;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      total += estimateSubtreeRows(child.id, visited);
+    }
+    return Math.max(1, total);
+  };
+
   const placeSubAttributes = (
-    parentId: string,
+    parent: ConceptualAttribute,
     parentPos: Position,
     side: 'left' | 'right',
     visited = new Set<string>(),
   ) => {
-    const children = getAttributesOf(diagram, parentId, 'attribute');
+    const children = getAttributesOf(diagram, parent.id, 'attribute');
     if (children.length === 0) return;
-    const subStartY = parentPos.y - ((children.length - 1) * 22) / 2;
-    const subX = side === 'right' ? parentPos.x + 92 : parentPos.x - 92;
+    const subStartY = parentPos.y - ((children.length - 1) * 24) / 2;
+    const dynamicOffset = Math.max(96, Math.ceil(parent.name.length * 8.4) + 34);
+    const subX = side === 'right' ? parentPos.x + dynamicOffset : parentPos.x - dynamicOffset;
 
     children.forEach((child, idx) => {
       if (visited.has(child.id)) return;
       visited.add(child.id);
       const pos: Position = {
         x: snapToGrid(subX, 10),
-        y: snapToGrid(subStartY + idx * 22, 10),
+        y: snapToGrid(subStartY + idx * 24, 10),
       };
       targetPositions.set(child.id, pos);
-      placeSubAttributes(child.id, pos, side, visited);
+      placeSubAttributes(child, pos, side, visited);
     });
   };
 
-  if (ordered.length <= 6) {
-    const startY = ownerPos.y - ((ordered.length - 1) * rowStep) / 2;
-    const colX = primarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset;
+  const layoutVerticalBatch = (
+    batch: ConceptualAttribute[],
+    colX: number,
+    centerY: number,
+    subSide: 'left' | 'right',
+  ) => {
+    const rowCounts = batch.map((attr) => estimateSubtreeRows(attr.id));
+    const totalRows = rowCounts.reduce((acc, n) => acc + n, 0);
+    let cursorY = centerY - ((totalRows - 1) * rowStep) / 2;
 
-    ordered.forEach((attr, idx) => {
+    batch.forEach((attr, idx) => {
+      const span = rowCounts[idx]!;
+      const attrCenterY = cursorY + ((span - 1) * rowStep) / 2;
       const pos: Position = {
         x: snapToGrid(colX, 10),
-        y: snapToGrid(startY + idx * rowStep, 10),
+        y: snapToGrid(attrCenterY, 10),
       };
       targetPositions.set(attr.id, pos);
-      placeSubAttributes(attr.id, pos, primarySide);
+      placeSubAttributes(attr, pos, subSide);
+      cursorY += span * rowStep;
     });
+  };
+
+  if (bothHorizontalSidesBusy) {
+    // Quando ambos os lados horizontais têm ligações (ex.: relacionamento binário horizontal),
+    // empilha verticalmente acima do elemento para nunca cruzar linhas nem badges de cardinalidade.
+    const totalRows = ordered.reduce((acc, attr) => acc + estimateSubtreeRows(attr.id), 0);
+    const centerY = ownerPos.y - ownerHeight / 2 - 26 - ((totalRows - 1) * rowStep) / 2;
+    layoutVerticalBatch(ordered, ownerPos.x + 24, centerY, 'right');
+  } else if (ordered.length <= 6) {
+    const colX = primarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset;
+    layoutVerticalBatch(ordered, colX, ownerPos.y, primarySide);
   } else {
     const half = Math.ceil(ordered.length / 2);
     const firstBatch = ordered.slice(0, half);
     const secondBatch = ordered.slice(half);
     const secondarySide: 'left' | 'right' = primarySide === 'right' ? 'left' : 'right';
 
-    const layoutColumn = (batch: ConceptualAttribute[], side: 'left' | 'right') => {
-      const startY = ownerPos.y - ((batch.length - 1) * rowStep) / 2;
-      const colX = side === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset;
-      batch.forEach((attr, idx) => {
-        const pos: Position = {
-          x: snapToGrid(colX, 10),
-          y: snapToGrid(startY + idx * rowStep, 10),
-        };
-        targetPositions.set(attr.id, pos);
-        placeSubAttributes(attr.id, pos, side);
-      });
-    };
-
-    layoutColumn(firstBatch, primarySide);
-    layoutColumn(secondBatch, secondarySide);
+    layoutVerticalBatch(
+      firstBatch,
+      primarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset,
+      ownerPos.y,
+      primarySide,
+    );
+    layoutVerticalBatch(
+      secondBatch,
+      secondarySide === 'right' ? ownerPos.x + sideOffset : ownerPos.x - sideOffset,
+      ownerPos.y,
+      secondarySide,
+    );
   }
 
   let changed = false;

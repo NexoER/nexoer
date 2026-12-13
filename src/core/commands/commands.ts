@@ -23,14 +23,31 @@ function resolveTimestamp(now?: string): string {
   return now ?? new Date().toISOString();
 }
 
+const NOTE_INVALID_CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g;
+
+function stripLoneSurrogates(value: string): string {
+  return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) =>
+    m.length === 2 ? m : '',
+  );
+}
+
+function truncateCodePoints(value: string, maxLength: number): string {
+  if (value.length <= maxLength) return value;
+  return Array.from(value).slice(0, maxLength).join('');
+}
+
 function normalizeOptionalNotes(
   notes: string | null | undefined,
   fallback?: string,
 ): string | undefined {
   if (notes === undefined) return fallback;
   if (notes === null) return undefined;
-  const normalized = notes.trim().slice(0, MAX_NOTES_LENGTH);
-  return normalized.length > 0 ? normalized : undefined;
+  const cleaned = truncateCodePoints(
+    stripLoneSurrogates(notes).replace(NOTE_INVALID_CONTROL_PATTERN, '').replace(/\r\n?/g, '\n').trim(),
+    MAX_NOTES_LENGTH,
+  );
+  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  return visible.length > 0 ? cleaned : undefined;
 }
 
 function collectCascadeAttributeIds(
@@ -906,14 +923,16 @@ export function removeSpecialization(
   };
 }
 
-const NOTE_INVALID_CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g;
-
 function normalizeCanvasNoteText(text: string): string {
-  return text
-    .replace(NOTE_INVALID_CONTROL_PATTERN, '')
-    .replace(/\r\n?/g, '\n')
-    .trim()
-    .slice(0, MAX_NOTES_LENGTH);
+  const cleaned = truncateCodePoints(
+    stripLoneSurrogates(text)
+      .replace(NOTE_INVALID_CONTROL_PATTERN, '')
+      .replace(/\r\n?/g, '\n')
+      .trim(),
+    MAX_NOTES_LENGTH,
+  );
+  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  return visible.length > 0 ? cleaned : '';
 }
 
 function normalizeCanvasNoteWidth(width: number | undefined): number | undefined {

@@ -108,4 +108,51 @@ describe('dataDictionary', () => {
     expect(md).toContain('Parcial (p), Exclusiva (e)');
     expect(md).toContain('Exercício 01: considere apenas consultas presenciais.');
   });
+
+  it('neutraliza links/imagens Markdown, injeção de títulos/listas, multilinha e \\r isolado', () => {
+    expect(escapeMarkdownCell('A\rB\r\nC [x](javascript:alert(1)) ![i](https://a.test/x.png)')).toBe(
+      'A<br>B<br>C \\[x\\](javascript:alert(1)) \\!\\[i\\](https://a.test/x.png)',
+    );
+
+    let diagram = createEmptyDiagram('Teste # [link](javascript:alert(1))');
+    diagram = updateDiagramNotes(
+      diagram,
+      '# Título falso\n- item falso\n1. lista falsa\n> citação\n![tracker](https://evil.test/p.png)',
+    );
+    diagram = addEntity(diagram, {
+      id: 'e1',
+      name: 'Usuario',
+      position: { x: 100, y: 100 },
+    });
+    diagram = addEntity(diagram, {
+      id: 'e2',
+      name: 'Admin',
+      position: { x: 100, y: 260 },
+    });
+    diagram = addSpecialization(diagram, {
+      id: 's1',
+      parentEntityId: 'e1',
+      childEntityIds: ['e2'],
+      position: { x: 100, y: 180 },
+      notes: 'Linha 1 da spec\nLinha 2 da spec',
+    });
+    diagram = addCanvasNote(diagram, {
+      id: 'n1',
+      text: 'Enunciado linha 1\n[clique](javascript:alert(1))',
+      position: { x: 300, y: 100 },
+    });
+
+    const md = renderDataDictionaryMarkdown(diagram);
+    // Links e imagens não podem renderizar como sintaxe ativa de link/imagem Markdown
+    expect(md).not.toMatch(/(?<!\\)\[[^\]]+\]\(/);
+    expect(md).not.toMatch(/(?<!\\)!\[[^\]]*\]\(/);
+    // Blocos injetados nas observações do diagrama são neutralizados no início da linha
+    expect(md).toContain('\\# Título falso');
+    expect(md).toContain('\\- item falso');
+    expect(md).toContain('1\\. lista falsa');
+    expect(md).toContain('&gt; citação');
+    // Notas multilinha dentro de itens de lista usam <br> sem quebrar a lista
+    expect(md).toContain('Linha 1 da spec<br>Linha 2 da spec');
+    expect(md).toContain('Enunciado linha 1<br>\\[clique\\](javascript:alert(1))');
+  });
 });

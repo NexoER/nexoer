@@ -373,8 +373,12 @@ export function HeuserCanvas({
       return;
     }
 
-    if (connectMode && (kind === 'entity' || kind === 'relationship')) {
-      onConnectClick(kind, id, event.shiftKey);
+    if (connectMode) {
+      if (kind === 'entity' || kind === 'relationship') {
+        onConnectClick(kind, id, event.shiftKey);
+      } else {
+        onCancelConnect();
+      }
       return;
     }
 

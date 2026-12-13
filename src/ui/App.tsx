@@ -1227,6 +1227,7 @@ export function App() {
               <button
                 type="button"
                 className={styles.toastAction}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   undo();
                   setToast(null);

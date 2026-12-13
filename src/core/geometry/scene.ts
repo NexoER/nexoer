@@ -1,5 +1,7 @@
 import {
   DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_CANVAS_NOTE_WIDTH,
+  MIN_CANVAS_NOTE_WIDTH,
   formatCardinality,
   getCanvasNotes,
   type ConceptualAttribute,
@@ -171,11 +173,14 @@ export function wrapCanvasNoteLines(
   maxCharsPerLine: number,
   maxLines = MAX_CANVAS_NOTE_VISIBLE_LINES,
 ): readonly string[] {
-  const safeMaxChars = Math.max(12, Math.floor(maxCharsPerLine));
+  const safeMaxChars = Number.isFinite(maxCharsPerLine)
+    ? Math.max(12, Math.floor(maxCharsPerLine))
+    : 24;
   const paragraphs = text.replace(/\r\n?/g, '\n').split('\n');
   const wrapped: string[] = [];
 
   for (const paragraph of paragraphs) {
+    if (wrapped.length > maxLines) break;
     const trimmed = paragraph.trim();
     if (!trimmed) {
       wrapped.push('');
@@ -184,15 +189,18 @@ export function wrapCanvasNoteLines(
 
     const words = trimmed.split(/\s+/);
     let currentLine = '';
+    let currentLineLen = 0;
 
     for (const word of words) {
+      if (wrapped.length > maxLines) break;
       const wordChars = Array.from(word);
       if (wordChars.length > safeMaxChars) {
         if (currentLine) {
           wrapped.push(currentLine);
           currentLine = '';
+          currentLineLen = 0;
         }
-        for (let i = 0; i < wordChars.length; i += safeMaxChars) {
+        for (let i = 0; i < wordChars.length && wrapped.length <= maxLines; i += safeMaxChars) {
           wrapped.push(wordChars.slice(i, i + safeMaxChars).join(''));
         }
         continue;
@@ -200,15 +208,18 @@ export function wrapCanvasNoteLines(
 
       if (!currentLine) {
         currentLine = word;
-      } else if (Array.from(currentLine).length + 1 + wordChars.length <= safeMaxChars) {
+        currentLineLen = wordChars.length;
+      } else if (currentLineLen + 1 + wordChars.length <= safeMaxChars) {
         currentLine = `${currentLine} ${word}`;
+        currentLineLen += 1 + wordChars.length;
       } else {
         wrapped.push(currentLine);
         currentLine = word;
+        currentLineLen = wordChars.length;
       }
     }
 
-    if (currentLine) {
+    if (currentLine && wrapped.length <= maxLines) {
       wrapped.push(currentLine);
     }
   }
@@ -316,7 +327,10 @@ export function buildDiagramScene(
   const notes: CanvasNoteSceneItem[] = [];
   for (const note of getCanvasNotes(diagram)) {
     const pos = resolvePos('note', note.id, note.position);
-    const width = note.width ?? DEFAULT_CANVAS_NOTE_WIDTH;
+    const width =
+      note.width !== undefined && Number.isFinite(note.width)
+        ? Math.round(Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, note.width)))
+        : DEFAULT_CANVAS_NOTE_WIDTH;
     const maxCharsPerLine = Math.max(16, Math.floor((width - 24) / 7.2));
     const lines = wrapCanvasNoteLines(note.text, maxCharsPerLine);
     const height = Math.max(64, 36 + lines.length * CANVAS_NOTE_LINE_HEIGHT);

@@ -59,6 +59,16 @@ const MAX_ROLE_LENGTH = 120;
 const MAX_TOTAL_ELEMENTS = 2000;
 const INVISIBLE_OR_CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF\uFFFE\uFFFF]/g;
 
+function stripLoneSurrogates(value: string): string {
+  return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) =>
+    m.length === 2 ? m : '',
+  );
+}
+
+function sanitizeSingleLineText(value: string): string {
+  return stripLoneSurrogates(value).replace(INVISIBLE_OR_CONTROL_PATTERN, '').trim();
+}
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -89,8 +99,12 @@ function parseOptionalNotes(value: unknown, context: string): NotesParseResult {
       error: `${context}: campo "notes" excede o limite de ${MAX_NOTES_LENGTH} caracteres.`,
     };
   }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? { ok: true, notes: trimmed } : { ok: true };
+  const cleaned = stripLoneSurrogates(value)
+    .replace(MULTILINE_CONTROL_PATTERN, '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  return visible.length > 0 ? { ok: true, notes: cleaned } : { ok: true };
 }
 
 function migrateToCurrentSchema(parsed: JsonRecord): MigrateResult {
@@ -184,7 +198,7 @@ function parseEntities(raw: unknown, globalIds: Set<string>): readonly Conceptua
 
     entities.push({
       id: item.id,
-      name: item.name.trim(),
+      name: sanitizeSingleLineText(item.name),
       kind: item.kind as EntityKind,
       position,
       ...(typeof item.associatedRelationshipId === 'string'
@@ -260,7 +274,8 @@ function parseRelationships(
         return `${connLabel}: campo "relationshipAnchor" inválido.`;
       }
 
-      const trimmedRole = typeof conn.role === 'string' ? conn.role.trim() : undefined;
+      const trimmedRole =
+        typeof conn.role === 'string' ? sanitizeSingleLineText(conn.role) : undefined;
       const entityAnchor =
         typeof conn.entityAnchor === 'string' && conn.entityAnchor !== 'auto'
           ? (conn.entityAnchor as AnchorSide)
@@ -285,7 +300,7 @@ function parseRelationships(
 
     relationships.push({
       id: item.id,
-      name: item.name.trim(),
+      name: sanitizeSingleLineText(item.name),
       identifying: item.identifying,
       position,
       connections,
@@ -340,7 +355,7 @@ function parseAttributes(
       id: item.id,
       ownerId: item.ownerId,
       ownerKind: item.ownerKind as AttributeOwnerKind,
-      name: item.name.trim(),
+      name: sanitizeSingleLineText(item.name),
       isIdentifier: item.isIdentifier as boolean,
       isPartialKey: item.isPartialKey as boolean,
       isMultivalued: item.isMultivalued as boolean,
@@ -443,7 +458,7 @@ function parseCanvasNotes(
     if (typeof item.text !== 'string' || item.text.length > MAX_NOTES_LENGTH) {
       return `${label}: campo "text" deve ser texto com até ${MAX_NOTES_LENGTH} caracteres.`;
     }
-    const cleanedText = item.text
+    const cleanedText = stripLoneSurrogates(item.text)
       .replace(MULTILINE_CONTROL_PATTERN, '')
       .replace(/\r\n?/g, '\n')
       .trim();
@@ -642,7 +657,7 @@ export function deserializeDiagram(raw: string): DeserializeResult {
   const diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: record.id,
-    name: record.name.trim(),
+    name: sanitizeSingleLineText(record.name),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     ...(diagramNotesResult.notes !== undefined ? { notes: diagramNotesResult.notes } : {}),

@@ -145,4 +145,19 @@ describe('svgExporter', () => {
     expect(connLineIndex).toBeGreaterThan(-1);
     expect(assocIndex).toBeLessThan(connLineIndex);
   });
+
+  it('remove surrogates UTF-16 órfãos preservando pares válidos de emoji no SVG', () => {
+    expect(escapeXml('Texto \uD800 fim \uDC00 😀')).toBe('Texto  fim  😀');
+
+    let diagram = createEmptyDiagram('Emoji');
+    diagram = addCanvasNote(diagram, {
+      id: 'n_emoji',
+      text: 'Aviso \uD800 importante 😀',
+      position: { x: 100, y: 100 },
+    });
+
+    const { svg } = renderDiagramToSvgString(diagram, { theme: 'light' });
+    expect(svg).toContain('😀');
+    expect(svg).not.toContain('\uD800');
+  });
 });
