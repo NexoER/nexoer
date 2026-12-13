@@ -17,15 +17,18 @@ import {
   addSpecialization,
   alignNodes,
   autoArrangeAttributes,
+  buildAttributeSuffix,
   connectEntityToRelationship,
   createId,
   disconnectEntityFromRelationship,
   distributeNodes,
   getCanvasNotes,
   getEntityById,
+  getEntityWidth,
   getNextNodePosition,
   getNextUniqueName,
   getRelationshipById,
+  getRelationshipWidth,
   removeNodes,
   renameDiagram,
   snapPosition,
@@ -657,24 +660,46 @@ export function App() {
           ? getRelationshipById(diagram, entity.associatedRelationshipId)
           : undefined;
       const effectivePos = linkedRel ? linkedRel.position : entity.position;
+      const effectiveWidth = linkedRel
+        ? Math.max(getEntityWidth(entity.name), getRelationshipWidth(linkedRel.name) + 36)
+        : getEntityWidth(entity.name);
       const effectiveHeight = linkedRel ? RELATIONSHIP_HEIGHT + 46 : ENTITY_HEIGHT;
-      const idx = ownerAttrs.length;
-      pos = {
-        x: Math.round(effectivePos.x + 26 - (idx % 6) * 12),
-        y: Math.round(effectivePos.y - effectiveHeight / 2 - 26 - idx * 24),
-      };
+      const baseLeftX = Math.round(effectivePos.x - effectiveWidth / 2 + 22);
+      const baseTopY = Math.round(effectivePos.y - effectiveHeight / 2 - 26);
+      if (ownerAttrs.length === 0) {
+        pos = { x: baseLeftX, y: baseTopY };
+      } else {
+        const minX = Math.min(...ownerAttrs.map((a) => a.position.x));
+        const minY = Math.min(...ownerAttrs.map((a) => a.position.y));
+        pos = {
+          x: Math.round(Math.min(baseLeftX, minX)),
+          y: Math.round(Math.min(baseTopY, minY) - 24),
+        };
+      }
     } else if (selection.kind === 'relationship') {
       const rel = getRelationshipById(diagram, selection.id);
       if (!rel) return;
-      const idx = ownerAttrs.length;
-      pos = {
-        x: Math.round(rel.position.x + 26 - (idx % 6) * 12),
-        y: Math.round(rel.position.y - RELATIONSHIP_HEIGHT / 2 - 26 - idx * 24),
-      };
+      const encapsulatingAssoc = diagram.entities.find(
+        (e) => e.kind === 'associative' && e.associatedRelationshipId === rel.id,
+      );
+      const effectiveHeight = encapsulatingAssoc ? RELATIONSHIP_HEIGHT + 46 : RELATIONSHIP_HEIGHT;
+      const baseX = Math.round(rel.position.x + 6);
+      const baseTopY = Math.round(rel.position.y - effectiveHeight / 2 - 26);
+      if (ownerAttrs.length === 0) {
+        pos = { x: baseX, y: baseTopY };
+      } else {
+        const minX = Math.min(...ownerAttrs.map((a) => a.position.x));
+        const minY = Math.min(...ownerAttrs.map((a) => a.position.y));
+        pos = {
+          x: Math.round(Math.min(baseX, minX)),
+          y: Math.round(Math.min(baseTopY, minY) - 24),
+        };
+      }
     } else {
       const parentAttr = diagram.attributes.find((a) => a.id === selection.id);
       if (!parentAttr) return;
-      const offset = Math.max(104, Math.ceil(parentAttr.name.length * 8.2) + 38);
+      const suffixLen = buildAttributeSuffix(parentAttr).length;
+      const offset = Math.max(104, Math.ceil((parentAttr.name.length + suffixLen) * 8.2) + 38);
       pos = {
         x: Math.round(parentAttr.position.x + offset),
         y: Math.round(parentAttr.position.y + ownerAttrs.length * 24),

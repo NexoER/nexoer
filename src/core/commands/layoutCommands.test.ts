@@ -226,7 +226,7 @@ describe('layoutCommands', () => {
     expect(tel.position.y).toBeGreaterThan(Math.max(sub1.position.y, sub2.position.y));
   });
 
-  it('cobre distributeNodes vertical, deduplicação de par associativo, no-op < 2 raízes e > 6 atributos em 2 colunas', () => {
+  it('cobre distributeNodes vertical, deduplicação de par associativo, no-op < 2 raízes, escadinha com 8 atributos e topo ocupado', () => {
     let diagram = createEmptyDiagram('CoberturaLayout', { id: 'diag_cov', now: T0 });
     diagram = addEntity(diagram, { id: 'e1', name: 'A', position: { x: 100, y: 100 } }, T1);
     diagram = addEntity(diagram, { id: 'e2', name: 'B', position: { x: 100, y: 160 } }, T1);
@@ -309,5 +309,7 @@ describe('layoutCommands', () => {
     expect(ra.position.y).toBeGreaterThan(330);
     expect(curso.position.y).toBeGreaterThan(ra.position.y);
     expect(curso.position.x).toBeLessThan(ra.position.x);
+    // Idempotência: chamar autoArrangeAttributes uma segunda vez retorna a mesma referência
+    expect(autoArrangeAttributes(arrangedChild, 'entity', 'e_filho', T1)).toBe(arrangedChild);
   });
 });

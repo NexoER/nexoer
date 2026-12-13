@@ -55,6 +55,14 @@ function buildRichDiagram() {
     isPartialKey: true,
     position: { x: 480, y: 60 },
   });
+  diagram = addAttribute(diagram, {
+    id: 'a3',
+    ownerId: 'e1',
+    ownerKind: 'entity',
+    name: 'idade',
+    isDerived: true,
+    position: { x: 112, y: 40 },
+  });
   diagram = addSpecialization(diagram, {
     id: 's1',
     parentEntityId: 'e1',
@@ -159,8 +167,10 @@ describe('svgExporter', () => {
     const { svg } = renderDiagramToSvgString(diagram, { theme: 'light' });
     expect(svg).toContain('😀');
     expect(svg).not.toContain('\uD800');
-    // Atributos renderizam via <polyline> com hastes ortogonais
+    // Atributos renderizam via <polyline> com stroke-linejoin="round" e derivado tracejado
     const richBw = renderDiagramToSvgString(buildRichDiagram(), { theme: 'bw' });
     expect(richBw.svg).toContain('<polyline points="');
+    expect(richBw.svg).toContain('stroke-linejoin="round"');
+    expect(richBw.svg).toContain('stroke-dasharray="4 3"');
   });
 });
