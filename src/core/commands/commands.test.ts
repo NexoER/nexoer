@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_NOTES_LENGTH, createEmptyDiagram } from '../model/diagram.ts';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -9,10 +10,12 @@ import {
   disconnectEntityFromRelationship,
   expandCascadedTargets,
   moveAttribute,
+  moveCanvasNote,
   moveEntity,
   moveRelationship,
   moveSpecialization,
   removeAttribute,
+  removeCanvasNote,
   removeEntity,
   removeNodes,
   removeRelationship,
@@ -20,6 +23,7 @@ import {
   renameDiagram,
   translateNodes,
   updateAttribute,
+  updateCanvasNote,
   updateConnection,
   updateDiagramNotes,
   updateEntity,
@@ -514,5 +518,25 @@ describe('commands', () => {
 
     const removedSpec = removeNodes(moved, [{ kind: 'specialization', id: 's1' }], T1);
     expect(removedSpec.specializations).toHaveLength(0);
+  });
+
+  it('cria, atualiza, move, traduz em lote e remove canvasNotes omitindo campo quando vazio', () => {
+    let diagram = createEmptyDiagram('Notas no Canvas', { id: 'diag_cn', now: T0 });
+    diagram = addCanvasNote(
+      diagram,
+      { id: 'n1', text: '  Linha 1\r\nLinha 2  ', position: { x: 100, y: 100 }, width: 300 },
+      T1,
+    );
+    expect(diagram.canvasNotes).toEqual([
+      { id: 'n1', text: 'Linha 1\nLinha 2', position: { x: 100, y: 100 }, width: 300 },
+    ]);
+
+    expect(updateCanvasNote(diagram, 'n1', { text: 'Linha 1\nLinha 2' }, T1)).toBe(diagram);
+    diagram = moveCanvasNote(diagram, 'n1', { x: 140, y: 120 }, T1);
+    diagram = translateNodes(diagram, [{ kind: 'note', id: 'n1' }], 20, -20, T1);
+    expect(diagram.canvasNotes?.[0]?.position).toEqual({ x: 160, y: 100 });
+
+    const removed = removeCanvasNote(diagram, 'n1', T1);
+    expect(removed.canvasNotes).toBeUndefined();
   });
 });

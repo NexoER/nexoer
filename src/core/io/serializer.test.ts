@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -356,5 +357,35 @@ describe('serializer', () => {
     }
     const chainPayload = { ...chainDiagram, attributes: chainAttrs };
     expect(deserializeDiagram(JSON.stringify(chainPayload)).ok).toBe(true);
+  });
+
+  it('serializa e valida canvasNotes mantendo retrocompatibilidade quando ausente', () => {
+    let diagram = buildFullDiagram();
+    diagram = addCanvasNote(diagram, {
+      id: 'note_1',
+      text: 'Enunciado:\nModele a clínica.',
+      position: { x: 500, y: 120 },
+      width: 320,
+    });
+
+    const parsed = deserializeDiagram(serializeDiagram(diagram));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.diagram.canvasNotes).toHaveLength(1);
+      expect(parsed.diagram.canvasNotes?.[0]?.text).toBe('Enunciado:\nModele a clínica.');
+      expect(parsed.diagram.canvasNotes?.[0]?.width).toBe(320);
+    }
+
+    const badWidth = {
+      ...diagram,
+      canvasNotes: [{ id: 'n_bad', text: 'Ok', position: { x: 0, y: 0 }, width: 50 }],
+    };
+    expect(deserializeDiagram(JSON.stringify(badWidth)).ok).toBe(false);
+
+    const emptyText = {
+      ...diagram,
+      canvasNotes: [{ id: 'n_empty', text: '  \u200B  ', position: { x: 0, y: 0 } }],
+    };
+    expect(deserializeDiagram(JSON.stringify(emptyText)).ok).toBe(false);
   });
 });

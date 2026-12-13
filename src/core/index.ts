@@ -1,10 +1,14 @@
 export {
   CURRENT_SCHEMA_VERSION,
+  DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_CANVAS_NOTE_WIDTH,
   MAX_NOTES_LENGTH,
+  MIN_CANVAS_NOTE_WIDTH,
   createEmptyDiagram,
   createId,
   formatCardinality,
   getAttributesOf,
+  getCanvasNotes,
   getConnectionsOfEntity,
   getEntityById,
   getIdentifierAttributes,
@@ -15,6 +19,7 @@ export {
   type CardinalityMax,
   type CardinalityMin,
   type ConceptualAttribute,
+  type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
   type ConceptualRelationship,
@@ -28,6 +33,7 @@ export {
 
 export {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -35,10 +41,12 @@ export {
   disconnectEntityFromRelationship,
   expandCascadedTargets,
   moveAttribute,
+  moveCanvasNote,
   moveEntity,
   moveRelationship,
   moveSpecialization,
   removeAttribute,
+  removeCanvasNote,
   removeEntity,
   removeNodes,
   removeRelationship,
@@ -46,12 +54,14 @@ export {
   renameDiagram,
   translateNodes,
   updateAttribute,
+  updateCanvasNote,
   updateConnection,
   updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
   type AddAttributeInput,
+  type AddCanvasNoteInput,
   type AddEntityInput,
   type AddRelationshipInput,
   type AddSpecializationInput,
@@ -60,6 +70,7 @@ export {
   type DiagramNodeRef,
   type ExpandedCascadeSet,
   type UpdateAttributePatch,
+  type UpdateCanvasNotePatch,
   type UpdateConnectionPatch,
   type UpdateEntityPatch,
   type UpdateRelationshipPatch,
@@ -98,6 +109,8 @@ export {
 } from './io/serializer.ts';
 
 export { toSafeFilename } from './io/filename.ts';
+
+export { escapeMarkdownCell, renderDataDictionaryMarkdown } from './io/dataDictionary.ts';
 
 export {
   escapeXml,
