@@ -4,6 +4,15 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [0.5.0] - 2026-12-13
+
+### Adicionado
+- Editor de **Observações** com rascunho local (`DraftTextarea`) no painel lateral para o diagrama geral, entidades, atributos, relacionamentos e especializações (`src/ui/components/DraftTextarea.tsx`, `src/ui/panels/QuickEditBar.tsx`).
+- Gerador puro de **Dicionário de Dados em Markdown** (`src/core/io/dataDictionary.ts`) e opção **`Dicionário de Dados — Markdown (.md)`** no menu **Exportar**, documentando entidades, atributos (com propriedades, sub-atributos e cardinalidades), relacionamentos com leitura Heuser, especializações e notas.
+- **Blocos de nota livres no canvas (`+ Nota`)** com quebra automática de linhas compartilhada entre canvas interativo e exportação SVG/PNG/P&B (retrocompatível com `schemaVersion: 1`), participando de seleção por área, arraste em grupo e `Delete` em lote.
+- **Alinhamento e distribuição de múltiplos nós** (*Esquerda*, *Centro H*, *Direita*, *Topo*, *Centro V*, *Base*, *Horizontal* e *Vertical*) no cartão de multi-seleção da `QuickEditBar`, preservando atributos filhos e pares associativos em um único passo de Undo (`src/core/commands/layoutCommands.ts`).
+- **Organização automática de atributos (`Organizar atributos`)** para entidades e relacionamentos, posicionando identificadores primeiro em colunas verticais no lado mais livre sem sobrepor rótulos.
+
 ## [0.4.0] - 2026-12-12
 
 ### Adicionado
