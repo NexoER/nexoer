@@ -240,7 +240,7 @@ export function HeuserCanvas({
 
   // Calcula em tempo real todos os nós que acompanham o grupo arrastado (sem duplicar cascatas)
   const dragCascade = useMemo(() => {
-    if (!dragNode) {
+    if (!dragNode || !dragNode.moved) {
       return {
         dx: 0,
         dy: 0,
@@ -410,6 +410,14 @@ export function HeuserCanvas({
 
   const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (dragNode && event.pointerId === dragNode.pointerId) {
+      const dist = Math.hypot(
+        event.clientX - dragNode.startClientX,
+        event.clientY - dragNode.startClientY,
+      );
+      const nextMoved = dragNode.moved || dist >= 4;
+      if (!nextMoved) {
+        return;
+      }
       const dx = (event.clientX - dragNode.startClientX) / viewport.zoom;
       const dy = (event.clientY - dragNode.startClientY) / viewport.zoom;
       const rawNext: Position = {
@@ -417,14 +425,10 @@ export function HeuserCanvas({
         y: dragNode.originPos.y + dy,
       };
       const nextPos = snapEnabled ? snapPosition(rawNext) : rawNext;
-      const dist = Math.hypot(
-        event.clientX - dragNode.startClientX,
-        event.clientY - dragNode.startClientY,
-      );
       setDragNode({
         ...dragNode,
         currentPos: nextPos,
-        moved: dragNode.moved || dist >= 4,
+        moved: true,
       });
       return;
     }

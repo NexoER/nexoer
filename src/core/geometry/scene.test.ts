@@ -234,5 +234,27 @@ describe('buildDiagramScene', () => {
     expect(endItem.textY).toBeLessThan(endItem.pos.y);
     // Sub-atributo usa garfo ortogonal de 4 pontos
     expect(ruaItem.stemPoints.split(' ')).toHaveLength(4);
+
+    // Atributo de relacionamento encapsulado por associativa ancora na borda externa da moldura
+    let assocDiag = createEmptyDiagram('AssocAttr');
+    assocDiag = addRelationship(assocDiag, { id: 'r1', name: 'Matricula', position: { x: 300, y: 200 } });
+    assocDiag = addEntity(assocDiag, {
+      id: 'e_assoc',
+      name: 'Inscricao',
+      kind: 'associative',
+      associatedRelationshipId: 'r1',
+      position: { x: 300, y: 200 },
+    });
+    assocDiag = addAttribute(assocDiag, {
+      id: 'a_rel',
+      ownerId: 'r1',
+      ownerKind: 'relationship',
+      name: 'data',
+      position: { x: 230, y: 110 },
+    });
+    const assocScene = buildDiagramScene(assocDiag);
+    const assocBox = assocScene.linkedAssociativeEntities[0]!;
+    const relAttr = assocScene.attributes.find((a) => a.attribute.id === 'a_rel')!;
+    expect(relAttr.anchor.y).toBe(assocBox.top);
   });
 });

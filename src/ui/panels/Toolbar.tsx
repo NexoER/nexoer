@@ -72,12 +72,14 @@ export function Toolbar({
           onClick={onAddAttribute}
           disabled={!canAddAttribute}
           title={
-            canAddAttribute
-              ? 'Adicionar atributo ao elemento selecionado'
-              : 'Selecione uma entidade, relacionamento ou atributo primeiro'
+            selection?.kind === 'attribute'
+              ? 'Adicionar sub-atributo (atributo composto) ao atributo selecionado'
+              : canAddAttribute
+                ? 'Adicionar atributo ao elemento selecionado'
+                : 'Selecione uma entidade, relacionamento ou atributo primeiro'
           }
         >
-          + Atributo
+          {selection?.kind === 'attribute' ? '+ Sub-atributo' : '+ Atributo'}
         </button>
         <button
           type="button"

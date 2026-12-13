@@ -669,10 +669,9 @@ export function App() {
       if (ownerAttrs.length === 0) {
         pos = { x: baseLeftX, y: baseTopY };
       } else {
-        const minX = Math.min(...ownerAttrs.map((a) => a.position.x));
         const minY = Math.min(...ownerAttrs.map((a) => a.position.y));
         pos = {
-          x: Math.round(Math.min(baseLeftX, minX)),
+          x: baseLeftX,
           y: Math.round(Math.min(baseTopY, minY) - 24),
         };
       }
@@ -682,16 +681,20 @@ export function App() {
       const encapsulatingAssoc = diagram.entities.find(
         (e) => e.kind === 'associative' && e.associatedRelationshipId === rel.id,
       );
+      const effectiveWidth = encapsulatingAssoc
+        ? Math.max(getEntityWidth(encapsulatingAssoc.name), getRelationshipWidth(rel.name) + 36)
+        : getRelationshipWidth(rel.name);
       const effectiveHeight = encapsulatingAssoc ? RELATIONSHIP_HEIGHT + 46 : RELATIONSHIP_HEIGHT;
-      const baseX = Math.round(rel.position.x + 6);
+      const baseX = encapsulatingAssoc
+        ? Math.round(rel.position.x - effectiveWidth / 2 + 22)
+        : Math.round(rel.position.x + 6);
       const baseTopY = Math.round(rel.position.y - effectiveHeight / 2 - 26);
       if (ownerAttrs.length === 0) {
         pos = { x: baseX, y: baseTopY };
       } else {
-        const minX = Math.min(...ownerAttrs.map((a) => a.position.x));
         const minY = Math.min(...ownerAttrs.map((a) => a.position.y));
         pos = {
-          x: Math.round(Math.min(baseX, minX)),
+          x: baseX,
           y: Math.round(Math.min(baseTopY, minY) - 24),
         };
       }
@@ -700,9 +703,13 @@ export function App() {
       if (!parentAttr) return;
       const suffixLen = buildAttributeSuffix(parentAttr).length;
       const offset = Math.max(104, Math.ceil((parentAttr.name.length + suffixLen) * 8.2) + 38);
+      const nextY =
+        ownerAttrs.length === 0
+          ? parentAttr.position.y
+          : Math.max(...ownerAttrs.map((a) => a.position.y)) + 24;
       pos = {
         x: Math.round(parentAttr.position.x + offset),
-        y: Math.round(parentAttr.position.y + ownerAttrs.length * 24),
+        y: Math.round(nextY),
       };
     }
 

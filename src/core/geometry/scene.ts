@@ -354,6 +354,7 @@ export function buildDiagramScene(
   }
 
   const entityItemMap = new Map<string, EntitySceneItem>();
+  const linkedAssociativeByRelId = new Map<string, EntitySceneItem>();
   const linkedAssociativeEntities: EntitySceneItem[] = [];
   const standaloneEntities: EntitySceneItem[] = [];
 
@@ -379,6 +380,7 @@ export function buildDiagramScene(
         isEncapsulated: true,
       };
       linkedAssociativeEntities.push(item);
+      linkedAssociativeByRelId.set(linkedRel.id, item);
     } else {
       const pos = resolvePos('entity', entity.id, entity.position);
       const width = getEntityWidth(entity.name);
@@ -642,38 +644,73 @@ export function buildDiagramScene(
         }
       }
     } else if (attr.ownerKind === 'relationship') {
-      const rel = relationshipMap.get(attr.ownerId);
-      if (rel) {
-        const relPos = resolvePos('relationship', rel.id, rel.position);
-        const relWidth = getRelationshipWidth(rel.name);
-        const halfW = relWidth / 2;
-        const halfH = RELATIONSHIP_HEIGHT / 2;
-        const stemX = Math.max(
-          relPos.x - halfW + 14,
-          Math.min(relPos.x + halfW - 14, attrPos.x - ELBOW_ARM),
-        );
-        const slopeOffset = halfH * (1 - Math.abs(stemX - relPos.x) / halfW);
-        const diamondTopY = relPos.y - slopeOffset;
-        const diamondBottomY = relPos.y + slopeOffset;
+      const encapsulatingBox = linkedAssociativeByRelId.get(attr.ownerId);
+      if (encapsulatingBox) {
+        const left = encapsulatingBox.left;
+        const right = encapsulatingBox.left + encapsulatingBox.width;
+        const top = encapsulatingBox.top;
+        const bottom = encapsulatingBox.top + encapsulatingBox.height;
 
-        if (attrPos.y < diamondTopY - 8) {
-          anchor = { x: stemX, y: diamondTopY };
+        if (attrPos.y < top - 8) {
+          const stemX = Math.max(left + EDGE_INSET, Math.min(right - EDGE_INSET, attrPos.x - ELBOW_ARM));
+          anchor = { x: stemX, y: top };
           pts =
             Math.abs(attrPos.x - stemX) < 1
               ? [anchor, attrPos]
               : [anchor, { x: stemX, y: attrPos.y }, attrPos];
           labelOnLeft = attrPos.x < stemX - 2;
-        } else if (attrPos.y > diamondBottomY + 8) {
-          anchor = { x: stemX, y: diamondBottomY };
+        } else if (attrPos.y > bottom + 8) {
+          const stemX = Math.max(left + EDGE_INSET, Math.min(right - EDGE_INSET, attrPos.x - ELBOW_ARM));
+          anchor = { x: stemX, y: bottom };
           pts =
             Math.abs(attrPos.x - stemX) < 1
               ? [anchor, attrPos]
               : [anchor, { x: stemX, y: attrPos.y }, attrPos];
           labelOnLeft = attrPos.x < stemX - 2;
         } else {
-          anchor = getDiamondAnchor(relPos, relWidth, RELATIONSHIP_HEIGHT, attrPos);
-          pts = [anchor, attrPos];
-          labelOnLeft = attrPos.x < anchor.x - 4;
+          const sideX = attrPos.x < encapsulatingBox.pos.x ? left : right;
+          const stemY = Math.max(top + 6, Math.min(bottom - 6, attrPos.y));
+          anchor = { x: sideX, y: stemY };
+          pts =
+            Math.abs(attrPos.y - stemY) < 1
+              ? [anchor, attrPos]
+              : [anchor, { x: attrPos.x, y: stemY }, attrPos];
+          labelOnLeft = attrPos.x < encapsulatingBox.pos.x;
+        }
+      } else {
+        const rel = relationshipMap.get(attr.ownerId);
+        if (rel) {
+          const relPos = resolvePos('relationship', rel.id, rel.position);
+          const relWidth = getRelationshipWidth(rel.name);
+          const halfW = relWidth / 2;
+          const halfH = RELATIONSHIP_HEIGHT / 2;
+          const stemX = Math.max(
+            relPos.x - halfW + 14,
+            Math.min(relPos.x + halfW - 14, attrPos.x - ELBOW_ARM),
+          );
+          const slopeOffset = halfH * (1 - Math.abs(stemX - relPos.x) / halfW);
+          const diamondTopY = relPos.y - slopeOffset;
+          const diamondBottomY = relPos.y + slopeOffset;
+
+          if (attrPos.y < diamondTopY - 8) {
+            anchor = { x: stemX, y: diamondTopY };
+            pts =
+              Math.abs(attrPos.x - stemX) < 1
+                ? [anchor, attrPos]
+                : [anchor, { x: stemX, y: attrPos.y }, attrPos];
+            labelOnLeft = attrPos.x < stemX - 2;
+          } else if (attrPos.y > diamondBottomY + 8) {
+            anchor = { x: stemX, y: diamondBottomY };
+            pts =
+              Math.abs(attrPos.x - stemX) < 1
+                ? [anchor, attrPos]
+                : [anchor, { x: stemX, y: attrPos.y }, attrPos];
+            labelOnLeft = attrPos.x < stemX - 2;
+          } else {
+            anchor = getDiamondAnchor(relPos, relWidth, RELATIONSHIP_HEIGHT, attrPos);
+            pts = [anchor, attrPos];
+            labelOnLeft = attrPos.x < anchor.x - 4;
+          }
         }
       }
     } else {
