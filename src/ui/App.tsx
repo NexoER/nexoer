@@ -975,7 +975,7 @@ export function App() {
               title={
                 isDiagramEmpty
                   ? 'Adicione elementos ao diagrama antes de exportar'
-                  : 'Exportar imagem PNG 2x ou SVG vetorial'
+                  : 'Exportar imagem PNG 2x, SVG vetorial ou Dicionário de Dados (.md)'
               }
               onKeyDown={(event) => handleMenuTriggerKeyDown(event, 'export')}
               onClick={() => {

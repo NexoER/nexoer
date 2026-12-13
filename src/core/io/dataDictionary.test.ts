@@ -155,4 +155,41 @@ describe('dataDictionary', () => {
     expect(md).toContain('Linha 1 da spec<br>Linha 2 da spec');
     expect(md).toContain('Enunciado linha 1<br>\\[clique\\](javascript:alert(1))');
   });
+
+  it('cobre diagrama vazio, numeração dinâmica de notas sem especializações, associativa e atributo de relacionamento', () => {
+    const emptyMd = renderDataDictionaryMarkdown(createEmptyDiagram('Vazio'));
+    expect(emptyMd).toContain('_Nenhuma entidade cadastrada neste diagrama._');
+    expect(emptyMd).toContain('_Nenhum relacionamento cadastrado neste diagrama._');
+    expect(emptyMd).not.toContain('Notas do Diagrama');
+
+    let diagram = createEmptyDiagram('Associativa');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Aluno', position: { x: 100, y: 100 } });
+    diagram = addEntity(diagram, { id: 'e2', name: 'Curso', position: { x: 400, y: 100 } });
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 250, y: 100 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_nota',
+      ownerId: 'r1',
+      ownerKind: 'relationship',
+      name: 'nota_final',
+      position: { x: 250, y: 40 },
+    });
+    diagram = addEntity(diagram, {
+      id: 'e_assoc',
+      name: 'Inscricao',
+      kind: 'associative',
+      associatedRelationshipId: 'r1',
+      position: { x: 250, y: 100 },
+    });
+    diagram = addCanvasNote(diagram, {
+      id: 'n1',
+      text: 'Sem especializações neste modelo.',
+      position: { x: 500, y: 100 },
+    });
+
+    const md = renderDataDictionaryMarkdown(diagram);
+    expect(md).toContain('Associativa (encapsula "Matricula")');
+    expect(md).toContain('| nota\\_final | Simples | (1,1) | — |');
+    // Sem especializações, Notas do Diagrama assume a seção 4
+    expect(md).toContain('## 4. Notas do Diagrama');
+  });
 });

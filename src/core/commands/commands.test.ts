@@ -539,4 +539,25 @@ describe('commands', () => {
     const removed = removeCanvasNote(diagram, 'n1', T1);
     expect(removed.canvasNotes).toBeUndefined();
   });
+
+  it('preserva largura da nota com NaN e respeita MAX_NOTES_LENGTH em UTF-16 sem partir emoji', () => {
+    let diagram = createEmptyDiagram('Limites Unicode', { id: 'diag_u', now: T0 });
+    diagram = addCanvasNote(
+      diagram,
+      { id: 'n1', text: 'Nota inicial', position: { x: 100, y: 100 }, width: 360 },
+      T1,
+    );
+
+    // Largura não finita não deve resetar a largura customizada nem poluir histórico
+    expect(updateCanvasNote(diagram, 'n1', { width: Number.NaN }, T1)).toBe(diagram);
+    expect(updateCanvasNote(diagram, 'n1', { width: Number.POSITIVE_INFINITY }, T1)).toBe(diagram);
+
+    // 2500 emojis = 5000 code units UTF-16; deve truncar para <= MAX_NOTES_LENGTH sem surrogate órfão
+    const emojiOverflow = '😀'.repeat(2500);
+    const updated = updateDiagramNotes(diagram, emojiOverflow, T1);
+    expect(updated.notes).toBeDefined();
+    expect(updated.notes!.length).toBeLessThanOrEqual(MAX_NOTES_LENGTH);
+    expect(updated.notes!.length % 2).toBe(0);
+    expect(updated.notes).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
 });

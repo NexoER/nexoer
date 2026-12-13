@@ -516,8 +516,12 @@ export function HeuserCanvas({
   ) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      if (connectMode && (kind === 'entity' || kind === 'relationship')) {
-        onConnectClick(kind, id, event.shiftKey);
+      if (connectMode) {
+        if (kind === 'entity' || kind === 'relationship') {
+          onConnectClick(kind, id, event.shiftKey);
+        } else {
+          onCancelConnect();
+        }
       } else if (event.shiftKey) {
         onToggleSelect({ kind, id });
       } else {
@@ -684,14 +688,20 @@ export function HeuserCanvas({
             const bodyPoints = `${left},${top} ${left + width - fold},${top} ${left + width},${top + fold} ${left + width},${top + height} ${left},${top + height}`;
             const foldPoints = `${left + width - fold},${top} ${left + width - fold},${top + fold} ${left + width},${top + fold}`;
 
+            const fullNoteText = note.text.replace(/\s+/g, ' ').trim();
+            const noteAriaText =
+              fullNoteText.length > 300 ? `${fullNoteText.slice(0, 299)}…` : fullNoteText || 'Nota';
+
             return (
               <g
                 key={note.id}
-                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
+                className={
+                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                }
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
-                aria-label={`Nota: ${lines[0] ?? 'Nota'}`}
+                aria-label={`Nota: ${noteAriaText}`}
                 onPointerDown={(e) => handleNodePointerDown(e, 'note', note.id, pos)}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'note', note.id)}
               >
@@ -767,7 +777,9 @@ export function HeuserCanvas({
             return (
               <g
                 key={spec.id}
-                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
+                className={
+                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                }
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
@@ -887,7 +899,9 @@ export function HeuserCanvas({
             return (
               <g
                 key={attr.id}
-                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
+                className={
+                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                }
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}

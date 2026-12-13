@@ -33,7 +33,14 @@ function stripLoneSurrogates(value: string): string {
 
 function truncateCodePoints(value: string, maxLength: number): string {
   if (value.length <= maxLength) return value;
-  return Array.from(value).slice(0, maxLength).join('');
+  let result = '';
+  let utf16Len = 0;
+  for (const cp of Array.from(value)) {
+    if (utf16Len + cp.length > maxLength) break;
+    result += cp;
+    utf16Len += cp.length;
+  }
+  return result;
 }
 
 function normalizeOptionalNotes(
@@ -991,7 +998,9 @@ export function updateCanvasNote(
   const nextText =
     patch.text !== undefined ? normalizeCanvasNoteText(patch.text) || current.text : current.text;
   const nextWidth =
-    patch.width !== undefined ? normalizeCanvasNoteWidth(patch.width) : current.width;
+    patch.width !== undefined && Number.isFinite(patch.width)
+      ? normalizeCanvasNoteWidth(patch.width)
+      : current.width;
   const nextPos = patch.position ?? current.position;
 
   if (

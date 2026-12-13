@@ -59,7 +59,7 @@
   width: 100%;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font: inherit;
@@ -78,6 +78,12 @@
   gap: 6px;
 }
 
+.alignGrid .neutralBtn {
+  padding: 4px 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+
 .distributeRow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -90,14 +96,14 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-entity);
   background-color: var(--color-entity-soft);
-  color: var(--color-entity);
+  color: var(--color-entity-text);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .actionFullBtn:hover:not(:disabled) {
-  opacity: 0.9;
+  box-shadow: inset 0 0 0 1px var(--color-entity);
 }
 
 .checkboxRow {
@@ -135,7 +141,7 @@
 .smallBtn {
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   background-color: var(--bg-surface);
   font-size: 0.78rem;
   cursor: pointer;
@@ -149,7 +155,7 @@
 .neutralBtn {
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   background-color: var(--bg-surface);
   color: var(--text-primary);
   font-size: 0.78rem;

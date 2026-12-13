@@ -29,7 +29,6 @@ export function DraftTextarea({
 }: DraftTextareaProps) {
   const [draft, setDraft] = useState(value);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const skipBlurCommitRef = useRef(false);
   const latestRef = useRef({ draft: value, value, allowEmpty, onCommit });
   latestRef.current = { draft, value, allowEmpty, onCommit };
 
@@ -80,8 +79,6 @@ export function DraftTextarea({
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
       commitDraft();
-      skipBlurCommitRef.current = true;
-      event.currentTarget.blur();
       return;
     }
 
@@ -89,8 +86,7 @@ export function DraftTextarea({
       event.preventDefault();
       event.stopPropagation();
       setDraft(value);
-      skipBlurCommitRef.current = true;
-      event.currentTarget.blur();
+      latestRef.current.draft = value;
       return;
     }
 
@@ -104,11 +100,7 @@ export function DraftTextarea({
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={(event) => {
-        if (skipBlurCommitRef.current) {
-          skipBlurCommitRef.current = false;
-        } else {
-          commitDraft();
-        }
+        commitDraft();
         onBlur?.(event);
       }}
       onKeyDown={handleKeyDown}

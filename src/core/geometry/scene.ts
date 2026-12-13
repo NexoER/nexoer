@@ -176,6 +176,7 @@ export function wrapCanvasNoteLines(
   const safeMaxChars = Number.isFinite(maxCharsPerLine)
     ? Math.max(12, Math.floor(maxCharsPerLine))
     : 24;
+  if (text.trim().length === 0) return ['Nota'];
   const paragraphs = text.replace(/\r\n?/g, '\n').split('\n');
   const wrapped: string[] = [];
 

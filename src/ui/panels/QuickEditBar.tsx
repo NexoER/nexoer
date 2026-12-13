@@ -180,8 +180,14 @@ export function QuickEditBar({
 
             {alignableCount >= 2 && (
               <div className={styles.field}>
-                <span className={styles.label}>Alinhar nós ({alignableCount})</span>
-                <div className={styles.alignGrid}>
+                <span id="quickedit-align-label" className={styles.label}>
+                  Alinhar nós ({alignableCount})
+                </span>
+                <div
+                  className={styles.alignGrid}
+                  role="group"
+                  aria-labelledby="quickedit-align-label"
+                >
                   <button
                     type="button"
                     className={styles.neutralBtn}
@@ -195,6 +201,7 @@ export function QuickEditBar({
                     className={styles.neutralBtn}
                     onClick={() => onAlignSelected('center-x')}
                     title="Centralizar horizontalmente"
+                    aria-label="Centralizar horizontalmente"
                   >
                     Centro H
                   </button>
@@ -219,6 +226,7 @@ export function QuickEditBar({
                     className={styles.neutralBtn}
                     onClick={() => onAlignSelected('center-y')}
                     title="Centralizar verticalmente"
+                    aria-label="Centralizar verticalmente"
                   >
                     Centro V
                   </button>
@@ -236,12 +244,19 @@ export function QuickEditBar({
 
             {alignableCount >= 3 && (
               <div className={styles.field}>
-                <span className={styles.label}>Distribuir espaçamento</span>
-                <div className={styles.distributeRow}>
+                <span id="quickedit-distribute-label" className={styles.label}>
+                  Distribuir espaçamento
+                </span>
+                <div
+                  className={styles.distributeRow}
+                  role="group"
+                  aria-labelledby="quickedit-distribute-label"
+                >
                   <button
                     type="button"
                     className={styles.neutralBtn}
                     onClick={() => onDistributeSelected('horizontal')}
+                    aria-label="Distribuir horizontalmente"
                   >
                     Horizontal
                   </button>
@@ -249,6 +264,7 @@ export function QuickEditBar({
                     type="button"
                     className={styles.neutralBtn}
                     onClick={() => onDistributeSelected('vertical')}
+                    aria-label="Distribuir verticalmente"
                   >
                     Vertical
                   </button>
@@ -706,6 +722,11 @@ export function QuickEditBar({
                 <option value="240">Média (240 px)</option>
                 <option value="320">Larga (320 px)</option>
                 <option value="400">Extra larga (400 px)</option>
+                {![180, 240, 320, 400].includes(selectedNote.width ?? DEFAULT_CANVAS_NOTE_WIDTH) && (
+                  <option value={String(selectedNote.width)}>
+                    Personalizada ({selectedNote.width} px)
+                  </option>
+                )}
               </select>
             </label>
           </>

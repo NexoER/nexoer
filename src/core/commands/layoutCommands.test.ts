@@ -224,4 +224,60 @@ describe('layoutCommands', () => {
     // Atributo irmão fica abaixo de toda a subárvore do composto
     expect(tel.position.y).toBeGreaterThan(Math.max(sub1.position.y, sub2.position.y));
   });
+
+  it('cobre distributeNodes vertical, deduplicação de par associativo, no-op < 2 raízes e > 6 atributos em 2 colunas', () => {
+    let diagram = createEmptyDiagram('CoberturaLayout', { id: 'diag_cov', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'A', position: { x: 100, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'e2', name: 'B', position: { x: 100, y: 160 } }, T1);
+    diagram = addEntity(diagram, { id: 'e3', name: 'C', position: { x: 100, y: 500 } }, T1);
+
+    // alignNodes com < 2 raízes retorna mesma referência
+    expect(alignNodes(diagram, [{ kind: 'entity', id: 'e1' }], 'left', T1)).toBe(diagram);
+
+    // distributeNodes vertical
+    const distV = distributeNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e1' },
+        { kind: 'entity', id: 'e2' },
+        { kind: 'entity', id: 'e3' },
+      ],
+      'vertical',
+      T1,
+    );
+    expect(distV.entities.find((e) => e.id === 'e2')?.position.y).toBe(300);
+
+    // Deduplicação de entidade associativa + relacionamento vinculado
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Rel', position: { x: 320, y: 200 } }, T1);
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'e_assoc',
+        name: 'Assoc',
+        kind: 'associative',
+        associatedRelationshipId: 'r1',
+        position: { x: 320, y: 200 },
+      },
+      T1,
+    );
+    expect(
+      countAlignableRoots(diagram, [
+        { kind: 'entity', id: 'e_assoc' },
+        { kind: 'relationship', id: 'r1' },
+      ]),
+    ).toBe(1);
+
+    // > 6 atributos em uma entidade divide em 2 colunas (esquerda e direita)
+    for (let i = 1; i <= 8; i += 1) {
+      diagram = addAttribute(
+        diagram,
+        { id: `a_${i}`, ownerId: 'e1', ownerKind: 'entity', name: `campo_${i}`, position: { x: 100, y: 100 } },
+        T1,
+      );
+    }
+    const twoCols = autoArrangeAttributes(diagram, 'entity', 'e1', T1);
+    const e1Attrs = twoCols.attributes.filter((a) => a.ownerId === 'e1');
+    expect(e1Attrs.some((a) => a.position.x < 100)).toBe(true);
+    expect(e1Attrs.some((a) => a.position.x > 100)).toBe(true);
+  });
 });

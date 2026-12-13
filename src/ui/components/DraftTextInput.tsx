@@ -23,7 +23,6 @@ export function DraftTextInput({
 }: DraftTextInputProps) {
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
-  const skipBlurCommitRef = useRef(false);
   const latestRef = useRef({ draft: value, value, allowEmpty, onCommit });
   latestRef.current = { draft, value, allowEmpty, onCommit };
 
@@ -74,16 +73,14 @@ export function DraftTextInput({
     if (event.key === 'Enter') {
       event.preventDefault();
       commitDraft();
-      skipBlurCommitRef.current = true;
-      event.currentTarget.blur();
       return;
     }
 
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       setDraft(value);
-      skipBlurCommitRef.current = true;
-      event.currentTarget.blur();
+      latestRef.current.draft = value;
       return;
     }
 
@@ -98,11 +95,7 @@ export function DraftTextInput({
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={(event) => {
-        if (skipBlurCommitRef.current) {
-          skipBlurCommitRef.current = false;
-        } else {
-          commitDraft();
-        }
+        commitDraft();
         onBlur?.(event);
       }}
       onKeyDown={handleKeyDown}

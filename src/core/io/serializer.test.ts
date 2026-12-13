@@ -413,5 +413,18 @@ describe('serializer', () => {
       expect(parsed.diagram.entities[0]?.notes).toBe('Obs válida');
       expect(parsed.diagram.canvasNotes?.[0]?.text).toBe('Nota  com 😀 emoji');
     }
+
+    // canvasNotes vazio normaliza para undefined e id duplicado colidindo com entidade é rejeitado
+    const emptyArrParsed = deserializeDiagram(JSON.stringify({ ...base, canvasNotes: [] }));
+    expect(emptyArrParsed.ok).toBe(true);
+    if (emptyArrParsed.ok) {
+      expect(emptyArrParsed.diagram.canvasNotes).toBeUndefined();
+    }
+
+    const dupIdPayload = {
+      ...base,
+      canvasNotes: [{ id: base.entities[0]!.id, text: 'Colisão', position: { x: 0, y: 0 } }],
+    };
+    expect(deserializeDiagram(JSON.stringify(dupIdPayload)).ok).toBe(false);
   });
 });

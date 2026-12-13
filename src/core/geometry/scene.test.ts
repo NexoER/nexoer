@@ -185,5 +185,12 @@ describe('buildDiagramScene', () => {
     expect(nanScene.notes[0]?.width).toBe(240);
     expect(Number.isFinite(nanScene.bounds.width)).toBe(true);
     expect(Number.isFinite(nanScene.bounds.height)).toBe(true);
+
+    // Fallback de texto vazio/espaços e truncamento com reticências acima de 24 linhas
+    expect(wrapCanvasNoteLines('   \n  ', 20)).toEqual(['Nota']);
+    const manyLines = Array.from({ length: 30 }, (_, i) => `Linha ${i + 1} completa`).join('\n');
+    const truncated = wrapCanvasNoteLines(manyLines, 16, 24);
+    expect(truncated).toHaveLength(24);
+    expect(truncated[23]?.endsWith('…')).toBe(true);
   });
 });

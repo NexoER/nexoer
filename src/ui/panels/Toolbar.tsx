@@ -153,7 +153,7 @@ export function Toolbar({
           aria-pressed={panMode}
           title="Mover tela com botão esquerdo (ou segure Espaço / botão do meio)"
         >
-          Mover tela
+          Mover
         </button>
         <button
           type="button"
@@ -173,8 +173,8 @@ export function Toolbar({
         <button type="button" className={styles.btn} onClick={onZoomIn} aria-label="Aumentar zoom">
           +
         </button>
-        <button type="button" className={styles.btn} onClick={onResetView}>
-          Resetar vista
+        <button type="button" className={styles.btn} onClick={onResetView} title="Resetar zoom e posição da tela">
+          Resetar
         </button>
       </div>
     </nav>

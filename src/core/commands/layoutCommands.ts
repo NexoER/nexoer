@@ -396,19 +396,24 @@ export function autoArrangeAttributes(
   ) => {
     const children = getAttributesOf(diagram, parent.id, 'attribute');
     if (children.length === 0) return;
-    const subStartY = parentPos.y - ((children.length - 1) * 24) / 2;
+    const rowCounts = children.map((child) => estimateSubtreeRows(child.id));
+    const totalRows = rowCounts.reduce((acc, n) => acc + n, 0);
+    const rowStep = 24;
+    let cursorY = parentPos.y - ((totalRows - 1) * rowStep) / 2;
     const dynamicOffset = Math.max(96, Math.ceil(parent.name.length * 8.4) + 34);
     const subX = side === 'right' ? parentPos.x + dynamicOffset : parentPos.x - dynamicOffset;
 
     children.forEach((child, idx) => {
       if (visited.has(child.id)) return;
       visited.add(child.id);
+      const span = rowCounts[idx] ?? 1;
       const pos: Position = {
         x: snapToGrid(subX, 10),
-        y: snapToGrid(subStartY + idx * 24, 10),
+        y: snapToGrid(cursorY + ((span - 1) * rowStep) / 2, 10),
       };
       targetPositions.set(child.id, pos);
       placeSubAttributes(child, pos, side, visited);
+      cursorY += span * rowStep;
     });
   };
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { addCanvasNote } from '../core/commands/commands.ts';
 import { createStarterDiagram } from './sampleDiagram.ts';
 import {
   MAX_ZOOM,
@@ -19,13 +20,19 @@ describe('store helpers', () => {
   });
 
   it('valida se a seleção ainda existe no diagrama (evita seleção fantasma)', () => {
-    const diagram = createStarterDiagram();
+    const diagram = addCanvasNote(createStarterDiagram(), {
+      id: 'note_1',
+      text: 'Enunciado',
+      position: { x: 50, y: 50 },
+    });
     expect(selectionExists(diagram, null)).toBe(false);
     expect(selectionExists(diagram, { kind: 'entity', id: 'ent_cliente' })).toBe(true);
     expect(selectionExists(diagram, { kind: 'entity', id: 'ent_removida' })).toBe(false);
     expect(selectionExists(diagram, { kind: 'relationship', id: 'rel_realiza' })).toBe(true);
     expect(selectionExists(diagram, { kind: 'attribute', id: 'attr_cli_id' })).toBe(true);
     expect(selectionExists(diagram, { kind: 'specialization', id: 'spec_inexistente' })).toBe(false);
+    expect(selectionExists(diagram, { kind: 'note', id: 'note_1' })).toBe(true);
+    expect(selectionExists(diagram, { kind: 'note', id: 'note_inexistente' })).toBe(false);
   });
 
   it('ancora o zoom mantendo fixo o ponto do mundo sob o cursor', () => {
@@ -45,20 +52,27 @@ describe('store helpers', () => {
   });
 
   it('deduplica e filtra múltiplas seleções removendo itens inexistentes', () => {
-    const diagram = createStarterDiagram();
+    const diagram = addCanvasNote(createStarterDiagram(), {
+      id: 'note_1',
+      text: 'Enunciado',
+      position: { x: 50, y: 50 },
+    });
     const raw = [
       { kind: 'entity' as const, id: 'ent_cliente' },
       { kind: 'entity' as const, id: 'ent_cliente' },
       { kind: 'entity' as const, id: 'ent_fantasma' },
       { kind: 'relationship' as const, id: 'rel_realiza' },
+      { kind: 'note' as const, id: 'note_1' },
+      { kind: 'note' as const, id: 'note_fantasma' },
     ];
     const deduped = dedupeSelections(raw);
-    expect(deduped).toHaveLength(3);
+    expect(deduped).toHaveLength(5);
 
     const valid = filterValidSelections(diagram, deduped);
     expect(valid).toEqual([
       { kind: 'entity', id: 'ent_cliente' },
       { kind: 'relationship', id: 'rel_realiza' },
+      { kind: 'note', id: 'note_1' },
     ]);
   });
 });
