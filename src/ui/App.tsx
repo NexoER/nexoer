@@ -8,8 +8,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
-  ENTITY_HEIGHT,
-  RELATIONSHIP_HEIGHT,
   addAttribute,
   addCanvasNote,
   addEntity,
@@ -17,20 +15,20 @@ import {
   addSpecialization,
   alignNodes,
   autoArrangeAttributes,
-  buildAttributeSuffix,
   connectEntityToRelationship,
   createId,
   disconnectEntityFromRelationship,
   distributeNodes,
+  getAttributesOf,
   getCanvasNotes,
   getEntityById,
-  getEntityWidth,
+  getNextAttributePosition,
   getNextNodePosition,
   getNextUniqueName,
-  getRelationshipById,
-  getRelationshipWidth,
+  removeAttribute,
   removeNodes,
   renameDiagram,
+  resolveRootAttributeOwner,
   snapPosition,
   translateNodes,
   updateAttribute,
@@ -41,6 +39,7 @@ import {
   updateRelationship,
   updateSpecialization,
   type AlignmentAxis,
+  type AttributeOwnerKind,
   type ConceptualDiagram,
   type DistributionAxis,
   type ExportSvgTheme,
@@ -645,90 +644,50 @@ export function App() {
     resetConnectState();
   };
 
+  const handleAddAttributeForOwner = useCallback(
+    (ownerKind: AttributeOwnerKind, ownerId: string, customName?: string) => {
+      const id = createId('attr');
+      dispatch((current) => {
+        const pos = getNextAttributePosition(current, ownerKind, ownerId);
+        if (!pos) return current;
+        const ownerAttrs = getAttributesOf(current, ownerId, ownerKind);
+        const trimmed = customName?.trim() ?? '';
+        const name =
+          trimmed.length > 0
+            ? trimmed
+            : getNextUniqueName(
+                ownerKind === 'attribute' ? 'sub' : 'attr',
+                ownerAttrs.map((a) => a.name),
+              );
+        return addAttribute(current, {
+          id,
+          ownerId,
+          ownerKind,
+          name,
+          position: pos,
+        });
+      });
+    },
+    [dispatch],
+  );
+
   const handleAddAttribute = () => {
     if (!selection || selection.kind === 'specialization' || selection.kind === 'note') return;
-
-    const ownerAttrs = diagram.attributes.filter((a) => a.ownerId === selection.id);
-    const id = createId('attr');
-    let pos: Position;
-
-    if (selection.kind === 'entity') {
-      const entity = getEntityById(diagram, selection.id);
-      if (!entity) return;
-      const linkedRel =
-        entity.kind === 'associative' && entity.associatedRelationshipId
-          ? getRelationshipById(diagram, entity.associatedRelationshipId)
-          : undefined;
-      const effectivePos = linkedRel ? linkedRel.position : entity.position;
-      const effectiveWidth = linkedRel
-        ? Math.max(getEntityWidth(entity.name), getRelationshipWidth(linkedRel.name) + 36)
-        : getEntityWidth(entity.name);
-      const effectiveHeight = linkedRel ? RELATIONSHIP_HEIGHT + 46 : ENTITY_HEIGHT;
-      const baseLeftX = Math.round(effectivePos.x - effectiveWidth / 2 + 22);
-      const baseTopY = Math.round(effectivePos.y - effectiveHeight / 2 - 26);
-      if (ownerAttrs.length === 0) {
-        pos = { x: baseLeftX, y: baseTopY };
-      } else {
-        const minY = Math.min(...ownerAttrs.map((a) => a.position.y));
-        pos = {
-          x: baseLeftX,
-          y: Math.round(Math.min(baseTopY, minY) - 24),
-        };
-      }
-    } else if (selection.kind === 'relationship') {
-      const rel = getRelationshipById(diagram, selection.id);
-      if (!rel) return;
-      const encapsulatingAssoc = diagram.entities.find(
-        (e) => e.kind === 'associative' && e.associatedRelationshipId === rel.id,
-      );
-      const effectiveWidth = encapsulatingAssoc
-        ? Math.max(getEntityWidth(encapsulatingAssoc.name), getRelationshipWidth(rel.name) + 36)
-        : getRelationshipWidth(rel.name);
-      const effectiveHeight = encapsulatingAssoc ? RELATIONSHIP_HEIGHT + 46 : RELATIONSHIP_HEIGHT;
-      const baseX = encapsulatingAssoc
-        ? Math.round(rel.position.x - effectiveWidth / 2 + 22)
-        : Math.round(rel.position.x + 6);
-      const baseTopY = Math.round(rel.position.y - effectiveHeight / 2 - 26);
-      if (ownerAttrs.length === 0) {
-        pos = { x: baseX, y: baseTopY };
-      } else {
-        const minY = Math.min(...ownerAttrs.map((a) => a.position.y));
-        pos = {
-          x: baseX,
-          y: Math.round(Math.min(baseTopY, minY) - 24),
-        };
-      }
-    } else {
-      const parentAttr = diagram.attributes.find((a) => a.id === selection.id);
-      if (!parentAttr) return;
-      const suffixLen = buildAttributeSuffix(parentAttr).length;
-      const offset = Math.max(104, Math.ceil((parentAttr.name.length + suffixLen) * 8.2) + 38);
-      const nextY =
-        ownerAttrs.length === 0
-          ? parentAttr.position.y
-          : Math.max(...ownerAttrs.map((a) => a.position.y)) + 24;
-      pos = {
-        x: Math.round(parentAttr.position.x + offset),
-        y: Math.round(nextY),
-      };
+    const rootOwner = resolveRootAttributeOwner(getLatestDiagram(), selection.kind, selection.id);
+    if (!rootOwner) return;
+    handleAddAttributeForOwner(rootOwner.kind, rootOwner.id);
+    // Mantém o foco na Entidade/Relacionamento raiz para que cliques seguidos criem atributos irmãos
+    if (selection.kind !== rootOwner.kind || selection.id !== rootOwner.id) {
+      setSelection({ kind: rootOwner.kind, id: rootOwner.id });
     }
-
-    const name = getNextUniqueName(
-      'attr',
-      ownerAttrs.map((a) => a.name),
-    );
-    const ownerKind = selection.kind;
-    dispatch((current) =>
-      addAttribute(current, {
-        id,
-        ownerId: selection.id,
-        ownerKind,
-        name,
-        position: pos,
-      }),
-    );
-    setSelection({ kind: 'attribute', id });
   };
+
+  const handleRemoveAttribute = useCallback(
+    (attributeId: string) => {
+      dispatch((current) => removeAttribute(current, attributeId));
+    },
+    [dispatch],
+  );
 
   const handleAddSpecialization = () => {
     if (selection?.kind !== 'entity') return;
@@ -1236,6 +1195,8 @@ export function App() {
           onAlignSelected={handleAlignSelected}
           onDistributeSelected={handleDistributeSelected}
           onAutoArrangeAttributes={handleAutoArrangeAttributes}
+          onAddAttribute={handleAddAttributeForOwner}
+          onRemoveAttribute={handleRemoveAttribute}
           onUpdateDiagramNotes={(notes) =>
             dispatch((current) => updateDiagramNotes(current, notes))
           }

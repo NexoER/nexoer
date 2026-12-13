@@ -5,6 +5,7 @@ import {
 import { buildAttributeSuffix, buildDiagramScene } from '../geometry/scene.ts';
 import {
   getAttributesOf,
+  type AttributeOwnerKind,
   type ConceptualAttribute,
   type ConceptualDiagram,
   type Position,
@@ -488,5 +489,125 @@ export function autoArrangeAttributes(
     ...diagram,
     attributes: nextAttributes,
     updatedAt: resolveTimestamp(now),
+  };
+}
+
+export interface RootAttributeOwner {
+  readonly kind: 'entity' | 'relationship';
+  readonly id: string;
+}
+
+/**
+ * Sobe a cadeia de donos de um atributo até localizar a Entidade ou Relacionamento raiz.
+ * Protegido contra ciclos ou referências quebradas.
+ */
+export function resolveRootAttributeOwner(
+  diagram: ConceptualDiagram,
+  kind: AttributeOwnerKind,
+  id: string,
+): RootAttributeOwner | null {
+  if (kind === 'entity') {
+    return diagram.entities.some((e) => e.id === id) ? { kind: 'entity', id } : null;
+  }
+  if (kind === 'relationship') {
+    return diagram.relationships.some((r) => r.id === id) ? { kind: 'relationship', id } : null;
+  }
+
+  const visited = new Set<string>();
+  let currentId = id;
+  while (true) {
+    if (visited.has(currentId)) return null;
+    visited.add(currentId);
+    const attr = diagram.attributes.find((a) => a.id === currentId);
+    if (!attr) return null;
+    if (attr.ownerKind === 'entity') {
+      return diagram.entities.some((e) => e.id === attr.ownerId)
+        ? { kind: 'entity', id: attr.ownerId }
+        : null;
+    }
+    if (attr.ownerKind === 'relationship') {
+      return diagram.relationships.some((r) => r.id === attr.ownerId)
+        ? { kind: 'relationship', id: attr.ownerId }
+        : null;
+    }
+    currentId = attr.ownerId;
+  }
+}
+
+/**
+ * Calcula a próxima posição livre na escadinha ortogonal em L (ou garfo composto)
+ * para um novo atributo pertencente a uma entidade, relacionamento ou atributo pai.
+ */
+export function getNextAttributePosition(
+  diagram: ConceptualDiagram,
+  ownerKind: AttributeOwnerKind,
+  ownerId: string,
+): Position | null {
+  if (ownerKind === 'attribute') {
+    const parentAttr = diagram.attributes.find((a) => a.id === ownerId);
+    if (!parentAttr) return null;
+    const ownerAttrs = getAttributesOf(diagram, ownerId, 'attribute');
+    const suffixLen = buildAttributeSuffix(parentAttr).length;
+    const offset = Math.max(104, Math.ceil((parentAttr.name.length + suffixLen) * 8.2) + 38);
+    const nextY =
+      ownerAttrs.length === 0
+        ? parentAttr.position.y
+        : Math.max(...ownerAttrs.map((a) => a.position.y)) + 24;
+    return {
+      x: Math.round(parentAttr.position.x + offset),
+      y: Math.round(nextY),
+    };
+  }
+
+  const scene = buildDiagramScene(diagram);
+
+  if (ownerKind === 'entity') {
+    const box = [...scene.linkedAssociativeEntities, ...scene.standaloneEntities].find(
+      (item) => item.entity.id === ownerId,
+    );
+    if (!box) return null;
+
+    const baseLeftX = Math.round(box.pos.x - box.width / 2 + 22);
+    const baseTopY = Math.round(box.pos.y - box.height / 2 - 26);
+    const existingAttrs = [...getAttributesOf(diagram, ownerId, 'entity')];
+    if (box.entity.kind === 'associative' && box.entity.associatedRelationshipId) {
+      existingAttrs.push(
+        ...getAttributesOf(diagram, box.entity.associatedRelationshipId, 'relationship'),
+      );
+    }
+
+    if (existingAttrs.length === 0) {
+      return { x: baseLeftX, y: baseTopY };
+    }
+    const minY = Math.min(...existingAttrs.map((a) => a.position.y));
+    return {
+      x: baseLeftX,
+      y: Math.round(Math.min(baseTopY, minY) - 24),
+    };
+  }
+
+  const relBox = scene.relationships.find((item) => item.relationship.id === ownerId);
+  if (!relBox) return null;
+  const encapsulatingAssoc = scene.linkedAssociativeEntities.find(
+    (item) => item.entity.associatedRelationshipId === ownerId,
+  );
+  const effectiveHeight = encapsulatingAssoc ? encapsulatingAssoc.height : relBox.height;
+  const baseX = encapsulatingAssoc
+    ? Math.round(relBox.pos.x - encapsulatingAssoc.width / 2 + 22)
+    : Math.round(relBox.pos.x + 6);
+  const baseTopY = Math.round(relBox.pos.y - effectiveHeight / 2 - 26);
+
+  const existingAttrs = [...getAttributesOf(diagram, ownerId, 'relationship')];
+  if (encapsulatingAssoc) {
+    existingAttrs.push(...getAttributesOf(diagram, encapsulatingAssoc.entity.id, 'entity'));
+  }
+
+  if (existingAttrs.length === 0) {
+    return { x: baseX, y: baseTopY };
+  }
+  const minY = Math.min(...existingAttrs.map((a) => a.position.y));
+  return {
+    x: baseX,
+    y: Math.round(Math.min(baseTopY, minY) - 24),
   };
 }

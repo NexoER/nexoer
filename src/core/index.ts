@@ -82,8 +82,11 @@ export {
   autoArrangeAttributes,
   countAlignableRoots,
   distributeNodes,
+  getNextAttributePosition,
+  resolveRootAttributeOwner,
   type AlignmentAxis,
   type DistributionAxis,
+  type RootAttributeOwner,
 } from './commands/layoutCommands.ts';
 
 export {

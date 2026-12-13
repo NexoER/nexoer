@@ -12,6 +12,8 @@ import {
   autoArrangeAttributes,
   countAlignableRoots,
   distributeNodes,
+  getNextAttributePosition,
+  resolveRootAttributeOwner,
 } from './layoutCommands.ts';
 import { createEmptyDiagram } from '../model/diagram.ts';
 
@@ -311,5 +313,95 @@ describe('layoutCommands', () => {
     expect(curso.position.x).toBeLessThan(ra.position.x);
     // Idempotência: chamar autoArrangeAttributes uma segunda vez retorna a mesma referência
     expect(autoArrangeAttributes(arrangedChild, 'entity', 'e_filho', T1)).toBe(arrangedChild);
+  });
+
+  it('resolveRootAttributeOwner sobe cadeia de sub-atributos até a entidade/relacionamento raiz e protege ciclos', () => {
+    let diagram = createEmptyDiagram('Raiz', { id: 'diag_root', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 160, y: 260 } }, T1);
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 400, y: 260 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_end', ownerId: 'e1', ownerKind: 'entity', name: 'endereco', position: { x: 112, y: 180 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_log', ownerId: 'a_end', ownerKind: 'attribute', name: 'logradouro', position: { x: 220, y: 180 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_tipo', ownerId: 'a_log', ownerKind: 'attribute', name: 'tipo', position: { x: 340, y: 180 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_rel', ownerId: 'r1', ownerKind: 'relationship', name: 'nota', position: { x: 406, y: 194 } },
+      T1,
+    );
+
+    expect(resolveRootAttributeOwner(diagram, 'entity', 'e1')).toEqual({ kind: 'entity', id: 'e1' });
+    expect(resolveRootAttributeOwner(diagram, 'relationship', 'r1')).toEqual({
+      kind: 'relationship',
+      id: 'r1',
+    });
+    expect(resolveRootAttributeOwner(diagram, 'attribute', 'a_tipo')).toEqual({
+      kind: 'entity',
+      id: 'e1',
+    });
+    expect(resolveRootAttributeOwner(diagram, 'attribute', 'a_rel')).toEqual({
+      kind: 'relationship',
+      id: 'r1',
+    });
+    expect(resolveRootAttributeOwner(diagram, 'entity', 'inexistente')).toBeNull();
+  });
+
+  it('getNextAttributePosition calcula trilho L em entidade, par associativo, relacionamento e sub-atributo com sufixo', () => {
+    let diagram = createEmptyDiagram('NextAttr', { id: 'diag_next', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 160, y: 260 } }, T1);
+    const firstEntPos = getNextAttributePosition(diagram, 'entity', 'e1');
+    expect(firstEntPos).toEqual({ x: 112, y: 204 });
+
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'enderecos', isOptional: true, isMultivalued: true, position: firstEntPos! },
+      T1,
+    );
+    const secondEntPos = getNextAttributePosition(diagram, 'entity', 'e1');
+    expect(secondEntPos).toEqual({ x: 112, y: 180 });
+
+    // Sub-atributo composto considera sufixo (0,n) e empilha abaixo do maior Y existente
+    const firstSubPos = getNextAttributePosition(diagram, 'attribute', 'a1');
+    expect(firstSubPos).not.toBeNull();
+    expect(firstSubPos!.x).toBeGreaterThan(firstEntPos!.x + 120);
+    expect(firstSubPos!.y).toBe(firstEntPos!.y);
+
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_sub1', ownerId: 'a1', ownerKind: 'attribute', name: 'rua', position: firstSubPos! },
+      T1,
+    );
+    const secondSubPos = getNextAttributePosition(diagram, 'attribute', 'a1');
+    expect(secondSubPos).toEqual({ x: firstSubPos!.x, y: firstSubPos!.y + 24 });
+
+    // Par associativo: atributo no relacionamento encapsulado não sobrepõe atributo na entidade associativa
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Matricula', position: { x: 420, y: 260 } }, T1);
+    diagram = addEntity(
+      diagram,
+      { id: 'e_assoc', name: 'Inscricao', kind: 'associative', associatedRelationshipId: 'r1', position: { x: 420, y: 260 } },
+      T1,
+    );
+    const assocEntPos = getNextAttributePosition(diagram, 'entity', 'e_assoc')!;
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_ae', ownerId: 'e_assoc', ownerKind: 'entity', name: 'codigo', position: assocEntPos },
+      T1,
+    );
+    const assocRelPos = getNextAttributePosition(diagram, 'relationship', 'r1')!;
+    expect(assocRelPos.x).toBe(assocEntPos.x);
+    expect(assocRelPos.y).toBe(assocEntPos.y - 24);
+
+    // Dono inexistente retorna null
+    expect(getNextAttributePosition(diagram, 'entity', 'fantasma')).toBeNull();
   });
 });

@@ -73,13 +73,13 @@ export function Toolbar({
           disabled={!canAddAttribute}
           title={
             selection?.kind === 'attribute'
-              ? 'Adicionar sub-atributo (atributo composto) ao atributo selecionado'
+              ? 'Adicionar atributo irmão na entidade ou relacionamento raiz'
               : canAddAttribute
-                ? 'Adicionar atributo ao elemento selecionado'
+                ? 'Adicionar atributo na entidade ou relacionamento selecionado'
                 : 'Selecione uma entidade, relacionamento ou atributo primeiro'
           }
         >
-          {selection?.kind === 'attribute' ? '+ Sub-atributo' : '+ Atributo'}
+          + Atributo
         </button>
         <button
           type="button"

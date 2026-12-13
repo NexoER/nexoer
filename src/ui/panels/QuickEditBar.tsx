@@ -7,10 +7,12 @@ import {
   getAttributesOf,
   getCanvasNotes,
   getEntityById,
+  getRelationshipById,
   readDiagramCardinalities,
   validateDiagram,
   type AlignmentAxis,
   type AnchorSide,
+  type AttributeOwnerKind,
   type Cardinality,
   type ConceptualDiagram,
   type DistributionAxis,
@@ -24,6 +26,7 @@ import {
   type ValidationTargetKind,
 } from '../../core/index.ts';
 import type { Selection, SelectionKind } from '../../app/store.ts';
+import { AttributeListEditor } from '../components/AttributeListEditor.tsx';
 import { DraftTextarea } from '../components/DraftTextarea.tsx';
 import { DraftTextInput } from '../components/DraftTextInput.tsx';
 import styles from './QuickEditBar.module.css';
@@ -53,6 +56,8 @@ export interface QuickEditBarProps {
   readonly onAlignSelected: (axis: AlignmentAxis) => void;
   readonly onDistributeSelected: (axis: DistributionAxis) => void;
   readonly onAutoArrangeAttributes: (ownerKind: 'entity' | 'relationship', ownerId: string) => void;
+  readonly onAddAttribute: (ownerKind: AttributeOwnerKind, ownerId: string, name?: string) => void;
+  readonly onRemoveAttribute: (attributeId: string) => void;
   readonly onUpdateDiagramNotes: (notes: string | null) => void;
   readonly onUpdateEntity: (entityId: string, patch: UpdateEntityPatch) => void;
   readonly onUpdateAttribute: (attributeId: string, patch: UpdateAttributePatch) => void;
@@ -89,6 +94,8 @@ export function QuickEditBar({
   onAlignSelected,
   onDistributeSelected,
   onAutoArrangeAttributes,
+  onAddAttribute,
+  onRemoveAttribute,
   onUpdateDiagramNotes,
   onUpdateEntity,
   onUpdateAttribute,
@@ -125,12 +132,10 @@ export function QuickEditBar({
       ? getCanvasNotes(diagram).find((n) => n.id === selection.id)
       : undefined;
 
-  const selectedEntityAttrCount = selectedEntity
-    ? getAttributesOf(diagram, selectedEntity.id, 'entity').length
-    : 0;
-  const selectedRelAttrCount = selectedRelationship
-    ? getAttributesOf(diagram, selectedRelationship.id, 'relationship').length
-    : 0;
+  const encapsulatedRelAttrCount =
+    selectedEntity?.kind === 'associative' && selectedEntity.associatedRelationshipId
+      ? getAttributesOf(diagram, selectedEntity.associatedRelationshipId, 'relationship').length
+      : 0;
   const otherEntitiesForSpec = selectedSpecialization
     ? diagram.entities.filter((entity) => entity.id !== selectedSpecialization.parentEntityId)
     : [];
@@ -142,6 +147,21 @@ export function QuickEditBar({
     selectedAttribute?.ownerKind === 'entity'
       ? getEntityById(diagram, selectedAttribute.ownerId)
       : undefined;
+  const attrOwnerRelationship =
+    selectedAttribute?.ownerKind === 'relationship'
+      ? getRelationshipById(diagram, selectedAttribute.ownerId)
+      : undefined;
+  const attrOwnerParentAttr =
+    selectedAttribute?.ownerKind === 'attribute'
+      ? diagram.attributes.find((a) => a.id === selectedAttribute.ownerId)
+      : undefined;
+  const attrOwnerBackLabel = selectedAttribute
+    ? selectedAttribute.ownerKind === 'entity'
+      ? `Entidade: ${attrOwnerEntity?.name ?? selectedAttribute.ownerId}`
+      : selectedAttribute.ownerKind === 'relationship'
+        ? `Relacionamento: ${attrOwnerRelationship?.name ?? selectedAttribute.ownerId}`
+        : `Atributo: ${attrOwnerParentAttr?.name ?? selectedAttribute.ownerId}`
+    : null;
   const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
 
@@ -340,21 +360,42 @@ export function QuickEditBar({
               </label>
             )}
 
-            {selectedEntityAttrCount > 0 && (
-              <button
-                type="button"
-                className={styles.actionFullBtn}
-                onClick={() => onAutoArrangeAttributes('entity', selectedEntity.id)}
-              >
-                Organizar atributos ({selectedEntityAttrCount})
-              </button>
-            )}
+            <AttributeListEditor
+              diagram={diagram}
+              ownerKind="entity"
+              ownerId={selectedEntity.id}
+              entityKind={selectedEntity.kind}
+              heading="Atributos"
+              inputPlaceholder="+ Novo atributo (Enter)..."
+              onAddAttribute={onAddAttribute}
+              onUpdateAttribute={onUpdateAttribute}
+              onRemoveAttribute={onRemoveAttribute}
+              onInspectAttribute={(id) => onSelectNode({ kind: 'attribute', id })}
+              onAutoArrange={() => onAutoArrangeAttributes('entity', selectedEntity.id)}
+            />
+
+            {selectedEntity.kind === 'associative' &&
+              selectedEntity.associatedRelationshipId &&
+              encapsulatedRelAttrCount > 0 && (
+                <button
+                  type="button"
+                  className={styles.backOwnerBtn}
+                  onClick={() =>
+                    onSelectNode({
+                      kind: 'relationship',
+                      id: selectedEntity.associatedRelationshipId!,
+                    })
+                  }
+                >
+                  Ver {encapsulatedRelAttrCount} atributo(s) no relacionamento encapsulado →
+                </button>
+              )}
 
             <label className={styles.field}>
               <span className={styles.label}>Observações (Dicionário de Dados)</span>
               <DraftTextarea
                 className={styles.textarea}
-                rows={3}
+                rows={2}
                 maxLength={MAX_NOTES_LENGTH}
                 resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
                 placeholder="Descreva o papel desta entidade no domínio..."
@@ -367,6 +408,21 @@ export function QuickEditBar({
 
         {selectedAttribute && (
           <>
+            {attrOwnerBackLabel && (
+              <button
+                type="button"
+                className={styles.backOwnerBtn}
+                onClick={() =>
+                  onSelectNode({
+                    kind: selectedAttribute.ownerKind,
+                    id: selectedAttribute.ownerId,
+                  })
+                }
+              >
+                ← Voltar para {attrOwnerBackLabel}
+              </button>
+            )}
+
             <label className={styles.field}>
               <span className={styles.label}>Nome do atributo</span>
               <DraftTextInput
@@ -450,11 +506,24 @@ export function QuickEditBar({
               <span>Derivado (linha tracejada)</span>
             </label>
 
+            <AttributeListEditor
+              diagram={diagram}
+              ownerKind="attribute"
+              ownerId={selectedAttribute.id}
+              heading="Sub-atributos (composto)"
+              emptyHint="Decomponha em partes menores (ex.: rua, número, cep) para torná-lo composto."
+              inputPlaceholder="+ Novo sub-atributo (Enter)..."
+              onAddAttribute={onAddAttribute}
+              onUpdateAttribute={onUpdateAttribute}
+              onRemoveAttribute={onRemoveAttribute}
+              onInspectAttribute={(id) => onSelectNode({ kind: 'attribute', id })}
+            />
+
             <label className={styles.field}>
               <span className={styles.label}>Observações (Dicionário de Dados)</span>
               <DraftTextarea
                 className={styles.textarea}
-                rows={3}
+                rows={2}
                 maxLength={MAX_NOTES_LENGTH}
                 resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
                 placeholder="Domínio de valores, formato esperado ou regra..."
@@ -489,6 +558,20 @@ export function QuickEditBar({
               />
               <span>Relacionamento identificador (entidade fraca)</span>
             </label>
+
+            <AttributeListEditor
+              diagram={diagram}
+              ownerKind="relationship"
+              ownerId={selectedRelationship.id}
+              heading="Atributos do relacionamento"
+              emptyHint="Atributos próprios da associação (ex.: data, nota). Não inclua chaves das entidades ligadas."
+              inputPlaceholder="+ Novo atributo (Enter)..."
+              onAddAttribute={onAddAttribute}
+              onUpdateAttribute={onUpdateAttribute}
+              onRemoveAttribute={onRemoveAttribute}
+              onInspectAttribute={(id) => onSelectNode({ kind: 'attribute', id })}
+              onAutoArrange={() => onAutoArrangeAttributes('relationship', selectedRelationship.id)}
+            />
 
             {selectedRelationship.connections.length === 0 ? (
               <p className={styles.emptyNote}>
@@ -593,21 +676,11 @@ export function QuickEditBar({
               })
             )}
 
-            {selectedRelAttrCount > 0 && (
-              <button
-                type="button"
-                className={styles.actionFullBtn}
-                onClick={() => onAutoArrangeAttributes('relationship', selectedRelationship.id)}
-              >
-                Organizar atributos ({selectedRelAttrCount})
-              </button>
-            )}
-
             <label className={styles.field}>
               <span className={styles.label}>Observações (Dicionário de Dados)</span>
               <DraftTextarea
                 className={styles.textarea}
-                rows={3}
+                rows={2}
                 maxLength={MAX_NOTES_LENGTH}
                 resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
                 placeholder="Regras de negócio deste relacionamento..."
