@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   ATTRIBUTE_RADIUS,
+  CANVAS_NOTE_LINE_HEIGHT,
   GRID_SIZE,
   RELATIONSHIP_HEIGHT,
   SPECIALIZATION_SIZE,
@@ -247,6 +248,7 @@ export function HeuserCanvas({
         relationshipIds: new Set<string>(),
         attributeIds: new Set<string>(),
         specializationIds: new Set<string>(),
+        noteIds: new Set<string>(),
       };
     }
 
@@ -269,6 +271,9 @@ export function HeuserCanvas({
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
       }
       if (kind === 'specialization' && dragCascade.specializationIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      if (kind === 'note' && dragCascade.noteIds.has(id)) {
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
       }
       return fallback;
@@ -667,6 +672,75 @@ export function HeuserCanvas({
         aria-label={`Canvas do diagrama ${diagram.name}`}
       >
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
+          {/* 0. Blocos de nota livres do canvas */}
+          {scene.notes.map((noteItem) => {
+            const { note, pos, width, height, left, top, lines } = noteItem;
+            const isSelected = visualSelectedKeySet.has(selectionKey({ kind: 'note', id: note.id }));
+            const fold = 14;
+            const bodyPoints = `${left},${top} ${left + width - fold},${top} ${left + width},${top + fold} ${left + width},${top + height} ${left},${top + height}`;
+            const foldPoints = `${left + width - fold},${top} ${left + width - fold},${top + fold} ${left + width},${top + fold}`;
+
+            return (
+              <g
+                key={note.id}
+                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                aria-label={`Nota: ${lines[0] ?? 'Nota'}`}
+                onPointerDown={(e) => handleNodePointerDown(e, 'note', note.id, pos)}
+                onKeyDown={(e) => handleNodeKeyDown(e, 'note', note.id)}
+              >
+                {isSelected && (
+                  <rect
+                    x={left - 6}
+                    y={top - 6}
+                    width={width + 12}
+                    height={height + 12}
+                    rx={6}
+                    className={styles.selectionRing}
+                  />
+                )}
+                <polygon
+                  points={bodyPoints}
+                  fill="var(--color-warning-soft)"
+                  stroke="var(--color-warning)"
+                  strokeWidth={1.75}
+                />
+                <polyline
+                  points={foldPoints}
+                  fill="none"
+                  stroke="var(--color-warning)"
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={left + 12}
+                  y={top + 18}
+                  fill="var(--color-warning-text)"
+                  fontFamily="var(--font-mono)"
+                  fontSize="10"
+                  fontWeight="700"
+                >
+                  NOTA
+                </text>
+                {lines.map((lineText, idx) =>
+                  lineText ? (
+                    <text
+                      key={idx}
+                      x={left + 12}
+                      y={top + 36 + idx * CANVAS_NOTE_LINE_HEIGHT}
+                      fill="var(--text-primary)"
+                      fontFamily="var(--font-sans)"
+                      fontSize="12.5"
+                    >
+                      {lineText}
+                    </text>
+                  ) : null,
+                )}
+              </g>
+            );
+          })}
+
           {/* 1. Especializações / Generalizações */}
           {scene.specializations.map((specItem) => {
             const {

@@ -1,5 +1,6 @@
 import {
   deserializeDiagram,
+  renderDataDictionaryMarkdown,
   serializeDiagram,
   toSafeFilename,
   type ConceptualDiagram,
@@ -76,6 +77,17 @@ export function downloadDiagramJson(diagram: ConceptualDiagram): string {
   const json = serializeDiagram(diagram, { pretty: true });
   const filename = toSafeFilename(diagram.name, '.nexoer.json');
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+/**
+ * Gera e baixa o Dicionário de Dados do diagrama atual em formato Markdown (.md).
+ */
+export function downloadDataDictionaryMarkdown(diagram: ConceptualDiagram): string {
+  const markdown = renderDataDictionaryMarkdown(diagram);
+  const filename = toSafeFilename(diagram.name, '-dicionario.md');
+  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
   triggerBlobDownload(blob, filename);
   return filename;
 }

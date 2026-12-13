@@ -14,6 +14,7 @@ export interface ToolbarProps {
   readonly onAddRelationship: () => void;
   readonly onAddAttribute: () => void;
   readonly onAddSpecialization: () => void;
+  readonly onAddNote: () => void;
   readonly onToggleConnectMode: () => void;
   readonly onTogglePanMode: () => void;
   readonly onUndo: () => void;
@@ -38,6 +39,7 @@ export function Toolbar({
   onAddRelationship,
   onAddAttribute,
   onAddSpecialization,
+  onAddNote,
   onToggleConnectMode,
   onTogglePanMode,
   onUndo,
@@ -89,6 +91,14 @@ export function Toolbar({
           }
         >
           + Especialização
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          onClick={onAddNote}
+          title="Adicionar bloco de nota livre no canvas (ex.: enunciado de exercício)"
+        >
+          + Nota
         </button>
         <button
           type="button"

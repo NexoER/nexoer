@@ -5,6 +5,7 @@ import {
   createEmptyDiagram,
   createHistory,
   createId,
+  getCanvasNotes,
   pushHistory,
   redoHistory,
   undoHistory,
@@ -24,7 +25,7 @@ import {
 
 export type ThemeMode = 'light' | 'dark';
 
-export type SelectionKind = 'entity' | 'relationship' | 'attribute' | 'specialization';
+export type SelectionKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
 
 export interface Selection {
   readonly kind: SelectionKind;
@@ -66,6 +67,8 @@ export function selectionExists(
       return diagram.attributes.some((a) => a.id === selection.id);
     case 'specialization':
       return diagram.specializations.some((s) => s.id === selection.id);
+    case 'note':
+      return getCanvasNotes(diagram).some((n) => n.id === selection.id);
   }
 }
 
@@ -406,6 +409,7 @@ export function useAppSession(): AppSessionState {
       ...current.relationships.map((r): Selection => ({ kind: 'relationship', id: r.id })),
       ...current.attributes.map((a): Selection => ({ kind: 'attribute', id: a.id })),
       ...current.specializations.map((s): Selection => ({ kind: 'specialization', id: s.id })),
+      ...getCanvasNotes(current).map((n): Selection => ({ kind: 'note', id: n.id })),
     ];
     setSelectedItemsState(all);
   }, []);

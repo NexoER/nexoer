@@ -9,12 +9,17 @@ import {
 } from 'react';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
+  alignNodes,
+  autoArrangeAttributes,
   connectEntityToRelationship,
   createId,
   disconnectEntityFromRelationship,
+  distributeNodes,
+  getCanvasNotes,
   getEntityById,
   getNextNodePosition,
   getNextUniqueName,
@@ -24,16 +29,25 @@ import {
   snapPosition,
   translateNodes,
   updateAttribute,
+  updateCanvasNote,
   updateConnection,
+  updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
+  type AlignmentAxis,
   type ConceptualDiagram,
+  type DistributionAxis,
   type ExportSvgTheme,
   type Position,
 } from '../core/index.ts';
 import { exportDiagramPngFile, exportDiagramSvgFile } from '../app/exportImage.ts';
-import { downloadDiagramJson, readDiagramFromFile, validateIncomingFiles } from '../app/fileIo.ts';
+import {
+  downloadDataDictionaryMarkdown,
+  downloadDiagramJson,
+  readDiagramFromFile,
+  validateIncomingFiles,
+} from '../app/fileIo.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
 import {
   selectionExists,
@@ -147,7 +161,8 @@ export function App() {
     diagram.entities.length === 0 &&
     diagram.relationships.length === 0 &&
     diagram.attributes.length === 0 &&
-    diagram.specializations.length === 0;
+    diagram.specializations.length === 0 &&
+    getCanvasNotes(diagram).length === 0;
   const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
 
   useEffect(() => {
@@ -278,6 +293,24 @@ export function App() {
     },
     [commitActiveInputIfNeeded, getLatestDiagram, showToast],
   );
+
+  const handleExportDataDictionary = useCallback(() => {
+    commitActiveInputIfNeeded();
+    setOpenMenu(null);
+    exportMenuButtonRef.current?.focus();
+    try {
+      const latest = getLatestDiagram();
+      const filename = downloadDataDictionaryMarkdown(latest);
+      setFileError(null);
+      showToast(`Dicionário exportado: ${filename}`);
+    } catch (error) {
+      setFileError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível exportar o Dicionário de Dados neste navegador.',
+      );
+    }
+  }, [commitActiveInputIfNeeded, getLatestDiagram, showToast]);
 
   const handleExportPng = useCallback(
     async (exportTheme: ExportSvgTheme) => {
@@ -617,7 +650,7 @@ export function App() {
     } else if (selection.kind === 'attribute') {
       ownerPos = diagram.attributes.find((a) => a.id === selection.id)?.position;
     }
-    if (!ownerPos || selection.kind === 'specialization') return;
+    if (!ownerPos || selection.kind === 'specialization' || selection.kind === 'note') return;
 
     const ownerAttrs = diagram.attributes.filter((a) => a.ownerId === selection.id);
     const id = createId('attr');
@@ -663,6 +696,39 @@ export function App() {
       }),
     );
     setSelection({ kind: 'specialization', id });
+  };
+
+  const handleAddNote = () => {
+    const id = createId('note');
+    const existingPositions = [
+      ...diagram.entities.map((e) => e.position),
+      ...diagram.relationships.map((r) => r.position),
+      ...getCanvasNotes(diagram).map((n) => n.position),
+    ];
+    const origin = getViewportSpawnOrigin();
+    const pos = getNextNodePosition(existingPositions, { x: origin.x + 120, y: origin.y - 60 });
+    dispatch((current) =>
+      addCanvasNote(current, {
+        id,
+        text: 'Nova anotação do diagrama',
+        position: pos,
+      }),
+    );
+    setSelection({ kind: 'note', id });
+    resetConnectState();
+    setPanMode(false);
+  };
+
+  const handleAlignSelected = (axis: AlignmentAxis) => {
+    dispatch((current) => alignNodes(current, selectedItems, axis));
+  };
+
+  const handleDistributeSelected = (axis: DistributionAxis) => {
+    dispatch((current) => distributeNodes(current, selectedItems, axis));
+  };
+
+  const handleAutoArrangeAttributes = (ownerKind: 'entity' | 'relationship', ownerId: string) => {
+    dispatch((current) => autoArrangeAttributes(current, ownerKind, ownerId));
   };
 
   const handleTranslateNodes = (targets: readonly Selection[], dx: number, dy: number) => {
@@ -978,6 +1044,15 @@ export function App() {
                 >
                   <span>SVG — Vetorial Preto e Branco</span>
                 </button>
+                <div className={styles.menuDivider} role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleExportDataDictionary}
+                >
+                  <span>Dicionário de Dados — Markdown (.md)</span>
+                </button>
               </div>
             )}
           </div>
@@ -1067,6 +1142,7 @@ export function App() {
         onAddRelationship={handleAddRelationship}
         onAddAttribute={handleAddAttribute}
         onAddSpecialization={handleAddSpecialization}
+        onAddNote={handleAddNote}
         onToggleConnectMode={handleToggleConnectMode}
         onTogglePanMode={handleTogglePanMode}
         onUndo={undo}
@@ -1101,10 +1177,16 @@ export function App() {
         <QuickEditBar
           diagram={diagram}
           selection={selection}
-          selectedCount={selectedItems.length}
+          selectedItems={selectedItems}
           onSelectNode={setSelection}
           onClearSelection={clearSelection}
           onDeleteSelected={handleDeleteSelected}
+          onAlignSelected={handleAlignSelected}
+          onDistributeSelected={handleDistributeSelected}
+          onAutoArrangeAttributes={handleAutoArrangeAttributes}
+          onUpdateDiagramNotes={(notes) =>
+            dispatch((current) => updateDiagramNotes(current, notes))
+          }
           onUpdateEntity={(entityId, patch) =>
             dispatch((current) => updateEntity(current, entityId, patch))
           }
@@ -1124,6 +1206,9 @@ export function App() {
           }
           onUpdateSpecialization={(specializationId, patch) =>
             dispatch((current) => updateSpecialization(current, specializationId, patch))
+          }
+          onUpdateCanvasNote={(noteId, patch) =>
+            dispatch((current) => updateCanvasNote(current, noteId, patch))
           }
         />
       </main>
