@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
   connectEntityToRelationship,
 } from '../commands/commands.ts';
 import { createEmptyDiagram } from '../model/diagram.ts';
-import { buildDiagramScene, findNodesInBox } from './scene.ts';
+import { buildDiagramScene, findNodesInBox, wrapCanvasNoteLines } from './scene.ts';
 
 describe('buildDiagramScene', () => {
   it('retorna fallback seguro de bounding box para diagrama vazio', () => {
@@ -149,5 +150,25 @@ describe('buildDiagramScene', () => {
       ]),
     );
     expect(richHits.some((h) => h.id === 'e_f')).toBe(false);
+  });
+
+  it('inclui canvasNotes na cena, no bounding box, na quebra de linhas e em findNodesInBox', () => {
+    const wrapped = wrapCanvasNoteLines('Exercício 01:\nPalavraMuitoLongaSemEspacoQueDeveQuebrar', 14);
+    expect(wrapped.length).toBeGreaterThanOrEqual(3);
+
+    let diagram = createEmptyDiagram('Com Nota');
+    diagram = addCanvasNote(diagram, {
+      id: 'n1',
+      text: 'Nota de aula sobre cardinalidades.',
+      position: { x: 200, y: 150 },
+      width: 240,
+    });
+
+    const scene = buildDiagramScene(diagram);
+    expect(scene.notes).toHaveLength(1);
+    expect(scene.bounds.isEmpty).toBe(false);
+    expect(findNodesInBox(scene, { minX: 150, minY: 120, maxX: 250, maxY: 180 })).toEqual([
+      { kind: 'note', id: 'n1' },
+    ]);
   });
 });

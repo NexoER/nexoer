@@ -1,6 +1,9 @@
 import {
+  DEFAULT_CANVAS_NOTE_WIDTH,
   formatCardinality,
+  getCanvasNotes,
   type ConceptualAttribute,
+  type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
   type ConceptualRelationship,
@@ -22,7 +25,7 @@ import {
   getSelfLoopPoints,
 } from './layout.ts';
 
-export type SceneNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization';
+export type SceneNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
 
 export type NodePositionResolver = (
   kind: SceneNodeKind,
@@ -32,6 +35,18 @@ export type NodePositionResolver = (
 
 export const SPEC_TOTAL_LINE_OFFSET = 2.4;
 export const SPEC_TOTAL_LINE_STROKE_WIDTH = 1.5;
+export const CANVAS_NOTE_LINE_HEIGHT = 17;
+export const MAX_CANVAS_NOTE_VISIBLE_LINES = 24;
+
+export interface CanvasNoteSceneItem {
+  readonly note: ConceptualCanvasNote;
+  readonly pos: Position;
+  readonly width: number;
+  readonly height: number;
+  readonly left: number;
+  readonly top: number;
+  readonly lines: readonly string[];
+}
 
 export interface EntitySceneItem {
   readonly entity: ConceptualEntity;
@@ -110,6 +125,7 @@ export interface SceneBounds {
 }
 
 export interface DiagramScene {
+  readonly notes: readonly CanvasNoteSceneItem[];
   readonly linkedAssociativeEntities: readonly EntitySceneItem[];
   readonly standaloneEntities: readonly EntitySceneItem[];
   readonly relationships: readonly RelationshipSceneItem[];
@@ -145,6 +161,73 @@ export function diamondPoints(cx: number, cy: number, width: number, height: num
 export function specializationTrianglePoints(cx: number, cy: number, size: number): string {
   const half = size / 2;
   return `${cx},${cy - half} ${cx - half},${cy + half} ${cx + half},${cy + half}`;
+}
+
+/**
+ * Quebra texto de uma nota livre em linhas respeitando quebras manuais e largura máxima por linha.
+ */
+export function wrapCanvasNoteLines(
+  text: string,
+  maxCharsPerLine: number,
+  maxLines = MAX_CANVAS_NOTE_VISIBLE_LINES,
+): readonly string[] {
+  const safeMaxChars = Math.max(12, Math.floor(maxCharsPerLine));
+  const paragraphs = text.replace(/\r\n?/g, '\n').split('\n');
+  const wrapped: string[] = [];
+
+  for (const paragraph of paragraphs) {
+    const trimmed = paragraph.trim();
+    if (!trimmed) {
+      wrapped.push('');
+      continue;
+    }
+
+    const words = trimmed.split(/\s+/);
+    let currentLine = '';
+
+    for (const word of words) {
+      const wordChars = Array.from(word);
+      if (wordChars.length > safeMaxChars) {
+        if (currentLine) {
+          wrapped.push(currentLine);
+          currentLine = '';
+        }
+        for (let i = 0; i < wordChars.length; i += safeMaxChars) {
+          wrapped.push(wordChars.slice(i, i + safeMaxChars).join(''));
+        }
+        continue;
+      }
+
+      if (!currentLine) {
+        currentLine = word;
+      } else if (Array.from(currentLine).length + 1 + wordChars.length <= safeMaxChars) {
+        currentLine = `${currentLine} ${word}`;
+      } else {
+        wrapped.push(currentLine);
+        currentLine = word;
+      }
+    }
+
+    if (currentLine) {
+      wrapped.push(currentLine);
+    }
+  }
+
+  if (wrapped.length === 0) {
+    return ['Nota'];
+  }
+
+  if (wrapped.length > maxLines) {
+    const sliced = wrapped.slice(0, maxLines);
+    const last = Array.from(sliced[maxLines - 1] ?? '');
+    sliced[maxLines - 1] =
+      last.length >= safeMaxChars
+        ? `${last.slice(0, Math.max(1, safeMaxChars - 1)).join('')}…`
+        : `${last.join('')}…`;
+    return sliced;
+  }
+
+  return wrapped;
 }
 
 class BoundsAccumulator {
@@ -229,6 +312,29 @@ export function buildDiagramScene(
   for (const attr of diagram.attributes) attributeMap.set(attr.id, attr);
 
   const bounds = new BoundsAccumulator();
+
+  const notes: CanvasNoteSceneItem[] = [];
+  for (const note of getCanvasNotes(diagram)) {
+    const pos = resolvePos('note', note.id, note.position);
+    const width = note.width ?? DEFAULT_CANVAS_NOTE_WIDTH;
+    const maxCharsPerLine = Math.max(16, Math.floor((width - 24) / 7.2));
+    const lines = wrapCanvasNoteLines(note.text, maxCharsPerLine);
+    const height = Math.max(64, 36 + lines.length * CANVAS_NOTE_LINE_HEIGHT);
+    const left = pos.x - width / 2;
+    const top = pos.y - height / 2;
+
+    notes.push({
+      note,
+      pos,
+      width,
+      height,
+      left,
+      top,
+      lines,
+    });
+
+    bounds.includeRect(left - 2, top - 2, left + width + 2, top + height + 2);
+  }
 
   const entityItemMap = new Map<string, EntitySceneItem>();
   const linkedAssociativeEntities: EntitySceneItem[] = [];
@@ -530,6 +636,7 @@ export function buildDiagramScene(
   }
 
   return {
+    notes,
     linkedAssociativeEntities,
     standaloneEntities,
     relationships,
@@ -575,6 +682,23 @@ export function findNodesInBox(scene: DiagramScene, box: SelectionBox): SceneNod
   const maxY = Math.max(box.minY, box.maxY);
 
   const hits: SceneNodeHit[] = [];
+
+  for (const item of scene.notes) {
+    if (
+      rectsIntersect(
+        item.left,
+        item.top,
+        item.left + item.width,
+        item.top + item.height,
+        minX,
+        minY,
+        maxX,
+        maxY,
+      )
+    ) {
+      hits.push({ kind: 'note', id: item.note.id });
+    }
+  }
 
   for (const item of [...scene.linkedAssociativeEntities, ...scene.standaloneEntities]) {
     if (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -61,6 +62,11 @@ function buildRichDiagram() {
     total: true,
     disjoint: false,
     position: { x: 120, y: 210 },
+  });
+  diagram = addCanvasNote(diagram, {
+    id: 'n1',
+    text: 'Nota com <tag> & "aspas"',
+    position: { x: 420, y: 280 },
   });
   return diagram;
 }

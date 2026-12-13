@@ -78,6 +78,15 @@ export {
 } from './commands/commands.ts';
 
 export {
+  alignNodes,
+  autoArrangeAttributes,
+  countAlignableRoots,
+  distributeNodes,
+  type AlignmentAxis,
+  type DistributionAxis,
+} from './commands/layoutCommands.ts';
+
+export {
   canRedo,
   canUndo,
   createHistory,
@@ -121,6 +130,8 @@ export {
 } from './io/svgExporter.ts';
 
 export {
+  CANVAS_NOTE_LINE_HEIGHT,
+  MAX_CANVAS_NOTE_VISIBLE_LINES,
   SPEC_TOTAL_LINE_OFFSET,
   SPEC_TOTAL_LINE_STROKE_WIDTH,
   buildAttributeSuffix,
@@ -128,7 +139,9 @@ export {
   diamondPoints,
   findNodesInBox,
   specializationTrianglePoints,
+  wrapCanvasNoteLines,
   type AttributeSceneItem,
+  type CanvasNoteSceneItem,
   type ConnectionSceneItem,
   type DiagramScene,
   type EntitySceneItem,
