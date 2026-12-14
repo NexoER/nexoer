@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
 /**
@@ -177,17 +178,23 @@ function renderIconPng(size, { maskable, glyphScale }) {
   return encodeRgbaPng(size, size, rgba);
 }
 
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const includeAvatar =
+  existsSync(resolve(repoRoot, '_local')) || process.argv.includes('--with-avatar');
+
 const TARGETS = [
   { path: 'public/icons/icon-192.png', size: 192, maskable: false, glyphScale: 0.78 },
   { path: 'public/icons/icon-512.png', size: 512, maskable: false, glyphScale: 0.78 },
   { path: 'public/icons/icon-maskable-192.png', size: 192, maskable: true, glyphScale: 0.7 },
   { path: 'public/icons/icon-maskable-512.png', size: 512, maskable: true, glyphScale: 0.7 },
   { path: 'public/apple-touch-icon.png', size: 180, maskable: true, glyphScale: 0.7 },
-  { path: '_local/marca/nexoer-github-avatar-1024.png', size: 1024, maskable: true, glyphScale: 0.7 },
+  ...(includeAvatar
+    ? [{ path: '_local/marca/nexoer-github-avatar-1024.png', size: 1024, maskable: true, glyphScale: 0.7 }]
+    : []),
 ];
 
 for (const target of TARGETS) {
-  const fullPath = resolve(process.cwd(), target.path);
+  const fullPath = resolve(repoRoot, target.path);
   mkdirSync(dirname(fullPath), { recursive: true });
   const png = renderIconPng(target.size, target);
   writeFileSync(fullPath, png);

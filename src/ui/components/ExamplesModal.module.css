@@ -119,6 +119,7 @@
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
+  border: 1px solid var(--border-subtle);
   background-color: var(--bg-subtle);
   color: var(--text-secondary);
 }
@@ -167,4 +168,11 @@
 
 .openBtn:hover {
   box-shadow: inset 0 0 0 1px var(--color-entity);
+}
+
+@media (forced-colors: active) {
+  .openBtn:hover {
+    border-color: Highlight;
+    color: Highlight;
+  }
 }

@@ -1179,10 +1179,15 @@ export function App() {
 
           <button
             type="button"
-            className={styles.topbarButton}
+            className={`${styles.topbarButton} ${!isInspectorCollapsed ? styles.topbarButtonActive : ''}`}
             onClick={() => setIsInspectorCollapsed((prev) => !prev)}
             aria-expanded={!isInspectorCollapsed}
             aria-controls="nexoer-inspector-panel"
+            aria-label={
+              isInspectorCollapsed && issueCount > 0
+                ? `Painel (${issueCount} aviso${issueCount > 1 ? 's' : ''} de validação)`
+                : undefined
+            }
             title={
               isInspectorCollapsed
                 ? 'Mostrar painel lateral de propriedades e validação'
@@ -1191,10 +1196,7 @@ export function App() {
           >
             <span>Painel</span>
             {isInspectorCollapsed && issueCount > 0 && (
-              <span
-                className={styles.issuePill}
-                aria-label={`${issueCount} aviso${issueCount > 1 ? 's' : ''} de validação`}
-              >
+              <span className={styles.issuePill} aria-hidden="true">
                 {issueCount}
               </span>
             )}

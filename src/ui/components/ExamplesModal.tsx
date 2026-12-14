@@ -16,6 +16,7 @@ export interface ExamplesModalProps {
  */
 export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalProps) {
   const titleId = useId();
+  const subtitleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -41,13 +42,6 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
   if (!open) return null;
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-
     if (event.key === 'Tab' && dialogRef.current) {
       const focusable = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
@@ -87,6 +81,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={subtitleId}
         onKeyDown={handleKeyDown}
       >
         <div className={styles.header}>
@@ -94,7 +89,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
             <h2 id={titleId} className={styles.title}>
               Exemplos didáticos brasileiros
             </h2>
-            <p className={styles.subtitle}>
+            <p id={subtitleId} className={styles.subtitle}>
               Casos reais de comércio, indústria, saúde, serviços e agro com minimundo e observações
               para o Dicionário de Dados. Você pode desfazer com Ctrl+Z após abrir.
             </p>
@@ -131,6 +126,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
               <button
                 type="button"
                 className={styles.openBtn}
+                aria-label={`Abrir exemplo ${example.title} no estúdio`}
                 onClick={() => {
                   onSelectExample(example.create(), example.title);
                   onClose();
@@ -145,7 +141,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
             <div className={styles.cardTop}>
               <div className={styles.metaRow}>
                 <span className={styles.sectorBadge}>Comércio</span>
-                <span className={styles.levelBadge}>Introdução</span>
+                <span className={styles.levelBadge}>Iniciante</span>
               </div>
               <h3 className={styles.cardTitle}>Exemplo rápido — Loja Online</h3>
               <p className={styles.cardSummary}>
@@ -160,6 +156,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
             <button
               type="button"
               className={styles.openBtn}
+              aria-label="Abrir exemplo rápido Loja Online no estúdio"
               onClick={() => {
                 onSelectExample(createStarterDiagram(), 'Exemplo — Loja Online');
                 onClose();

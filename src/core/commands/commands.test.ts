@@ -616,4 +616,101 @@ describe('commands', () => {
     expect(clonedAttr.ownerId).toBe('e1');
     expect(clonedAttr.name).toBe('cpf_1');
   });
+
+  it('duplicateNodes preserva par associativo, especializações, atributos compostos e filtra conexões parciais', () => {
+    let diagram = createEmptyDiagram('Avancado', { id: 'diag_dup_adv', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_pai', name: 'Pessoa', position: { x: 100, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'e_pf', name: 'PF', position: { x: 40, y: 260 } }, T1);
+    diagram = addEntity(diagram, { id: 'e_pj', name: 'PJ', position: { x: 160, y: 260 } }, T1);
+    diagram = addSpecialization(
+      diagram,
+      {
+        id: 'sp1',
+        parentEntityId: 'e_pai',
+        childEntityIds: ['e_pf', 'e_pj'],
+        total: true,
+        disjoint: true,
+        position: { x: 100, y: 180 },
+      },
+      T1,
+    );
+
+    // Par associativo (e_assoc encapsula r_assoc) + relacionamento parcial
+    diagram = addRelationship(diagram, { id: 'r_assoc', name: 'Atendimento', position: { x: 400, y: 140 } }, T1);
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c_pa', relationshipId: 'r_assoc', entityId: 'e_pai', cardinality: { min: '0', max: 'n' } },
+      T1,
+    );
+    diagram = addEntity(
+      diagram,
+      {
+        id: 'e_assoc',
+        name: 'Consulta',
+        kind: 'associative',
+        associatedRelationshipId: 'r_assoc',
+        position: { x: 400, y: 140 },
+      },
+      T1,
+    );
+
+    // Atributo composto com sub-atributo
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_end', ownerId: 'e_pai', ownerKind: 'entity', name: 'endereco', position: { x: 100, y: 40 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a_rua', ownerId: 'a_end', ownerKind: 'attribute', name: 'rua', position: { x: 60, y: 0 } },
+      T1,
+    );
+
+    // 1. Par associativo: selecionar apenas a entidade associativa clona o par e remapeia associatedRelationshipId
+    const assocDup = duplicateNodes(diagram, [{ kind: 'entity', id: 'e_assoc' }], { dx: 40, dy: 40 }, T1);
+    expect(assocDup.diagram.entities).toHaveLength(5);
+    expect(assocDup.diagram.relationships).toHaveLength(2);
+    const newAssoc = assocDup.diagram.entities.find((e) => e.id !== 'e_assoc' && e.kind === 'associative')!;
+    const newRel = assocDup.diagram.relationships.find((r) => r.id !== 'r_assoc')!;
+    expect(newAssoc.associatedRelationshipId).toBe(newRel.id);
+    // Conexão parcial para e_pai (não duplicado) é filtrada
+    expect(newRel.connections).toEqual([]);
+
+    // 2. Especialização sem o pai é ignorada com segurança
+    const orphanSpecDup = duplicateNodes(diagram, [{ kind: 'specialization', id: 'sp1' }], { dx: 40, dy: 40 }, T1);
+    expect(orphanSpecDup.diagram.specializations).toHaveLength(1);
+    expect(orphanSpecDup.createdRefs).toEqual([]);
+
+    // 3. Especialização com pai + 1 filha remapeia apenas a filha duplicada
+    const specWithParentDup = duplicateNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e_pai' },
+        { kind: 'entity', id: 'e_pf' },
+        { kind: 'specialization', id: 'sp1' },
+      ],
+      { dx: 40, dy: 40 },
+      T1,
+    );
+    expect(specWithParentDup.diagram.specializations).toHaveLength(2);
+    const clonedSpec = specWithParentDup.diagram.specializations.find((s) => s.id !== 'sp1')!;
+    expect(clonedSpec.parentEntityId).not.toBe('e_pai');
+    expect(clonedSpec.childEntityIds).toHaveLength(1);
+    expect(clonedSpec.childEntityIds[0]).not.toBe('e_pf');
+
+    // 4. Atributo composto isolado + sub-atributo selecionado junto não clona em dobro
+    const compDup = duplicateNodes(
+      diagram,
+      [
+        { kind: 'attribute', id: 'a_end' },
+        { kind: 'attribute', id: 'a_rua' },
+      ],
+      { dx: 40, dy: 40 },
+      T1,
+    );
+    expect(compDup.diagram.attributes).toHaveLength(4);
+    const clonedEnd = compDup.diagram.attributes.find((a) => a.id !== 'a_end' && a.ownerId === 'e_pai')!;
+    const clonedSub = compDup.diagram.attributes.find((a) => a.ownerId === clonedEnd.id);
+    expect(clonedSub?.name).toBe('rua');
+  });
 });

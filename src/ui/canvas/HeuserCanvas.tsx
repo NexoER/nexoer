@@ -524,6 +524,12 @@ export function HeuserCanvas({
     kind: SelectionKind,
     id: string,
   ) => {
+    if (event.key === 'F2' && !connectMode && !isPanArmed) {
+      event.preventDefault();
+      onEditNode?.({ kind, id });
+      return;
+    }
+
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (connectMode) {
@@ -534,6 +540,13 @@ export function HeuserCanvas({
         }
       } else if (event.shiftKey) {
         onToggleSelect({ kind, id });
+      } else if (
+        event.key === 'Enter' &&
+        !isPanArmed &&
+        selectedItems.length === 1 &&
+        selectedKeySet.has(selectionKey({ kind, id }))
+      ) {
+        onEditNode?.({ kind, id });
       } else {
         onSelect({ kind, id });
       }
@@ -1170,8 +1183,8 @@ export function HeuserCanvas({
                 : 'Clique em uma Entidade para concluir a ligação · Ao concluir volta ao seletor (Shift mantém ativo) · Esc sai'
               : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou Esc sai'
             : panMode
-              ? 'Modo mover tela ativo: arraste com o botão esquerdo para deslocar o canvas · Clique em Mover tela ou Esc para voltar ao seletor'
-              : 'Arraste no fundo para selecionar área · Shift+clique adiciona/remove · Scroll pressionado ou Espaço + arraste move a tela · Scroll aplica zoom'}
+              ? 'Modo mover tela: arraste com o botão esquerdo · Clique em Mover tela ou Esc para voltar ao seletor'
+              : 'Duplo clique ou F2 edita · Arraste no fundo para selecionar área · Scroll/Espaço move a tela · Setas movem nós'}
       </div>
     </div>
   );

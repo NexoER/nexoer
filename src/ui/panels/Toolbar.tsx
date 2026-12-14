@@ -120,6 +120,7 @@ export function Toolbar({
         <button
           type="button"
           className={styles.btn}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={onUndo}
           disabled={!canUndo}
           title="Desfazer (Ctrl+Z)"
@@ -158,7 +159,7 @@ export function Toolbar({
           aria-pressed={panMode}
           title="Mover tela com botão esquerdo (ou segure Espaço / botão do meio)"
         >
-          Mover
+          Mover tela
         </button>
         <button
           type="button"
@@ -172,9 +173,15 @@ export function Toolbar({
         <button type="button" className={styles.btn} onClick={onZoomOut} aria-label="Reduzir zoom">
           −
         </button>
-        <output className={styles.zoomLabel} aria-label={`Zoom atual ${Math.round(zoom * 100)}%`}>
+        <button
+          type="button"
+          className={`${styles.btn} ${styles.zoomBtn}`}
+          onClick={onResetView}
+          aria-label={`Zoom atual ${Math.round(zoom * 100)}%, clique para resetar visualização`}
+          title="Resetar zoom para 100% e centralizar"
+        >
           {Math.round(zoom * 100)}%
-        </output>
+        </button>
         <button type="button" className={styles.btn} onClick={onZoomIn} aria-label="Aumentar zoom">
           +
         </button>
@@ -185,9 +192,6 @@ export function Toolbar({
           title="Ajustar diagrama inteiro à tela (Ctrl+0)"
         >
           Ajustar
-        </button>
-        <button type="button" className={styles.btn} onClick={onResetView} title="Resetar zoom e posição da tela">
-          Resetar
         </button>
       </div>
     </nav>

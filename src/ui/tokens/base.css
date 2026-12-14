@@ -31,16 +31,29 @@ button {
   outline-offset: 2px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .dot-grid-bg {
   background-color: var(--bg-canvas);
 }
 
 @media (forced-colors: active) {
-  button,
-  input,
-  select,
-  textarea {
-    border-color: ButtonText !important;
+  button:not(:disabled),
+  input:not(:disabled),
+  select:not(:disabled),
+  textarea:not(:disabled) {
+    border-color: ButtonText;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    border-color: GrayText !important;
+    color: GrayText !important;
+    opacity: 1 !important;
   }
 
   :focus-visible {
@@ -48,12 +61,28 @@ button {
     outline-offset: 2px;
   }
 
-  svg rect,
-  svg polygon,
-  svg circle,
-  svg line,
-  svg polyline,
-  svg path {
-    forced-color-adjust: auto;
+  svg text {
+    fill: CanvasText;
+  }
+
+  svg g[role='button'] > rect:not([fill='none']):not([fill='transparent']),
+  svg g[role='button'] > polygon:not([fill='none']) {
+    fill: Canvas !important;
+    stroke: CanvasText !important;
+  }
+
+  svg g[role='button'] > line,
+  svg g[role='button'] > polyline {
+    stroke: CanvasText !important;
+  }
+
+  svg g[role='button'] > circle[fill='var(--bg-surface)'] {
+    fill: Canvas !important;
+    stroke: CanvasText !important;
+  }
+
+  svg g[role='button'] > circle[fill='var(--color-entity)'] {
+    fill: CanvasText !important;
+    stroke: CanvasText !important;
   }
 }
