@@ -33,6 +33,27 @@ button {
 
 .dot-grid-bg {
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--dot-grid) 1.25px, transparent 1.25px);
-  background-size: 20px 20px;
+}
+
+@media (forced-colors: active) {
+  button,
+  input,
+  select,
+  textarea {
+    border-color: ButtonText !important;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+
+  svg rect,
+  svg polygon,
+  svg circle,
+  svg line,
+  svg polyline,
+  svg path {
+    forced-color-adjust: auto;
+  }
 }

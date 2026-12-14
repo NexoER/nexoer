@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -15,10 +16,12 @@ import {
   addSpecialization,
   alignNodes,
   autoArrangeAttributes,
+  buildDiagramScene,
   connectEntityToRelationship,
   createId,
   disconnectEntityFromRelationship,
   distributeNodes,
+  duplicateNodes,
   getAttributesOf,
   getCanvasNotes,
   getEntityById,
@@ -38,6 +41,7 @@ import {
   updateEntity,
   updateRelationship,
   updateSpecialization,
+  validateDiagram,
   type AlignmentAxis,
   type AttributeOwnerKind,
   type ConceptualDiagram,
@@ -54,6 +58,7 @@ import {
 } from '../app/fileIo.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
 import {
+  computeFitToScreenViewport,
   selectionExists,
   useAppSession,
   type AutosaveStatus,
@@ -61,6 +66,8 @@ import {
 } from '../app/store.ts';
 import { HeuserCanvas } from './canvas/HeuserCanvas.tsx';
 import { DraftTextInput } from './components/DraftTextInput.tsx';
+import { ExamplesModal } from './components/ExamplesModal.tsx';
+import { NexoLogo } from './components/NexoLogo.tsx';
 import { QuickEditBar } from './panels/QuickEditBar.tsx';
 import { Toolbar } from './panels/Toolbar.tsx';
 import styles from './App.module.css';
@@ -119,6 +126,7 @@ export function App() {
     selectAll,
     clearSelection,
     viewport,
+    setViewport,
     panBy,
     zoomBy,
     zoomAt,
@@ -143,11 +151,14 @@ export function App() {
   const [connectWarning, setConnectWarning] = useState<string | null>(null);
 
   const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
+  const [isExamplesOpen, setIsExamplesOpen] = useState(false);
+  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
+  const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fileMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const fileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -161,6 +172,7 @@ export function App() {
   const pendingMenuFocusRef = useRef<'first' | 'last' | null>(null);
 
   const isDark = theme === 'dark';
+  const issueCount = useMemo(() => validateDiagram(diagram).length, [diagram]);
   const isDiagramEmpty =
     diagram.entities.length === 0 &&
     diagram.relationships.length === 0 &&
@@ -249,6 +261,19 @@ export function App() {
     setConnectWarning(null);
   }, []);
 
+  const fitDiagramToScreen = useCallback(
+    (targetDiagram?: ConceptualDiagram) => {
+      const container = canvasWrapperRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const currentDiagram = targetDiagram ?? getLatestDiagram();
+      const { bounds } = buildDiagramScene(currentDiagram);
+      setViewport(computeFitToScreenViewport(bounds, rect.width, rect.height));
+    },
+    [getLatestDiagram, setViewport],
+  );
+
   const applyLoadedDiagram = useCallback(
     (next: ConceptualDiagram, feedbackMessage: string) => {
       loadDiagram(next);
@@ -256,8 +281,11 @@ export function App() {
       setOpenMenu(null);
       setFileError(null);
       showToast(feedbackMessage, true);
+      window.requestAnimationFrame(() => {
+        fitDiagramToScreen(next);
+      });
     },
-    [loadDiagram, resetConnectState, showToast],
+    [fitDiagramToScreen, loadDiagram, resetConnectState, showToast],
   );
 
   const handleSaveFile = useCallback(() => {
@@ -416,6 +444,38 @@ export function App() {
     clearSelection();
   }, [clearSelection, dispatch, selectedItems]);
 
+  const handleDuplicateSelected = useCallback(() => {
+    if (selectedItems.length === 0) return;
+    const preview = duplicateNodes(getLatestDiagram(), selectedItems);
+    if (preview.createdRefs.length === 0) return;
+    let createdRefs: readonly Selection[] = [];
+    dispatch((current) => {
+      const result = duplicateNodes(current, selectedItems);
+      createdRefs = result.createdRefs;
+      return result.diagram;
+    });
+    if (createdRefs.length > 0) {
+      setSelectedItems(createdRefs);
+    }
+  }, [dispatch, getLatestDiagram, selectedItems, setSelectedItems]);
+
+  const handleEditNode = useCallback(
+    (target: Selection) => {
+      setSelection(target);
+      setIsInspectorCollapsed(false);
+      window.requestAnimationFrame(() => {
+        const editor = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+          '#nexoer-inspector-panel [data-primary-editor="true"]',
+        );
+        if (editor) {
+          editor.focus();
+          editor.select();
+        }
+      });
+    },
+    [setSelection],
+  );
+
   useEffect(() => {
     if (!openMenu) return;
 
@@ -448,6 +508,8 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isExamplesOpen) return;
+
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
 
@@ -492,6 +554,18 @@ export function App() {
         return;
       }
 
+      if (mod && !event.altKey && key === 'd') {
+        event.preventDefault();
+        handleDuplicateSelected();
+        return;
+      }
+
+      if (mod && !event.altKey && (key === '0' || event.code === 'Digit0' || event.code === 'Numpad0')) {
+        event.preventDefault();
+        fitDiagramToScreen();
+        return;
+      }
+
       if (
         event.key === 'Delete' ||
         (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
@@ -514,9 +588,12 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     clearSelection,
+    fitDiagramToScreen,
     handleDeleteSelected,
+    handleDuplicateSelected,
     handleSaveFile,
     handleTriggerOpenFile,
+    isExamplesOpen,
     openMenu,
     redo,
     resetConnectState,
@@ -568,14 +645,14 @@ export function App() {
   };
 
   const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (isExamplesOpen || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     dragDepthRef.current += 1;
     setIsDraggingFile(true);
   };
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (isExamplesOpen || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
   };
@@ -595,7 +672,7 @@ export function App() {
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (isExamplesOpen || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     dragDepthRef.current = 0;
     setIsDraggingFile(false);
@@ -872,7 +949,7 @@ export function App() {
 
       <header className={styles.topbar}>
         <div className={styles.brand}>
-          <img src="./logo.svg" alt="" className={styles.logo} />
+          <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
           <span className={styles.badge}>v0.5.0</span>
           <DraftTextInput
@@ -950,9 +1027,20 @@ export function App() {
                   type="button"
                   role="menuitem"
                   className={styles.menuItem}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setIsExamplesOpen(true);
+                  }}
+                >
+                  <span>Exemplos didáticos (Brasil)...</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
                   onClick={handleLoadExample}
                 >
-                  <span>Carregar exemplo (Loja Online)</span>
+                  <span>Exemplo rápido (Loja Online)</span>
                 </button>
               </div>
             )}
@@ -1071,6 +1159,29 @@ export function App() {
           <button
             type="button"
             className={styles.topbarButton}
+            onClick={() => setIsInspectorCollapsed((prev) => !prev)}
+            aria-expanded={!isInspectorCollapsed}
+            aria-controls="nexoer-inspector-panel"
+            title={
+              isInspectorCollapsed
+                ? 'Mostrar painel lateral de propriedades e validação'
+                : 'Recolher painel lateral para ampliar o canvas (modo projetor)'
+            }
+          >
+            <span>Painel</span>
+            {isInspectorCollapsed && issueCount > 0 && (
+              <span
+                className={styles.issuePill}
+                aria-label={`${issueCount} aviso${issueCount > 1 ? 's' : ''} de validação`}
+              >
+                {issueCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={styles.topbarButton}
             onClick={toggleTheme}
             aria-pressed={isDark}
             aria-label="Tema escuro"
@@ -1162,6 +1273,7 @@ export function App() {
         onToggleSnap={toggleSnap}
         onZoomOut={() => zoomBy(-0.1)}
         onZoomIn={() => zoomBy(0.1)}
+        onFitToScreen={() => fitDiagramToScreen()}
         onResetView={resetViewport}
       />
 
@@ -1175,9 +1287,11 @@ export function App() {
           connectMode={connectMode}
           connectSource={validConnectSource}
           connectWarning={connectWarning}
+          containerRef={canvasWrapperRef}
           onSelect={setSelection}
           onSelectMany={setSelectedItems}
           onToggleSelect={toggleSelectionItem}
+          onEditNode={handleEditNode}
           onTranslateNodes={handleTranslateNodes}
           onPanBy={panBy}
           onZoomAt={zoomAt}
@@ -1187,10 +1301,12 @@ export function App() {
 
         <QuickEditBar
           diagram={diagram}
+          hidden={isInspectorCollapsed}
           selection={selection}
           selectedItems={selectedItems}
           onSelectNode={setSelection}
           onClearSelection={clearSelection}
+          onDuplicateSelected={handleDuplicateSelected}
           onDeleteSelected={handleDeleteSelected}
           onAlignSelected={handleAlignSelected}
           onDistributeSelected={handleDistributeSelected}
@@ -1266,6 +1382,24 @@ export function App() {
           <div className={styles.dropCard}>Solte o arquivo .nexoer.json para abrir</div>
         </div>
       )}
+
+      <ExamplesModal
+        open={isExamplesOpen}
+        onClose={() => {
+          setIsExamplesOpen(false);
+          window.requestAnimationFrame(() => {
+            fileMenuButtonRef.current?.focus();
+          });
+        }}
+        onSelectExample={(nextDiagram, title) => {
+          loadRequestIdRef.current += 1;
+          commitActiveInputIfNeeded();
+          applyLoadedDiagram(
+            nextDiagram,
+            `Exemplo "${title}" carregado. Pressione Ctrl+Z para desfazer.`,
+          );
+        }}
+      />
     </div>
   );
 }

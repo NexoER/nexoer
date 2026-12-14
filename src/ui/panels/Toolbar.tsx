@@ -23,6 +23,7 @@ export interface ToolbarProps {
   readonly onToggleSnap: () => void;
   readonly onZoomOut: () => void;
   readonly onZoomIn: () => void;
+  readonly onFitToScreen: () => void;
   readonly onResetView: () => void;
 }
 
@@ -48,6 +49,7 @@ export function Toolbar({
   onToggleSnap,
   onZoomOut,
   onZoomIn,
+  onFitToScreen,
   onResetView,
 }: ToolbarProps) {
   const canAddAttribute =
@@ -175,6 +177,14 @@ export function Toolbar({
         </output>
         <button type="button" className={styles.btn} onClick={onZoomIn} aria-label="Aumentar zoom">
           +
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          onClick={onFitToScreen}
+          title="Ajustar diagrama inteiro à tela (Ctrl+0)"
+        >
+          Ajustar
         </button>
         <button type="button" className={styles.btn} onClick={onResetView} title="Resetar zoom e posição da tela">
           Resetar

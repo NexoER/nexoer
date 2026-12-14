@@ -5,6 +5,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   clampZoom,
+  computeFitToScreenViewport,
   dedupeSelections,
   filterValidSelections,
   selectionExists,
@@ -74,5 +75,52 @@ describe('store helpers', () => {
       { kind: 'relationship', id: 'rel_realiza' },
       { kind: 'note', id: 'note_1' },
     ]);
+  });
+
+  it('calcula viewport de Fit-to-screen centralizado e dentro dos limites de zoom', () => {
+    const emptyViewport = computeFitToScreenViewport(
+      { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0, isEmpty: true },
+      1000,
+      700,
+    );
+    expect(emptyViewport).toEqual({ panX: 0, panY: 0, zoom: 1 });
+
+    const invalidContainer = computeFitToScreenViewport(
+      { minX: 0, minY: 0, maxX: 400, maxY: 300, width: 400, height: 300, isEmpty: false },
+      0,
+      0,
+    );
+    expect(invalidContainer).toEqual({ panX: 0, panY: 0, zoom: 1 });
+
+    const largeBounds = {
+      minX: 100,
+      minY: 50,
+      maxX: 1700,
+      maxY: 850,
+      width: 1600,
+      height: 800,
+      isEmpty: false,
+    };
+    const fittedLarge = computeFitToScreenViewport(largeBounds, 1000, 600, 50);
+    expect(fittedLarge.zoom).toBeCloseTo(900 / 1600, 3);
+    expect(fittedLarge.zoom).toBeGreaterThanOrEqual(MIN_ZOOM);
+    expect(fittedLarge.zoom).toBeLessThanOrEqual(1.25);
+
+    const centerScreenX = fittedLarge.panX + (largeBounds.minX + largeBounds.width / 2) * fittedLarge.zoom;
+    const centerScreenY = fittedLarge.panY + (largeBounds.minY + largeBounds.height / 2) * fittedLarge.zoom;
+    expect(Math.abs(centerScreenX - 500)).toBeLessThanOrEqual(1);
+    expect(Math.abs(centerScreenY - 300)).toBeLessThanOrEqual(1);
+
+    const tinyBounds = {
+      minX: 100,
+      minY: 100,
+      maxX: 200,
+      maxY: 160,
+      width: 100,
+      height: 60,
+      isEmpty: false,
+    };
+    const fittedTiny = computeFitToScreenViewport(tinyBounds, 1200, 800);
+    expect(fittedTiny.zoom).toBe(1.25);
   });
 });

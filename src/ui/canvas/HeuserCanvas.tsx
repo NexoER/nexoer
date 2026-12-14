@@ -5,6 +5,7 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
 } from 'react';
 import {
   ATTRIBUTE_RADIUS,
@@ -42,9 +43,11 @@ export interface HeuserCanvasProps {
   readonly connectMode: boolean;
   readonly connectSource: Selection | null;
   readonly connectWarning?: string | null;
+  readonly containerRef?: RefObject<HTMLDivElement | null>;
   readonly onSelect: (selection: Selection | null) => void;
   readonly onSelectMany: (items: readonly Selection[], additive: boolean) => void;
   readonly onToggleSelect: (selection: Selection) => void;
+  readonly onEditNode?: (target: Selection) => void;
   readonly onTranslateNodes: (targets: readonly Selection[], dx: number, dy: number) => void;
   readonly onPanBy: (dx: number, dy: number) => void;
   readonly onZoomAt: (delta: number, anchorX: number, anchorY: number) => void;
@@ -121,9 +124,11 @@ export function HeuserCanvas({
   connectMode,
   connectSource,
   connectWarning,
+  containerRef,
   onSelect,
   onSelectMany,
   onToggleSelect,
+  onEditNode,
   onTranslateNodes,
   onPanBy,
   onZoomAt,
@@ -582,6 +587,11 @@ export function HeuserCanvas({
         aria-pressed={isSelected}
         aria-label={`Entidade ${entity.name}, tipo ${ENTITY_KIND_LABELS[entity.kind]}`}
         onPointerDown={(e) => handleNodePointerDown(e, 'entity', entity.id, pos)}
+        onDoubleClick={(e) => {
+          if (connectMode || isPanArmed) return;
+          e.stopPropagation();
+          onEditNode?.({ kind: 'entity', id: entity.id });
+        }}
         onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id)}
       >
         {isSelected && (
@@ -665,7 +675,7 @@ export function HeuserCanvas({
       : null;
 
   return (
-    <div className={`${styles.canvasWrapper} dot-grid-bg`}>
+    <div ref={containerRef} className={`${styles.canvasWrapper} dot-grid-bg`}>
       <svg
         ref={svgRef}
         className={svgClassName}
@@ -683,6 +693,18 @@ export function HeuserCanvas({
         role="region"
         aria-label={`Canvas do diagrama ${diagram.name}`}
       >
+        <defs>
+          <pattern
+            id="nexoer-dot-grid"
+            width={GRID_SIZE}
+            height={GRID_SIZE}
+            patternUnits="userSpaceOnUse"
+            patternTransform={`translate(${viewport.panX - (GRID_SIZE / 2) * viewport.zoom}, ${viewport.panY - (GRID_SIZE / 2) * viewport.zoom}) scale(${viewport.zoom})`}
+          >
+            <circle cx={GRID_SIZE / 2} cy={GRID_SIZE / 2} r={1.25} fill="var(--dot-grid)" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#nexoer-dot-grid)" pointerEvents="none" />
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
           {/* 0. Blocos de nota livres do canvas */}
           {scene.notes.map((noteItem) => {
@@ -707,6 +729,11 @@ export function HeuserCanvas({
                 aria-pressed={isSelected}
                 aria-label={`Nota: ${noteAriaText}`}
                 onPointerDown={(e) => handleNodePointerDown(e, 'note', note.id, pos)}
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'note', id: note.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'note', note.id)}
               >
                 {isSelected && (
@@ -912,6 +939,11 @@ export function HeuserCanvas({
                 aria-pressed={isSelected}
                 aria-label={buildAttributeAriaLabel(attr)}
                 onPointerDown={(e) => handleNodePointerDown(e, 'attribute', attr.id, attr.position)}
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'attribute', id: attr.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
               >
                 <polyline
@@ -995,6 +1027,11 @@ export function HeuserCanvas({
                 aria-pressed={isSelected}
                 aria-label={`Relacionamento ${rel.name}${rel.identifying ? ', identificador' : ''}`}
                 onPointerDown={(e) => handleNodePointerDown(e, 'relationship', rel.id, rel.position)}
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'relationship', id: rel.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'relationship', rel.id)}
               >
                 {isSelected && (
