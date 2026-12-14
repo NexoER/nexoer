@@ -178,6 +178,201 @@ function renderIconPng(size, { maskable, glyphScale }) {
   return encodeRgbaPng(size, size, rgba);
 }
 
+const SOCIAL_FONT_5X7 = {
+  N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+  X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+  O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+  V: ['10001', '10001', '10001', '10001', '10001', '01010', '00100'],
+  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '0': ['01110', '10011', '10101', '10101', '11001', '10001', '01110'],
+  '.': ['00000', '00000', '00000', '00000', '00000', '01100', '01100'],
+  M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  G: ['01110', '10001', '10000', '10111', '10001', '10001', '01110'],
+  S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+  C: ['01110', '10001', '10000', '10000', '10000', '10001', '01110'],
+  I: ['01110', '00100', '00100', '00100', '00100', '00100', '01110'],
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+  H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+  W: ['10001', '10001', '10001', '10101', '10101', '11011', '10001'],
+  ' ': ['000', '000', '000', '000', '000', '000', '000'],
+  '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+};
+
+function renderSocialCardPng(width, height) {
+  const rgba = Buffer.alloc(width * height * 4);
+  const setPx = (x, y, r, g, b) => {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix < 0 || ix >= width || iy < 0 || iy >= height) return;
+    const idx = (iy * width + ix) * 4;
+    rgba[idx] = r;
+    rgba[idx + 1] = g;
+    rgba[idx + 2] = b;
+    rgba[idx + 3] = 255;
+  };
+  const fillRect = (x, y, w, h, r, g, b) => {
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(width, Math.ceil(x + w));
+    const y1 = Math.min(height, Math.ceil(y + h));
+    for (let py = y0; py < y1; py++) {
+      for (let px = x0; px < x1; px++) {
+        const idx = (py * width + px) * 4;
+        rgba[idx] = r;
+        rgba[idx + 1] = g;
+        rgba[idx + 2] = b;
+        rgba[idx + 3] = 255;
+      }
+    }
+  };
+  const strokeRect = (x, y, w, h, t, r, g, b) => {
+    fillRect(x, y, w, t, r, g, b);
+    fillRect(x, y + h - t, w, t, r, g, b);
+    fillRect(x, y, t, h, r, g, b);
+    fillRect(x + w - t, y, t, h, r, g, b);
+  };
+  const fillCircle = (cx, cy, rad, r, g, b) => {
+    const x0 = Math.max(0, Math.floor(cx - rad));
+    const y0 = Math.max(0, Math.floor(cy - rad));
+    const x1 = Math.min(width - 1, Math.ceil(cx + rad));
+    const y1 = Math.min(height - 1, Math.ceil(cy + rad));
+    const r2 = rad * rad;
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const dx = px - cx;
+        const dy = py - cy;
+        if (dx * dx + dy * dy <= r2) setPx(px, py, r, g, b);
+      }
+    }
+  };
+  const drawText = (text, startX, startY, scale, r, g, b) => {
+    let cursorX = startX;
+    for (const ch of text.toUpperCase()) {
+      const glyph = SOCIAL_FONT_5X7[ch] ?? SOCIAL_FONT_5X7[' '];
+      const cols = glyph[0].length;
+      for (let row = 0; row < glyph.length; row++) {
+        for (let col = 0; col < cols; col++) {
+          if (glyph[row][col] === '1') {
+            fillRect(cursorX + col * scale, startY + row * scale, scale, scale, r, g, b);
+          }
+        }
+      }
+      cursorX += (cols + 1) * scale;
+    }
+  };
+
+  // Fundo técnico escuro (#0F172A) + grade de pontos (#1E293B)
+  fillRect(0, 0, width, height, 15, 23, 42);
+  for (let gy = 24; gy < height; gy += 32) {
+    for (let gx = 24; gx < width; gx += 32) {
+      fillCircle(gx, gy, 1.8, 30, 41, 59);
+    }
+  }
+
+  // Moldura externa sutil (#334155) e barra superior Cobalt/Teal
+  strokeRect(24, 24, width - 48, height - 48, 2, 51, 65, 85);
+  fillRect(24, 24, (width - 48) / 2, 5, 59, 130, 246);
+  fillRect(24 + (width - 48) / 2, 24, (width - 48) / 2, 5, 20, 184, 166);
+
+  // Marca Nexo Negativo à esquerda (supersampled 2x2)
+  const logoSize = 230;
+  const logoX = 96;
+  const logoY = Math.round((height - logoSize) / 2) - 18;
+  for (let py = 0; py < logoSize; py++) {
+    for (let px = 0; px < logoSize; px++) {
+      let rAcc = 0;
+      let gAcc = 0;
+      let bAcc = 0;
+      let hits = 0;
+      for (let sy = 0; sy < 2; sy++) {
+        for (let sx = 0; sx < 2; sx++) {
+          const ux = ((px + (sx + 0.5) / 2) / logoSize) * 64;
+          const uy = ((py + (sy + 0.5) / 2) / logoSize) * 64;
+          if (isInLeftPiece(ux, uy)) {
+            rAcc += 96;
+            gAcc += 165;
+            bAcc += 250;
+            hits++;
+          } else if (isInRightPiece(ux, uy)) {
+            rAcc += 45;
+            gAcc += 212;
+            bAcc += 191;
+            hits++;
+          }
+        }
+      }
+      if (hits > 0) {
+        const idx = ((logoY + py) * width + (logoX + px)) * 4;
+        const alpha = hits / 4;
+        rgba[idx] = Math.round(rgba[idx] * (1 - alpha) + (rAcc / hits) * alpha);
+        rgba[idx + 1] = Math.round(rgba[idx + 1] * (1 - alpha) + (gAcc / hits) * alpha);
+        rgba[idx + 2] = Math.round(rgba[idx + 2] * (1 - alpha) + (bAcc / hits) * alpha);
+      }
+    }
+  }
+
+  // Título NEXOER + selo V1.0 + subtítulo
+  const textX = 380;
+  const titleY = Math.round(height / 2) - 120;
+  drawText('NEXOER', textX, titleY, 13, 248, 250, 252);
+  fillRect(textX + 478, titleY + 12, 146, 56, 23, 37, 84);
+  strokeRect(textX + 478, titleY + 12, 146, 56, 2, 96, 165, 250);
+  drawText('V1.0', textX + 498, titleY + 26, 4, 147, 197, 253);
+
+  drawText('MODELAGEM CONCEITUAL EER', textX, titleY + 114, 4, 203, 213, 225);
+  drawText('HEUSER - OPEN SOURCE - PWA', textX, titleY + 158, 3, 45, 212, 191);
+
+  // Esquemático EER limpo na parte inferior direita: [Entidade] -- <Losango> -- [Entidade]
+  const diagY = titleY + 245;
+  const entW = 148;
+  const entH = 54;
+  const ent1X = textX;
+  const relCx = textX + 312;
+  const relCy = diagY + entH / 2;
+  const ent2X = textX + 476;
+
+  // Linhas de conexão
+  fillRect(ent1X + entW, relCy - 2, relCx - 66 - (ent1X + entW), 4, 148, 163, 184);
+  fillRect(relCx + 66, relCy - 2, ent2X - (relCx + 66), 4, 148, 163, 184);
+
+  // Entidade 1 + pirulito identificador (●)
+  fillRect(ent1X, diagY, entW, entH, 30, 41, 59);
+  strokeRect(ent1X, diagY, entW, entH, 3, 96, 165, 250);
+  fillRect(ent1X + 26, diagY - 26, 3, 26, 148, 163, 184);
+  fillRect(ent1X + 26, diagY - 26, 18, 3, 148, 163, 184);
+  fillCircle(ent1X + 50, diagY - 25, 7, 96, 165, 250);
+
+  // Losango de relacionamento
+  const hw = 66;
+  const hh = 40;
+  for (let py = -hh; py <= hh; py++) {
+    for (let px = -hw; px <= hw; px++) {
+      const d = Math.abs(px) / hw + Math.abs(py) / hh;
+      if (d <= 1) {
+        if (d >= 0.91) setPx(relCx + px, relCy + py, 45, 212, 191);
+        else setPx(relCx + px, relCy + py, 19, 56, 58);
+      }
+    }
+  }
+
+  // Entidade 2 + pirulito comum (○)
+  fillRect(ent2X, diagY, entW, entH, 30, 41, 59);
+  strokeRect(ent2X, diagY, entW, entH, 3, 96, 165, 250);
+  fillRect(ent2X + 26, diagY - 26, 3, 26, 148, 163, 184);
+  fillRect(ent2X + 26, diagY - 26, 18, 3, 148, 163, 184);
+  fillCircle(ent2X + 50, diagY - 25, 7, 148, 163, 184);
+  fillCircle(ent2X + 50, diagY - 25, 4.5, 15, 23, 42);
+
+  return encodeRgbaPng(width, height, rgba);
+}
+
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const includeAvatar =
   existsSync(resolve(repoRoot, '_local')) || process.argv.includes('--with-avatar');
@@ -199,4 +394,19 @@ for (const target of TARGETS) {
   const png = renderIconPng(target.size, target);
   writeFileSync(fullPath, png);
   console.log(`Gerado ${target.path} (${target.size}x${target.size}, ${png.length} bytes)`);
+}
+
+const SOCIAL_TARGETS = [
+  { path: 'public/og-image.png', width: 1200, height: 630 },
+  ...(includeAvatar
+    ? [{ path: '_local/marca/nexoer-github-social-1280x640.png', width: 1280, height: 640 }]
+    : []),
+];
+
+for (const social of SOCIAL_TARGETS) {
+  const fullPath = resolve(repoRoot, social.path);
+  mkdirSync(dirname(fullPath), { recursive: true });
+  const png = renderSocialCardPng(social.width, social.height);
+  writeFileSync(fullPath, png);
+  console.log(`Gerado ${social.path} (${social.width}x${social.height}, ${png.length} bytes)`);
 }

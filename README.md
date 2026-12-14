@@ -1,27 +1,63 @@
-# NexoER
+<p align="center">
+  <img src="public/logo.svg" alt="NexoER — marca Nexo Negativo" width="68" height="68" />
+</p>
 
-Editor aberto de modelagem de dados para uso em sala de aula, estudos e projetos do dia a dia.
+<h1 align="center">NexoER</h1>
 
-Versão atual: `v0.6.0`. A versão `1.0.0` foca no **Modelo Conceitual (EER)** usando a notação de Heuser (a mesma adotada pelo brModelo).
+<p align="center">
+  Estúdio web open-source de <strong>Modelagem de Dados Conceitual (EER)</strong> na notação <strong>Heuser / brModelo</strong> — gratuito, sem servidor e pronto para sala de aula.
+</p>
 
-Demo publicada: https://nexoer.github.io/nexoer/
+<p align="center">
+  <a href="https://github.com/NexoER/nexoer/actions/workflows/ci.yml"><img src="https://github.com/NexoER/nexoer/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2563EB.svg" alt="Licença MIT" /></a>
+  <a href="https://nexoer.github.io/nexoer/"><img src="https://img.shields.io/badge/est%C3%BAdio-PWA%20offline-0D9488.svg" alt="Abrir estúdio online" /></a>
+</p>
+
+**Versão atual:** `v1.0.0` (Modelo Conceitual EER completo) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
+
+---
 
 ## Por que o NexoER existe
 
-O brModelo ajudou a consolidar o ensino de modelagem de dados no Brasil, mas parou de receber atualizações e atrapalha no uso diário. Alunos esbarram em problemas de instalação, interface antiga e pouca orientação na hora de errar uma cardinalidade.
+O brModelo ajudou a formar gerações de alunos de Banco de Dados no Brasil, mas parou de receber atualizações e trava o ritmo da aula com instalação chata, interface datada e pouco retorno quando alguém inverte uma cardinalidade.
 
-O NexoER resolve isso rodando direto no navegador, sem precisar de servidor e com suporte a uso offline (PWA). Enquanto você desenha, a ferramenta explica as relações em português claro e aponta falhas comuns de modelagem.
+O **NexoER** roda direto no navegador (inclusive offline como **PWA**), sem conta, sem servidor e sem telemetria. Enquanto você modela, ele traduz cada relacionamento para português claro na convenção de Heuser e aponta erros comuns de modelagem em tempo real.
 
-## O que entra na v1.0.0 (Modelo Conceitual EER)
+## Recursos da v1.0.0
 
-- **Notação Heuser / brModelo:** entidades (forte, fraca, associativa), relacionamentos (binário, ternário, auto-relacionamento, identificador), atributos em pirulito (`○` / `●`, composto, multivalorado, derivado, opcional), especialização/generalização (total/parcial, exclusiva/sobreposta) e cardinalidades `(min, max)`.
-- **Leitura em frase natural:** tradução das cardinalidades para frases em português simples para conferir se o modelo faz sentido.
-- **Validador didático em tempo real:** avisa sobre erros comuns de modelagem explicando o porquê e como corrigir.
-- **Uso sem servidor, exemplos brasileiros e exportação:** salvamento automático no navegador, uso offline (PWA), galeria com 5 estudos de caso brasileiros e exportação em PNG, SVG, Dicionário de Dados Markdown (`.md`) e JSON (`.nexoer.json`).
+- **Notação Heuser / brModelo completa:** entidades (forte, fraca, associativa encapsulando relacionamento), relacionamentos (binário, ternário/n-ário, auto-relacionamento com papéis, identificador em losango duplo), atributos em pirulito com escadinha ortogonal `L` (`●` identificador, `◉` chave parcial, composto em garfo, multivalorado, derivado, opcional), especialização/generalização `(t,e)` / `(p,s)` e blocos de nota livres no canvas (`+ Nota`).
+- **Leitura em frase natural (Heuser / look-across):** traduz cada ponta de cardinalidade em frases objetivas (*"Cada ocorrência de Cliente pode estar associada a várias ocorrências (ou a nenhuma) de Pedido..."*), imune a concordâncias estranhas.
+- **Validador didático ao vivo:** alerta sobre entidades fortes sem identificador, entidades fracas sem proprietária `(1,1)` ou em ciclo, relacionamentos identificadores sem fraca, atributos compostos unitários, ciclos em especialização e nomes duplicados — sempre explicando o porquê e como corrigir.
+- **5 estudos de caso brasileiros prontos (`Arquivo ▾ → Exemplos didáticos`):**
+  1. *Comércio Varejista & Pedidos* (iniciante: 1:N, N:N com atributos, composto, multivalorado, derivado)
+  2. *Indústria Metalúrgica — PCP & BOM* (auto-relacionamento com papéis e chão de fábrica)
+  3. *Clínica Médica / UBS* (entidade associativa `Consulta` encapsulando `Atendimento`)
+  4. *Condomínio Residencial* (entidade fraca `Apartamento` + chave parcial + relacionamento identificador)
+  5. *Cooperativa Agroindustrial* (especialização `(t,e)` + relacionamento ternário)
+- **Exportação acadêmica e profissional:**
+  - **PNG 2x** e **SVG vetorial autocontido** em **Colorido Claro**, **Tema Escuro** e **Preto e Branco (ABNT / Prova)** em `#000000`/`#FFFFFF` puros.
+  - **Dicionário de Dados em Markdown (`.md`)** com entidades, atributos, propriedades, observações, relacionamentos, especializações e notas.
+  - **Arquivo local `.nexoer.json`** com auto-save no navegador, proteção multi-aba e drag-and-drop.
+- **Produtividade em laboratório, projetor e celular:** *Ajustar à tela* (`Ctrl+0`), duplicação rápida (`Ctrl+D`), duplo clique ou `F2` para editar, alinhar/distribuir nós, `Organizar atributos`, painel recolhível (modo projetor), modal de ajuda (`?`), gestos de toque com 1 dedo e pinça (zoom), tema claro/escuro e suporte a Alto Contraste (`forced-colors`).
+
+## Atalhos principais
+
+| Atalho / Gesto | Ação |
+| :--- | :--- |
+| `Duplo clique` ou `F2` | Editar nome/texto do elemento selecionado |
+| `Ctrl+D` | Duplicar seleção (com atributos e conexões internas) |
+| `Ctrl+0` | Ajustar diagrama inteiro à tela (*Fit to screen*) |
+| `Ctrl+Z` / `Ctrl+Y` | Desfazer / Refazer |
+| `Ctrl+S` / `Ctrl+O` | Salvar `.nexoer.json` / Abrir arquivo |
+| `Ctrl+A` / `Delete` | Selecionar tudo / Remover seleção |
+| `Setas` / `Shift+Setas` | Mover nós na grade (`20 px`) ou ajuste fino (`5 px`) |
+| `Espaço` + arraste / botão do meio | Mover a tela (no celular: 1 dedo no fundo ou pinça) |
+| `?` | Abrir guia rápido de atalhos e notação Heuser |
 
 ## Arquitetura
 
-O código segue Clean / Hexagonal enxuta com fluxo unidirecional por comandos. Todo o domínio EER fica em `src/core/`, sem depender de React nem do navegador. Os detalhes estão em [docs/arquitetura.md](docs/arquitetura.md).
+O projeto usa **Clean / Hexagonal enxuta com Fluxo Unidirecional por Comandos**. Todo o domínio EER em `src/core/` é TypeScript puro, sem depender de React nem do navegador. Os detalhes completos estão em [docs/arquitetura.md](docs/arquitetura.md).
 
 ## Como rodar localmente
 
@@ -35,14 +71,23 @@ npm run dev
 Outros comandos:
 
 ```bash
-npm run typecheck   # Checa tipos TypeScript
-npm test            # Roda os testes unitários (Vitest)
-npm run build       # Gera os arquivos de produção em dist/
+npm run typecheck   # Checagem estrita de tipos TypeScript
+npm test            # Suíte de testes Vitest
+npm run build       # Typecheck + bundle de produção em dist/
+npm run icons       # Regenera ícones PNG/maskable e card Open Graph (zero deps)
 ```
 
-## Contribuindo
+## Próximos passos pós-1.0.0
 
-Veja as orientações de branch, testes e estilo em [CONTRIBUTING.md](CONTRIBUTING.md).
+- **1.x:** Notação clássica de Peter Chen (elipses) alternável sobre o mesmo modelo semântico; importação de `.brM3` do brModelo; modo exercício/gabarito para professores.
+- **2.0.0:** Modelo Lógico Relacional com derivação passo a passo explicada (Conceitual → Lógico).
+- **3.0.0:** Modelo Físico e geração de DDL SQL (PostgreSQL, MySQL, SQLite).
+
+## Contribuindo e segurança
+
+- Guia de contribuição: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Política de privacidade e segurança: [SECURITY.md](SECURITY.md)
+- Histórico de versões: [CHANGELOG.md](CHANGELOG.md)
 
 ## Licença
 

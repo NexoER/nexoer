@@ -29,6 +29,11 @@ npm test
 npm run build
 ```
 
-## Versionamento
+## Versionamento e checklist de release
 
 O projeto segue **SemVer (`major.minor.patch`)**. Mudanças visíveis para quem usa ou desenvolve entram no [CHANGELOG.md](CHANGELOG.md).
+
+Ao subir a versão do projeto:
+1. Atualize `"version"` em `package.json` e `package-lock.json`.
+2. Atualize o selo de versão em `src/ui/App.tsx` e `CACHE_NAME` em `public/sw.js` (o teste em `src/app/pwa.test.ts` valida essa sincronia automaticamente).
+3. Se alterar a marca visual, regenere os ícones PNG e o card Open Graph rodando `npm run icons`.
