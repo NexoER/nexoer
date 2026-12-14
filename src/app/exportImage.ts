@@ -7,7 +7,7 @@ import {
 import { triggerBlobDownload } from './fileIo.ts';
 
 export const MAX_CANVAS_SIDE = 8192;
-export const MAX_CANVAS_AREA = 33_554_432; // 32 MP
+export const MAX_CANVAS_AREA = 16_777_216; // 16 MP (limite seguro para WebKit Safari iOS/iPadOS e desktop)
 
 export interface RasterDimensions {
   readonly width: number;
@@ -17,7 +17,7 @@ export interface RasterDimensions {
 
 /**
  * Calcula dimensões seguras de rasterização PNG limitadas por lado máximo (8192px)
- * e área máxima (32 MP) para evitar falhas silenciosas de memória no navegador.
+ * e área máxima (16 MP) para evitar falhas silenciosas de memória no Safari iOS/iPadOS e desktop.
  */
 export function computeRasterDimensions(
   svgWidth: number,

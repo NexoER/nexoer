@@ -47,16 +47,16 @@
   padding: 2px 8px;
   border-radius: 999px;
   background-color: var(--color-entity-soft);
-  color: var(--color-entity);
+  color: var(--color-entity-text);
   border: 1px solid var(--border-subtle);
 }
 
 .diagramNameInput {
   min-width: 150px;
-  max-width: 240px;
+  max-width: 260px;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid transparent;
+  border: 1px solid var(--border-subtle);
   background-color: transparent;
   color: var(--text-primary);
   font-size: 0.9rem;
@@ -65,7 +65,7 @@
 
 .diagramNameInput:hover,
 .diagramNameInput:focus {
-  border-color: var(--border-subtle);
+  border-color: var(--border-control);
   background-color: var(--bg-canvas);
 }
 
@@ -122,7 +122,7 @@
 .topbarButtonPrimary {
   background-color: var(--color-entity-soft);
   border-color: var(--color-entity);
-  color: var(--color-entity);
+  color: var(--color-entity-text);
   font-weight: 600;
 }
 
@@ -281,7 +281,7 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-entity);
   background-color: var(--color-entity-soft);
-  color: var(--color-entity);
+  color: var(--color-entity-text);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -326,5 +326,17 @@
 
   .autosaveStatus {
     display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .toastRegion {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+  }
+
+  .toast {
+    max-width: 100%;
   }
 }

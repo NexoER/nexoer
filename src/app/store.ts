@@ -292,8 +292,18 @@ export function useAppSession(): AppSessionState {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    writeStoredTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemThemeChange = (event: MediaQueryListEvent) => {
+      if (readStoredTheme() !== null) return;
+      setTheme(event.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener?.('change', handleSystemThemeChange);
+    return () => mq.removeEventListener?.('change', handleSystemThemeChange);
+  }, []);
 
   const flushDiagramNow = useCallback((targetDiagram: ConceptualDiagram): boolean => {
     if (saveTimerRef.current !== null) {
@@ -490,6 +500,8 @@ export function useAppSession(): AppSessionState {
   }, []);
 
   const loadDiagram = useCallback((nextDiagram: ConceptualDiagram) => {
+    conflictPausedRef.current = false;
+    setExternalConflict(null);
     hasDirtyChangeRef.current = true;
     const nextHistory = pushHistory(historyRef.current, nextDiagram);
     historyRef.current = nextHistory;
@@ -499,6 +511,8 @@ export function useAppSession(): AppSessionState {
   }, []);
 
   const resetToEmptyDiagram = useCallback(() => {
+    conflictPausedRef.current = false;
+    setExternalConflict(null);
     hasDirtyChangeRef.current = true;
     const nextHistory = pushHistory(historyRef.current, createEmptyDiagram());
     historyRef.current = nextHistory;
@@ -508,7 +522,11 @@ export function useAppSession(): AppSessionState {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+    setTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      writeStoredTheme(next);
+      return next;
+    });
   }, []);
 
   const dismissStorageWarning = useCallback(() => {

@@ -72,6 +72,7 @@ interface PanState {
   readonly lastClientX: number;
   readonly lastClientY: number;
   readonly moved: boolean;
+  readonly clearSelectionOnTap?: boolean;
 }
 
 interface MarqueeState {
@@ -147,6 +148,8 @@ export function HeuserCanvas({
   const dragNodeRef = useRef<DragNodeState | null>(null);
   const marqueeStateRef = useRef<MarqueeState | null>(null);
   const panStateRef = useRef<PanState | null>(null);
+  const touchPointsRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
   dragNodeRef.current = dragNode;
   marqueeStateRef.current = marqueeState;
   panStateRef.current = panState;
@@ -313,19 +316,51 @@ export function HeuserCanvas({
 
   const visualSelectedKeySet = marqueePreviewKeySet ?? selectedKeySet;
 
-  const startPan = (pointerId: number, clientX: number, clientY: number) => {
+  const startPan = (
+    pointerId: number,
+    clientX: number,
+    clientY: number,
+    clearSelectionOnTap = false,
+  ) => {
     svgRef.current?.setPointerCapture(pointerId);
     setPanState({
       pointerId,
       lastClientX: clientX,
       lastClientY: clientY,
       moved: false,
+      clearSelectionOnTap,
     });
+  };
+
+  const beginPinchIfReady = () => {
+    if (touchPointsRef.current.size < 2) return false;
+    const pts = Array.from(touchPointsRef.current.values());
+    const a = pts[0]!;
+    const b = pts[1]!;
+    pinchRef.current = {
+      dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+    };
+    setDragNode(null);
+    setMarqueeState(null);
+    setPanState(null);
+    return true;
   };
 
   const handleSvgPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement) {
       document.activeElement.blur();
+    }
+
+    if (event.pointerType === 'touch') {
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      svgRef.current?.setPointerCapture(event.pointerId);
+      if (beginPinchIfReady()) return;
+    }
+
+    if (dragNodeRef.current || panStateRef.current || marqueeStateRef.current) {
+      return;
     }
 
     if (event.button === 1) {
@@ -337,9 +372,9 @@ export function HeuserCanvas({
 
     if (event.button !== 0) return;
 
-    if (isPanArmed) {
+    if (isPanArmed || (event.pointerType === 'touch' && !connectMode)) {
       event.preventDefault();
-      startPan(event.pointerId, event.clientX, event.clientY);
+      startPan(event.pointerId, event.clientX, event.clientY, event.pointerType === 'touch');
       return;
     }
 
@@ -364,6 +399,16 @@ export function HeuserCanvas({
   ) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+
+    if (event.pointerType === 'touch') {
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      svgRef.current?.setPointerCapture(event.pointerId);
+      if (beginPinchIfReady()) return;
+    }
+
+    if (dragNodeRef.current || panStateRef.current || marqueeStateRef.current) {
+      return;
+    }
 
     if (event.pointerType === 'mouse') {
       // Evita foco de teclado residual no <g> após clique de mouse para que Espaço+arraste funcione imediatamente
@@ -415,6 +460,35 @@ export function HeuserCanvas({
   };
 
   const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === 'touch' && touchPointsRef.current.has(event.pointerId)) {
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchPointsRef.current.size >= 2 && pinchRef.current) {
+        const pts = Array.from(touchPointsRef.current.values());
+        const a = pts[0]!;
+        const b = pts[1]!;
+        const dist = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+        const midX = (a.x + b.x) / 2;
+        const midY = (a.y + b.y) / 2;
+        const prev = pinchRef.current;
+
+        const panDx = midX - prev.midX;
+        const panDy = midY - prev.midY;
+        if (Math.abs(panDx) > 0.5 || Math.abs(panDy) > 0.5) {
+          onPanBy(panDx, panDy);
+        }
+
+        const ratio = dist / prev.dist;
+        const zoomDelta = viewport.zoom * (ratio - 1);
+        if (Math.abs(zoomDelta) > 0.008 && svgRef.current) {
+          const rect = svgRef.current.getBoundingClientRect();
+          onZoomAt(zoomDelta, midX - rect.left, midY - rect.top);
+        }
+
+        pinchRef.current = { dist, midX, midY };
+        return;
+      }
+    }
+
     if (dragNode && event.pointerId === dragNode.pointerId) {
       const dist = Math.hypot(
         event.clientX - dragNode.startClientX,
@@ -469,6 +543,13 @@ export function HeuserCanvas({
   };
 
   const handlePointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === 'touch') {
+      touchPointsRef.current.delete(event.pointerId);
+      if (touchPointsRef.current.size < 2) {
+        pinchRef.current = null;
+      }
+    }
+
     if (svgRef.current?.hasPointerCapture(event.pointerId)) {
       svgRef.current.releasePointerCapture(event.pointerId);
     }
@@ -506,11 +587,20 @@ export function HeuserCanvas({
     }
 
     if (panState && event.pointerId === panState.pointerId) {
+      if (!panState.moved && panState.clearSelectionOnTap) {
+        onSelect(null);
+      }
       setPanState(null);
     }
   };
 
   const handlePointerCancel = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === 'touch') {
+      touchPointsRef.current.delete(event.pointerId);
+      if (touchPointsRef.current.size < 2) {
+        pinchRef.current = null;
+      }
+    }
     if (svgRef.current?.hasPointerCapture(event.pointerId)) {
       svgRef.current.releasePointerCapture(event.pointerId);
     }
@@ -695,6 +785,8 @@ export function HeuserCanvas({
     <div ref={containerRef} className={`${styles.canvasWrapper} dot-grid-bg`}>
       <svg
         ref={svgRef}
+        tabIndex={-1}
+        data-nexoer-canvas="true"
         className={svgClassName}
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handlePointerMove}

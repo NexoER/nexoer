@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_NAME_LENGTH,
   MAX_NOTES_LENGTH,
+  MAX_ROLE_LENGTH,
   countAlignableRoots,
   formatCardinality,
   getAttributesOf,
@@ -109,6 +111,7 @@ export function QuickEditBar({
   onUpdateSpecialization,
   onUpdateCanvasNote,
 }: QuickEditBarProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
   const selectedCount = selectedItems.length;
   const alignableCount = useMemo(
     () => (selectedCount > 1 ? countAlignableRoots(diagram, selectedItems) : 0),
@@ -171,6 +174,7 @@ export function QuickEditBar({
 
   return (
     <aside
+      ref={panelRef}
       id="nexoer-inspector-panel"
       hidden={hidden}
       className={styles.panel}
@@ -230,7 +234,7 @@ export function QuickEditBar({
                     className={styles.neutralBtn}
                     onClick={() => onAlignSelected('center-x')}
                     title="Centralizar horizontalmente"
-                    aria-label="Centralizar horizontalmente"
+                    aria-label="Centro H — centralizar horizontalmente"
                   >
                     Centro H
                   </button>
@@ -255,7 +259,7 @@ export function QuickEditBar({
                     className={styles.neutralBtn}
                     onClick={() => onAlignSelected('center-y')}
                     title="Centralizar verticalmente"
-                    aria-label="Centralizar verticalmente"
+                    aria-label="Centro V — centralizar verticalmente"
                   >
                     Centro V
                   </button>
@@ -285,7 +289,7 @@ export function QuickEditBar({
                     type="button"
                     className={styles.neutralBtn}
                     onClick={() => onDistributeSelected('horizontal')}
-                    aria-label="Distribuir horizontalmente"
+                    aria-label="Horizontal — distribuir horizontalmente"
                   >
                     Horizontal
                   </button>
@@ -293,7 +297,7 @@ export function QuickEditBar({
                     type="button"
                     className={styles.neutralBtn}
                     onClick={() => onDistributeSelected('vertical')}
-                    aria-label="Distribuir verticalmente"
+                    aria-label="Vertical — distribuir verticalmente"
                   >
                     Vertical
                   </button>
@@ -338,6 +342,7 @@ export function QuickEditBar({
                 key={selectedEntity.id}
                 className={styles.input}
                 data-primary-editor="true"
+                maxLength={MAX_NAME_LENGTH}
                 resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
                 value={selectedEntity.name}
                 onCommit={(name) => onUpdateEntity(selectedEntity.id, { name })}
@@ -450,6 +455,7 @@ export function QuickEditBar({
                 key={selectedAttribute.id}
                 className={styles.input}
                 data-primary-editor="true"
+                maxLength={MAX_NAME_LENGTH}
                 resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
                 value={selectedAttribute.name}
                 onCommit={(name) => onUpdateAttribute(selectedAttribute.id, { name })}
@@ -567,6 +573,7 @@ export function QuickEditBar({
                 key={selectedRelationship.id}
                 className={styles.input}
                 data-primary-editor="true"
+                maxLength={MAX_NAME_LENGTH}
                 resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
                 value={selectedRelationship.name}
                 onCommit={(name) => onUpdateRelationship(selectedRelationship.id, { name })}
@@ -647,6 +654,7 @@ export function QuickEditBar({
                       <span className={styles.label}>Papel (opcional)</span>
                       <DraftTextInput
                         className={styles.input}
+                        maxLength={MAX_ROLE_LENGTH}
                         resetKey={`${conn.id}:${diagram.updatedAt}`}
                         allowEmpty
                         placeholder="ex.: gestor"
@@ -832,6 +840,19 @@ export function QuickEditBar({
             </label>
           </>
         )}
+
+        {selection && selection.kind !== 'specialization' && onDuplicateSelected && (
+          <div className={styles.multiSelectActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onDuplicateSelected}
+              title="Duplicar elemento selecionado (Ctrl+D)"
+            >
+              Duplicar (Ctrl+D)
+            </button>
+          </div>
+        )}
       </section>
 
       <section className={styles.section}>
@@ -854,8 +875,10 @@ export function QuickEditBar({
         )}
       </section>
 
-      <section className={styles.section} aria-live="polite">
-        <h2 className={styles.heading}>Validador didático ({issues.length})</h2>
+      <section className={styles.section}>
+        <h2 className={styles.heading} aria-live="polite" aria-atomic="true">
+          Validador didático ({issues.length})
+        </h2>
         {issues.length === 0 ? (
           <span className={styles.okBadge}>Nenhum problema encontrado</span>
         ) : (
@@ -885,6 +908,7 @@ export function QuickEditBar({
                     onClick={() => {
                       if (selectable) {
                         onSelectNode({ kind: targetKind, id: issue.targetId });
+                        panelRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                       }
                     }}
                   >
