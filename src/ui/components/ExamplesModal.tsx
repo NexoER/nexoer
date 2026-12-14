@@ -18,20 +18,25 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     closeBtnRef.current?.focus();
+  }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleWindowKeyDown);
     return () => window.removeEventListener('keydown', handleWindowKeyDown);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -52,10 +57,14 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
       if (focusable.length === 0) return;
       const first = focusable[0]!;
       const last = focusable[focusable.length - 1]!;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      const active = document.activeElement as HTMLElement | null;
+      const isInsideFocusable = active !== null && focusable.includes(active);
+      if (event.shiftKey) {
+        if (!isInsideFocusable || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!isInsideFocusable || active === last) {
         event.preventDefault();
         first.focus();
       }

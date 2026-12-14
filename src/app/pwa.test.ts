@@ -18,5 +18,13 @@ describe('pwa', () => {
     expect(
       canRegisterServiceWorker({ isProd: true, protocol: 'https:', hasServiceWorker: false }),
     ).toBe(false);
+    expect(
+      canRegisterServiceWorker({
+        isProd: true,
+        protocol: 'http:',
+        hasServiceWorker: true,
+        isSecureContext: false,
+      }),
+    ).toBe(false);
   });
 });

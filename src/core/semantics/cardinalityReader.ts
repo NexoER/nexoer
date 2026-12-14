@@ -29,7 +29,7 @@ export function describeCardinality(cardinality: Cardinality): string {
     case '1,1':
       return '1 única ocorrência';
     case '0,n':
-      return 'várias ocorrências';
+      return 'nenhuma ou várias ocorrências';
     case '1,n':
       return '1 ou mais ocorrências';
     default:
@@ -40,6 +40,12 @@ export function describeCardinality(cardinality: Cardinality): string {
 function formatParticipantLabel(resolved: ResolvedConnection): string {
   const role = resolved.connection.role?.trim();
   return role ? `${resolved.entity.name} (como ${role})` : resolved.entity.name;
+}
+
+function formatPortugueseList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  if (items.length === 2) return `${items[0]} e ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
 }
 
 function formatBinarySentence(
@@ -55,7 +61,7 @@ function formatBinarySentence(
     case '1,1':
       return `Cada ocorrência de ${subjectLabel} está associada, obrigatoriamente, a 1 única ocorrência de ${targetLabel} em "${relName}".`;
     case '0,n':
-      return `Cada ocorrência de ${subjectLabel} pode estar associada a várias ocorrências de ${targetLabel} (ou a nenhuma) em "${relName}".`;
+      return `Cada ocorrência de ${subjectLabel} pode estar associada a várias ocorrências (ou a nenhuma) de ${targetLabel} em "${relName}".`;
     case '1,n':
       return `Cada ocorrência de ${subjectLabel} está associada, obrigatoriamente, a 1 ou mais ocorrências de ${targetLabel} em "${relName}".`;
     default:
@@ -76,7 +82,7 @@ function formatNarySentence(
     case '1,1':
       return `Para cada combinação de ${others}, "${relName}" associa, obrigatoriamente, 1 única ocorrência de ${targetLabel}.`;
     case '0,n':
-      return `Para cada combinação de ${others}, "${relName}" pode associar várias ocorrências de ${targetLabel} (ou nenhuma).`;
+      return `Para cada combinação de ${others}, "${relName}" pode associar várias ocorrências (ou nenhuma) de ${targetLabel}.`;
     case '1,n':
       return `Para cada combinação de ${others}, "${relName}" associa, obrigatoriamente, 1 ou mais ocorrências de ${targetLabel}.`;
     default:
@@ -128,10 +134,11 @@ export function readRelationshipCardinalities(
   }
 
   const sentences = resolved.map((target, index) => {
-    const others = resolved
-      .filter((_, otherIndex) => otherIndex !== index)
-      .map(formatParticipantLabel)
-      .join(' e ');
+    const others = formatPortugueseList(
+      resolved
+        .filter((_, otherIndex) => otherIndex !== index)
+        .map(formatParticipantLabel),
+    );
     const targetLabel = formatParticipantLabel(target);
     return formatNarySentence(others, relationship.name, target.connection.cardinality, targetLabel);
   });

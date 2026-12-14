@@ -335,6 +335,7 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Nome da entidade</span>
               <DraftTextInput
+                key={selectedEntity.id}
                 className={styles.input}
                 data-primary-editor="true"
                 resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
@@ -446,6 +447,7 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Nome do atributo</span>
               <DraftTextInput
+                key={selectedAttribute.id}
                 className={styles.input}
                 data-primary-editor="true"
                 resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
@@ -562,6 +564,7 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Nome do relacionamento</span>
               <DraftTextInput
+                key={selectedRelationship.id}
                 className={styles.input}
                 data-primary-editor="true"
                 resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
@@ -720,6 +723,7 @@ export function QuickEditBar({
             <label className={styles.checkboxRow}>
               <input
                 type="checkbox"
+                data-primary-editor="true"
                 checked={selectedSpecialization.total}
                 onChange={(e) =>
                   onUpdateSpecialization(selectedSpecialization.id, { total: e.target.checked })
@@ -793,6 +797,7 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Texto da nota</span>
               <DraftTextarea
+                key={selectedNote.id}
                 className={styles.textarea}
                 data-primary-editor="true"
                 rows={5}

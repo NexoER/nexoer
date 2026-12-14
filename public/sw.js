@@ -12,11 +12,62 @@ const CORE_ASSETS = [
   './icons/icon-512.png',
 ];
 
+function isCacheableResponse(response, allowHtml) {
+  if (!response || response.status !== 200 || response.type !== 'basic' || response.redirected) {
+    return false;
+  }
+  const cacheControl = response.headers.get('cache-control') || '';
+  if (/\bno-store\b/i.test(cacheControl)) {
+    return false;
+  }
+  if (!allowHtml) {
+    const contentType = response.headers.get('content-type') || '';
+    if (/^\s*text\/html\b/i.test(contentType)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isCacheableStaticAsset(pathname) {
+  if (pathname.endsWith('/sw.js')) return false;
+  return /\.(?:js|css|svg|png|webmanifest|woff2?)$/i.test(pathname);
+}
+
+/**
+ * Extrai assets relativos `./assets/...` referenciados pelo `index.html` recém-cacheado
+ * para garantir funcionamento offline já na primeira visita após o `install`.
+ */
+function extractHashedAssetsFromHtml(html) {
+  const assets = new Set();
+  const regex = /(?:src|href)=["'](\.\/assets\/[^"'\s]+)["']/gi;
+  let match = regex.exec(html);
+  while (match !== null) {
+    assets.add(match[1]);
+    match = regex.exec(html);
+  }
+  return Array.from(assets);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then(async (cache) => {
+        await cache.addAll(CORE_ASSETS);
+        try {
+          const indexResp = await cache.match('./index.html');
+          if (indexResp) {
+            const html = await indexResp.text();
+            const hashedAssets = extractHashedAssetsFromHtml(html);
+            if (hashedAssets.length > 0) {
+              await cache.addAll(hashedAssets);
+            }
+          }
+        } catch {
+          // Segue mesmo se algum asset com hash não puder ser pré-cacheado agora
+        }
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -36,48 +87,62 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function isCacheableStaticAsset(pathname) {
-  return /\.(?:js|css|svg|png|webmanifest|woff2?)$/i.test(pathname);
-}
-
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (url.origin !== self.location.origin) return;
   if (!url.href.startsWith(self.registration.scope)) return;
+  if (url.pathname.endsWith('/sw.js')) return;
+
+  const isNavigate = request.mode === 'navigate';
+  const isManifest = url.pathname.endsWith('/manifest.webmanifest');
 
   // Navegação e manifest: Network-First para sempre receber novas versões no GitHub Pages
-  if (request.mode === 'navigate' || url.pathname.endsWith('/manifest.webmanifest')) {
+  if (isNavigate || isManifest) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok && response.type === 'basic') {
+          if (isCacheableResponse(response, isNavigate)) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            event.waitUntil(
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put(request, clone))
+                .catch(() => {}),
+            );
           }
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
+          const cached = await caches.match(request, { cacheName: CACHE_NAME });
           if (cached) return cached;
-          const fallback = await caches.match('./index.html');
-          return fallback ?? new Response('Offline', { status: 503, statusText: 'Offline' });
+          if (isNavigate) {
+            const fallback = await caches.match('./index.html', { cacheName: CACHE_NAME });
+            if (fallback) return fallback;
+          }
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
         }),
     );
     return;
   }
 
-  // Assets estáticos com hash (JS/CSS/ícones): Cache-First com gravação sob demanda
+  // Assets estáticos com hash (JS/CSS/ícones): Cache-First restrito ao cache próprio
   if (isCacheableStaticAsset(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cached) => {
+      caches.match(request, { cacheName: CACHE_NAME }).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((response) => {
-          if (response.ok && response.type === 'basic') {
+          if (isCacheableResponse(response, false)) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            event.waitUntil(
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put(request, clone))
+                .catch(() => {}),
+            );
           }
           return response;
         });

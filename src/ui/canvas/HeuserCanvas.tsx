@@ -206,6 +206,7 @@ export function HeuserCanvas({
 
       if (event.code !== 'Space') return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (isSpacePanBlockedTarget(event.target)) return;
       event.preventDefault();
       if (!event.repeat) {
@@ -818,6 +819,11 @@ export function HeuserCanvas({
                 onPointerDown={(e) =>
                   handleNodePointerDown(e, 'specialization', spec.id, spec.position)
                 }
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'specialization', id: spec.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'specialization', spec.id)}
               >
                 {spec.total ? (

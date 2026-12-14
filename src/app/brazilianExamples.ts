@@ -230,10 +230,19 @@ function createIndustriaPcp(): ConceptualDiagram {
   d = connectEntityToRelationship(d, { id: 'c_ex_op', relationshipId: 'r_exec', entityId: 'e_op', cardinality: { min: '0', max: 'n' } }, FIXED_NOW);
   d = connectEntityToRelationship(d, { id: 'c_ex_maq', relationshipId: 'r_exec', entityId: 'e_maq', cardinality: { min: '1', max: 'n' } }, FIXED_NOW);
 
-  d = addRelationship(d, { id: 'r_aponta', name: 'Opera_Turno', position: { x: 1120, y: 400 } }, FIXED_NOW);
+  d = addRelationship(
+    d,
+    {
+      id: 'r_aponta',
+      name: 'Opera',
+      position: { x: 1120, y: 400 },
+      notes: 'Registra a alocação de cada Operador em cada Máquina e o total acumulado de horas operadas pelo par.',
+    },
+    FIXED_NOW,
+  );
   d = connectEntityToRelationship(d, { id: 'c_ap_maq', relationshipId: 'r_aponta', entityId: 'e_maq', cardinality: { min: '0', max: 'n' } }, FIXED_NOW);
   d = connectEntityToRelationship(d, { id: 'c_ap_oper', relationshipId: 'r_aponta', entityId: 'e_oper', cardinality: { min: '0', max: 'n' } }, FIXED_NOW);
-  d = addAttribute(d, { id: 'a_ap_hrs', ownerId: 'r_aponta', ownerKind: 'relationship', name: 'horas_apontadas', position: { x: 1200, y: 400 } }, FIXED_NOW);
+  d = addAttribute(d, { id: 'a_ap_hrs', ownerId: 'r_aponta', ownerKind: 'relationship', name: 'horas_acumuladas', position: { x: 1200, y: 400 } }, FIXED_NOW);
 
   d = addCanvasNote(
     d,
@@ -347,7 +356,7 @@ function createClinicaUbs(): ConceptualDiagram {
   return arrangeAll(d);
 }
 
-function createCondominioManutencao(): ConceptualDiagram {
+function createCondominioResidencial(): ConceptualDiagram {
   let d = createEmptyDiagram('Condomínio Residencial — Entidade Fraca', {
     id: 'ex_condominio_fraca',
     now: FIXED_NOW,
@@ -421,9 +430,9 @@ function createCondominioManutencao(): ConceptualDiagram {
     d,
     {
       id: 'n_cond',
-      text: 'Minimundo (Condomínio Residencial):\nUm Bloco possui 1 ou mais Apartamentos. Como o número do apartamento só é único dentro do bloco, Apartamento é Entidade Fraca com chave parcial (◉) ligada por relacionamento identificador duplo.',
+      text: 'Minimundo (Condomínio Residencial):\nUm Bloco possui 1 ou mais Apartamentos. Como o número do apartamento só é único dentro do bloco, Apartamento é Entidade Fraca com chave parcial (◉) ligada por relacionamento identificador duplo. Cada Morador reside em exatamente 1 Apartamento, e um Apartamento pode estar vago ou abrigar vários Moradores (0,n).',
       position: { x: 400, y: 460 },
-      width: 340,
+      width: 360,
     },
     FIXED_NOW,
   );
@@ -527,7 +536,7 @@ function createCooperativaAgro(): ConceptualDiagram {
       id: 'r_entrega',
       name: 'Entrega_Safra',
       position: { x: 640, y: 240 },
-      notes: 'Relacionamento ternário: registra qual Cooperado entregou qual Grão em qual Silo.',
+      notes: 'Relacionamento ternário na safra vigente: registra o consolidado de qual Cooperado entregou qual Grão em qual Silo (peso líquido e umidade média).',
     },
     FIXED_NOW,
   );
@@ -535,13 +544,13 @@ function createCooperativaAgro(): ConceptualDiagram {
   d = connectEntityToRelationship(d, { id: 'c_ent_gr', relationshipId: 'r_entrega', entityId: 'e_grao', cardinality: { min: '0', max: 'n' } }, FIXED_NOW);
   d = connectEntityToRelationship(d, { id: 'c_ent_sl', relationshipId: 'r_entrega', entityId: 'e_silo', cardinality: { min: '0', max: 'n' } }, FIXED_NOW);
   d = addAttribute(d, { id: 'a_ent_peso', ownerId: 'r_entrega', ownerKind: 'relationship', name: 'peso_liquido_ton', position: { x: 640, y: 140 } }, FIXED_NOW);
-  d = addAttribute(d, { id: 'a_ent_safra', ownerId: 'r_entrega', ownerKind: 'relationship', name: 'safra_ano', position: { x: 652, y: 164 } }, FIXED_NOW);
+  d = addAttribute(d, { id: 'a_ent_umid', ownerId: 'r_entrega', ownerKind: 'relationship', name: 'umidade_percentual', position: { x: 652, y: 164 } }, FIXED_NOW);
 
   d = addCanvasNote(
     d,
     {
       id: 'n_agro',
-      text: 'Minimundo (Cooperativa Agroindustrial):\nTodo Cooperado é obrigatoriamente PF ou PJ — especialização (t,e). Na colheita, registra-se num relacionamento ternário qual Cooperado entregou qual Grão em qual Silo, com peso líquido e safra.',
+      text: 'Minimundo (Cooperativa Agroindustrial):\nTodo Cooperado é obrigatoriamente PF ou PJ — especialização (t,e). Na safra vigente, registra-se num relacionamento ternário qual Cooperado entregou qual Grão em qual Silo, com peso líquido e umidade média.',
       position: { x: 960, y: 460 },
       width: 320,
     },
@@ -580,13 +589,13 @@ export const BRAZILIAN_EXAMPLES: readonly DidacticExample[] = [
     create: createClinicaUbs,
   },
   {
-    id: 'condominio-manutencao',
+    id: 'condominio-residencial',
     title: 'Condomínio Residencial',
     sector: 'Serviços',
     level: 'Intermediário',
     concepts: ['Entidade Fraca', 'Chave Parcial (◉)', 'Relacionamento Identificador'],
     summary: 'Bloco e Apartamento (entidade fraca dependente do bloco com chave parcial) mais moradores residentes.',
-    create: createCondominioManutencao,
+    create: createCondominioResidencial,
   },
   {
     id: 'cooperativa-agro',

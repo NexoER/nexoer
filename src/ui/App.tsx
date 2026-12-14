@@ -170,6 +170,9 @@ export function App() {
   const loadRequestIdRef = useRef(0);
   const isExportingRef = useRef(false);
   const pendingMenuFocusRef = useRef<'first' | 'last' | null>(null);
+  const fitRafRef = useRef<number | null>(null);
+  const selectedItemsRef = useRef(selectedItems);
+  selectedItemsRef.current = selectedItems;
 
   const isDark = theme === 'dark';
   const issueCount = useMemo(() => validateDiagram(diagram).length, [diagram]);
@@ -246,6 +249,9 @@ export function App() {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      if (fitRafRef.current !== null) {
+        window.cancelAnimationFrame(fitRafRef.current);
+      }
     };
   }, []);
 
@@ -276,12 +282,18 @@ export function App() {
 
   const applyLoadedDiagram = useCallback(
     (next: ConceptualDiagram, feedbackMessage: string) => {
+      const expectedRequestId = loadRequestIdRef.current;
       loadDiagram(next);
       resetConnectState();
       setOpenMenu(null);
       setFileError(null);
       showToast(feedbackMessage, true);
-      window.requestAnimationFrame(() => {
+      if (fitRafRef.current !== null) {
+        window.cancelAnimationFrame(fitRafRef.current);
+      }
+      fitRafRef.current = window.requestAnimationFrame(() => {
+        fitRafRef.current = null;
+        if (loadRequestIdRef.current !== expectedRequestId) return;
         fitDiagramToScreen(next);
       });
     },
@@ -445,19 +457,14 @@ export function App() {
   }, [clearSelection, dispatch, selectedItems]);
 
   const handleDuplicateSelected = useCallback(() => {
-    if (selectedItems.length === 0) return;
-    const preview = duplicateNodes(getLatestDiagram(), selectedItems);
-    if (preview.createdRefs.length === 0) return;
-    let createdRefs: readonly Selection[] = [];
-    dispatch((current) => {
-      const result = duplicateNodes(current, selectedItems);
-      createdRefs = result.createdRefs;
-      return result.diagram;
-    });
-    if (createdRefs.length > 0) {
-      setSelectedItems(createdRefs);
-    }
-  }, [dispatch, getLatestDiagram, selectedItems, setSelectedItems]);
+    const currentSelection = selectedItemsRef.current;
+    if (currentSelection.length === 0) return;
+    const result = duplicateNodes(getLatestDiagram(), currentSelection);
+    if (result.createdRefs.length === 0) return;
+    dispatch(() => result.diagram);
+    selectedItemsRef.current = result.createdRefs;
+    setSelectedItems(result.createdRefs);
+  }, [dispatch, getLatestDiagram, setSelectedItems]);
 
   const handleEditNode = useCallback(
     (target: Selection) => {
@@ -467,14 +474,22 @@ export function App() {
         const editor = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
           '#nexoer-inspector-panel [data-primary-editor="true"]',
         );
-        if (editor) {
-          editor.focus();
+        if (!editor) return;
+        editor.focus();
+        if (editor instanceof HTMLTextAreaElement || editor.type === 'text') {
           editor.select();
         }
       });
     },
     [setSelection],
   );
+
+  const handleCloseExamplesModal = useCallback(() => {
+    setIsExamplesOpen(false);
+    window.requestAnimationFrame(() => {
+      fileMenuButtonRef.current?.focus();
+    });
+  }, []);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -560,7 +575,7 @@ export function App() {
         return;
       }
 
-      if (mod && !event.altKey && (key === '0' || event.code === 'Digit0' || event.code === 'Numpad0')) {
+      if (mod && !event.altKey && !event.shiftKey && (key === '0' || event.code === 'Digit0')) {
         event.preventDefault();
         fitDiagramToScreen();
         return;
@@ -645,15 +660,20 @@ export function App() {
   };
 
   const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
-    if (isExamplesOpen || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
+    if (isExamplesOpen) return;
     dragDepthRef.current += 1;
     setIsDraggingFile(true);
   };
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (isExamplesOpen || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
+    if (isExamplesOpen) {
+      event.dataTransfer.dropEffect = 'none';
+      return;
+    }
     event.dataTransfer.dropEffect = 'copy';
   };
 
@@ -672,10 +692,11 @@ export function App() {
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    if (isExamplesOpen || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     dragDepthRef.current = 0;
     setIsDraggingFile(false);
+    if (isExamplesOpen) return;
     commitActiveInputIfNeeded();
     const files = Array.from(event.dataTransfer.files);
     void handleOpenFileList(files);
@@ -1385,12 +1406,7 @@ export function App() {
 
       <ExamplesModal
         open={isExamplesOpen}
-        onClose={() => {
-          setIsExamplesOpen(false);
-          window.requestAnimationFrame(() => {
-            fileMenuButtonRef.current?.focus();
-          });
-        }}
+        onClose={handleCloseExamplesModal}
         onSelectExample={(nextDiagram, title) => {
           loadRequestIdRef.current += 1;
           commitActiveInputIfNeeded();

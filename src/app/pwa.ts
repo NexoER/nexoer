@@ -2,15 +2,18 @@ export interface ServiceWorkerEnvironment {
   readonly isProd: boolean;
   readonly protocol: string;
   readonly hasServiceWorker: boolean;
+  readonly isSecureContext?: boolean;
 }
 
 /**
  * Decide se o Service Worker offline deve ser registrado: apenas em produção
- * (evitando interferir no HMR do Vite em desenvolvimento) e em protocolos HTTP/HTTPS.
+ * (evitando interferir no HMR do Vite em desenvolvimento), em contexto seguro
+ * e em protocolos HTTP/HTTPS.
  */
 export function canRegisterServiceWorker(env: ServiceWorkerEnvironment): boolean {
   if (!env.isProd) return false;
   if (!env.hasServiceWorker) return false;
+  if (env.isSecureContext === false) return false;
   return env.protocol === 'https:' || env.protocol === 'http:';
 }
 
@@ -25,6 +28,7 @@ export function registerOfflineServiceWorker(): void {
     isProd: Boolean(import.meta.env?.PROD),
     protocol: window.location.protocol,
     hasServiceWorker: 'serviceWorker' in navigator,
+    isSecureContext: window.isSecureContext,
   });
   if (!allowed) return;
 

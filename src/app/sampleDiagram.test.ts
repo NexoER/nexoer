@@ -16,7 +16,7 @@ describe('createStarterDiagram', () => {
     const readings = readDiagramCardinalities(diagram);
     expect(readings).toHaveLength(1);
     expect(readings[0]?.sentences).toEqual([
-      'Cada ocorrência de Cliente pode estar associada a várias ocorrências de Pedido (ou a nenhuma) em "Realiza".',
+      'Cada ocorrência de Cliente pode estar associada a várias ocorrências (ou a nenhuma) de Pedido em "Realiza".',
       'Cada ocorrência de Pedido está associada, obrigatoriamente, a 1 única ocorrência de Cliente em "Realiza".',
     ]);
 
