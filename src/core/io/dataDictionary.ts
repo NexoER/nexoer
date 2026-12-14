@@ -40,32 +40,33 @@ function escapeMarkdownSingleLine(value: string): string {
     .replace(/([\[\]`*_~!])/g, '\\$1');
 }
 
-function escapeMarkdownListText(value: string): string {
-  return value
+function escapeMarkdownBlockLine(line: string): string {
+  const escaped = line
+    .trimStart()
     .replace(/\\/g, '\\\\')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/([\[\]`*_~!])/g, '\\$1')
-    .replace(/\r\n?|\n/g, '<br>');
+    .replace(/\|/g, '\\|')
+    .replace(/([\[\]`*_~!])/g, '\\$1');
+  return escaped
+    .replace(/^(#{1,6}(?:\s|$)|[-+=]+)/, '\\$1')
+    .replace(/^(\d+)([.)]\s)/, '$1\\$2');
+}
+
+function escapeMarkdownListText(value: string): string {
+  return value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(escapeMarkdownBlockLine)
+    .join('<br>');
 }
 
 function escapeMarkdownParagraph(value: string): string {
   return value
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((line) => {
-      const escaped = line
-        .replace(/\\/g, '\\\\')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/\|/g, '\\|')
-        .replace(/([\[\]`*_~!])/g, '\\$1');
-      return escaped
-        .replace(/^(\s*)(#{1,6}(?:\s|$)|[-+=]+)/, '$1\\$2')
-        .replace(/^(\s*\d+)([.)]\s)/, '$1\\$2');
-    })
+    .map(escapeMarkdownBlockLine)
     .join('\n');
 }
 

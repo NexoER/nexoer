@@ -581,7 +581,7 @@ export function HeuserCanvas({
     .join(' ');
 
   const renderEntityBox = (item: EntitySceneItem) => {
-    const { entity, pos, width, height, left, top, isEncapsulated } = item;
+    const { entity, displayName, pos, width, height, left, top, isEncapsulated } = item;
     const isSelected = visualSelectedKeySet.has(selectionKey({ kind: 'entity', id: entity.id }));
     const isConnectSource =
       connectMode && connectSource?.kind === 'entity' && connectSource.id === entity.id;
@@ -636,7 +636,7 @@ export function HeuserCanvas({
           width={width}
           height={height}
           rx={6}
-          fill={isEncapsulated ? 'var(--color-entity-soft)' : 'var(--bg-surface)'}
+          fill={isEncapsulated ? 'var(--node-fill-associative)' : 'var(--bg-surface)'}
           stroke="var(--color-entity)"
           strokeWidth={2.5}
           strokeDasharray={entity.kind === 'associative' && !isEncapsulated ? '7 4' : undefined}
@@ -662,8 +662,9 @@ export function HeuserCanvas({
           fontSize={isEncapsulated ? '12.5' : '15'}
           fontWeight="600"
         >
-          {entity.name}
+          {displayName}
         </text>
+        {displayName !== entity.name && <title>{entity.name}</title>}
         {entity.kind === 'associative' && !isEncapsulated && (
           <text
             x={pos.x}
@@ -765,7 +766,7 @@ export function HeuserCanvas({
                 )}
                 <polygon
                   points={bodyPoints}
-                  fill="var(--color-warning-soft)"
+                  fill="var(--node-fill-note)"
                   stroke="var(--color-warning)"
                   strokeWidth={1.75}
                 />
@@ -810,6 +811,7 @@ export function HeuserCanvas({
               parentName,
               pos: specPos,
               parentAnchor,
+              parentLineEnd,
               topApex,
               normalX,
               normalY,
@@ -847,16 +849,16 @@ export function HeuserCanvas({
                     <line
                       x1={parentAnchor.x + normalX * SPEC_TOTAL_LINE_OFFSET}
                       y1={parentAnchor.y + normalY * SPEC_TOTAL_LINE_OFFSET}
-                      x2={specPos.x + normalX * SPEC_TOTAL_LINE_OFFSET}
-                      y2={specPos.y + normalY * SPEC_TOTAL_LINE_OFFSET}
+                      x2={parentLineEnd.x + normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y2={parentLineEnd.y + normalY * SPEC_TOTAL_LINE_OFFSET}
                       stroke="var(--color-specialization)"
                       strokeWidth={SPEC_TOTAL_LINE_STROKE_WIDTH}
                     />
                     <line
                       x1={parentAnchor.x - normalX * SPEC_TOTAL_LINE_OFFSET}
                       y1={parentAnchor.y - normalY * SPEC_TOTAL_LINE_OFFSET}
-                      x2={specPos.x - normalX * SPEC_TOTAL_LINE_OFFSET}
-                      y2={specPos.y - normalY * SPEC_TOTAL_LINE_OFFSET}
+                      x2={parentLineEnd.x - normalX * SPEC_TOTAL_LINE_OFFSET}
+                      y2={parentLineEnd.y - normalY * SPEC_TOTAL_LINE_OFFSET}
                       stroke="var(--color-specialization)"
                       strokeWidth={SPEC_TOTAL_LINE_STROKE_WIDTH}
                     />
@@ -895,7 +897,7 @@ export function HeuserCanvas({
 
                 <polygon
                   points={trianglePoints}
-                  fill="var(--color-specialization-soft)"
+                  fill="var(--node-fill-specialization)"
                   stroke="var(--color-specialization)"
                   strokeWidth={2.5}
                 />
@@ -1025,7 +1027,7 @@ export function HeuserCanvas({
 
           {/* 5. Relacionamentos (Losangos) */}
           {scene.relationships.map((relItem) => {
-            const { relationship: rel, pos, width: relWidth, outerPoints, innerPoints } = relItem;
+            const { relationship: rel, displayName, pos, width: relWidth, outerPoints, innerPoints } = relItem;
             const isSelected = visualSelectedKeySet.has(
               selectionKey({ kind: 'relationship', id: rel.id }),
             );
@@ -1082,7 +1084,7 @@ export function HeuserCanvas({
                 )}
                 <polygon
                   points={outerPoints}
-                  fill="var(--color-relationship-soft)"
+                  fill="var(--node-fill-relationship)"
                   stroke="var(--color-relationship)"
                   strokeWidth={2.5}
                 />
@@ -1103,8 +1105,9 @@ export function HeuserCanvas({
                   fontSize="14"
                   fontWeight="600"
                 >
-                  {rel.name}
+                  {displayName}
                 </text>
+                {displayName !== rel.name && <title>{rel.name}</title>}
               </g>
             );
           })}

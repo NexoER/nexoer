@@ -257,4 +257,20 @@ describe('buildDiagramScene', () => {
     const relAttr = assocScene.attributes.find((a) => a.attribute.id === 'a_rel')!;
     expect(relAttr.anchor.y).toBe(assocBox.top);
   });
+
+  it('protege wrapCanvasNoteLines contra maxLines<=0, preserva emojis compostos e trunca displayName longo', () => {
+    expect(wrapCanvasNoteLines('Linha 1\nLinha 2', 20, 0)).toHaveLength(1);
+    const wrappedFlags = wrapCanvasNoteLines('🇧🇷'.repeat(12), 12, 4);
+    // Nenhuma linha deve conter half-flag solto
+    for (const line of wrappedFlags) {
+      expect(line.length % 4).toBe(0);
+    }
+
+    let longDiag = createEmptyDiagram('NomesLongos');
+    const longName = 'DepartamentoDeEngenhariaDeSoftwareCorporativoInternacional';
+    longDiag = addEntity(longDiag, { id: 'e_long', name: longName, position: { x: 200, y: 200 } });
+    const scene = buildDiagramScene(longDiag);
+    expect(scene.standaloneEntities[0]!.displayName.endsWith('…')).toBe(true);
+    expect(scene.standaloneEntities[0]!.entity.name).toBe(longName);
+  });
 });

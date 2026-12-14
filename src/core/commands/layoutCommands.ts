@@ -303,14 +303,12 @@ export function autoArrangeAttributes(
   ownerId: string,
   now?: string,
 ): ConceptualDiagram {
-  const directAttrs = getAttributesOf(diagram, ownerId, ownerKind);
-  if (directAttrs.length === 0) return diagram;
-
   const scene = buildDiagramScene(diagram);
   let ownerPos: Position;
   let ownerWidth: number;
   let ownerHeight: number;
   let linkedRelId: string | undefined;
+  let directAttrs = [...getAttributesOf(diagram, ownerId, ownerKind)];
 
   if (ownerKind === 'entity') {
     const box = [...scene.linkedAssociativeEntities, ...scene.standaloneEntities].find(
@@ -322,6 +320,9 @@ export function autoArrangeAttributes(
     ownerHeight = box.height;
     linkedRelId =
       box.entity.kind === 'associative' ? box.entity.associatedRelationshipId : undefined;
+    if (linkedRelId) {
+      directAttrs = [...directAttrs, ...getAttributesOf(diagram, linkedRelId, 'relationship')];
+    }
   } else {
     const relBox = scene.relationships.find((item) => item.relationship.id === ownerId);
     if (!relBox) return diagram;
@@ -331,7 +332,15 @@ export function autoArrangeAttributes(
     ownerPos = relBox.pos;
     ownerWidth = encapsulatingAssoc ? encapsulatingAssoc.width : relBox.width;
     ownerHeight = encapsulatingAssoc ? encapsulatingAssoc.height : relBox.height;
+    if (encapsulatingAssoc) {
+      directAttrs = [
+        ...getAttributesOf(diagram, encapsulatingAssoc.entity.id, 'entity'),
+        ...directAttrs,
+      ];
+    }
   }
+
+  if (directAttrs.length === 0) return diagram;
 
   // Verifica se o corredor superior ou inferior já está ocupado por ligações/especializações
   let topBusy = 0;

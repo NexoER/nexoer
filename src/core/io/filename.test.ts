@@ -48,5 +48,11 @@ describe('toSafeFilename', () => {
     const bidiRes = toSafeFilename(bidiName);
     expect(bidiRes).not.toContain('\u202E');
     expect(bidiRes.endsWith('.nexoer.json')).toBe(true);
+
+    // Zero-width, sufixo .md/-dicionario.md e COM0/LPT¹ reservados do Windows
+    expect(toSafeFilename('\u200B\uFEFF')).toBe('diagrama.nexoer.json');
+    expect(toSafeFilename('Loja-dicionario.md', '-dicionario.md')).toBe('Loja-dicionario.md');
+    expect(toSafeFilename('COM0')).toBe('diagrama-COM0.nexoer.json');
+    expect(toSafeFilename('LPT¹')).toBe('diagrama-LPT¹.nexoer.json');
   });
 });

@@ -44,8 +44,10 @@ interface ResolvedPalette {
   readonly badgeOpacity: string;
 }
 
-const FONT_SANS = "Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-const FONT_MONO = "'JetBrains Mono', Consolas, 'Courier New', monospace";
+const FONT_SANS =
+  "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const FONT_MONO =
+  "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace";
 
 const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
   light: {
@@ -74,10 +76,10 @@ const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
     entityStroke: '#60A5FA',
     entitySoft: '#172554',
     relationshipStroke: '#2DD4BF',
-    relationshipSoft: '#134E4A',
+    relationshipSoft: '#13383A',
     specializationStroke: '#A78BFA',
-    specializationSoft: '#2E1065',
-    noteFill: '#1E293B',
+    specializationSoft: '#271A45',
+    noteFill: '#332711',
     noteStroke: '#FBBF24',
     noteTag: '#FBBF24',
     noteDashed: false,
@@ -163,8 +165,11 @@ function renderEntitySvg(item: EntitySceneItem, palette: ResolvedPalette): strin
   }
 
   parts.push(
-    `<text x="${fmt(pos.x)}" y="${fmt(isEncapsulated ? top + 16 : pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="${isEncapsulated ? '12.5' : '15'}" font-weight="600">${escapeXml(entity.name)}</text>`,
+    `<text x="${fmt(pos.x)}" y="${fmt(isEncapsulated ? top + 16 : pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="${isEncapsulated ? '12.5' : '15'}" font-weight="600">${escapeXml(item.displayName)}</text>`,
   );
+  if (item.displayName !== entity.name) {
+    parts.push(`<title>${escapeXml(entity.name)}</title>`);
+  }
 
   if (entity.kind === 'associative' && !isEncapsulated) {
     parts.push(
@@ -216,8 +221,8 @@ export function renderDiagramToSvgString(
       const dx = spec.normalX * SPEC_TOTAL_LINE_OFFSET;
       const dy = spec.normalY * SPEC_TOTAL_LINE_OFFSET;
       specParts.push(
-        `<line x1="${fmt(spec.parentAnchor.x + dx)}" y1="${fmt(spec.parentAnchor.y + dy)}" x2="${fmt(spec.pos.x + dx)}" y2="${fmt(spec.pos.y + dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
-        `<line x1="${fmt(spec.parentAnchor.x - dx)}" y1="${fmt(spec.parentAnchor.y - dy)}" x2="${fmt(spec.pos.x - dx)}" y2="${fmt(spec.pos.y - dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
+        `<line x1="${fmt(spec.parentAnchor.x + dx)}" y1="${fmt(spec.parentAnchor.y + dy)}" x2="${fmt(spec.parentLineEnd.x + dx)}" y2="${fmt(spec.parentLineEnd.y + dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
+        `<line x1="${fmt(spec.parentAnchor.x - dx)}" y1="${fmt(spec.parentAnchor.y - dy)}" x2="${fmt(spec.parentLineEnd.x - dx)}" y2="${fmt(spec.parentLineEnd.y - dy)}" stroke="${palette.specializationStroke}" stroke-width="${SPEC_TOTAL_LINE_STROKE_WIDTH}" />`,
       );
     } else {
       specParts.push(
@@ -291,7 +296,7 @@ export function renderDiagramToSvgString(
 
   // 5. Relacionamentos (Losangos)
   for (const relItem of scene.relationships) {
-    const { relationship: rel, pos, outerPoints, innerPoints } = relItem;
+    const { relationship: rel, displayName, pos, outerPoints, innerPoints } = relItem;
     const relParts: string[] = [
       `<polygon points="${outerPoints}" fill="${palette.relationshipSoft}" stroke="${palette.relationshipStroke}" stroke-width="2.5" />`,
     ];
@@ -303,8 +308,11 @@ export function renderDiagramToSvgString(
     }
 
     relParts.push(
-      `<text x="${fmt(pos.x)}" y="${fmt(pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="14" font-weight="600">${escapeXml(rel.name)}</text>`,
+      `<text x="${fmt(pos.x)}" y="${fmt(pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="14" font-weight="600">${escapeXml(displayName)}</text>`,
     );
+    if (displayName !== rel.name) {
+      relParts.push(`<title>${escapeXml(rel.name)}</title>`);
+    }
 
     chunks.push(`<g>${relParts.join('')}</g>`);
   }
@@ -315,15 +323,16 @@ export function renderDiagramToSvgString(
   }
 
   // 7. Badges de cardinalidade e papéis acima dos nós
+  const badgeStrokeAttr = theme === 'bw' ? ' stroke="#000000" stroke-width="1"' : '';
   for (const conn of scene.connections) {
     const badgeParts: string[] = [
-      `<rect x="${fmt(conn.labelPos.x - 22)}" y="${fmt(conn.labelPos.y - 10)}" width="44" height="18" rx="4" fill="${palette.badgeBg}" fill-opacity="${palette.badgeOpacity}" />`,
+      `<rect x="${fmt(conn.labelPos.x - 22)}" y="${fmt(conn.labelPos.y - 10)}" width="44" height="18" rx="4" fill="${palette.badgeBg}" fill-opacity="${palette.badgeOpacity}"${badgeStrokeAttr} />`,
       `<text x="${fmt(conn.labelPos.x)}" y="${fmt(conn.labelPos.y + 3)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_MONO}" font-size="12" font-weight="600">${escapeXml(conn.cardText)}</text>`,
     ];
 
     if (conn.role && conn.roleBadgeWidth !== undefined) {
       badgeParts.push(
-        `<rect x="${fmt(conn.labelPos.x - conn.roleBadgeWidth / 2)}" y="${fmt(conn.labelPos.y + 9)}" width="${fmt(conn.roleBadgeWidth)}" height="15" rx="3" fill="${palette.badgeBg}" fill-opacity="${palette.badgeOpacity}" />`,
+        `<rect x="${fmt(conn.labelPos.x - conn.roleBadgeWidth / 2)}" y="${fmt(conn.labelPos.y + 9)}" width="${fmt(conn.roleBadgeWidth)}" height="15" rx="3" fill="${palette.badgeBg}" fill-opacity="${palette.badgeOpacity}"${badgeStrokeAttr} />`,
         `<text x="${fmt(conn.labelPos.x)}" y="${fmt(conn.labelPos.y + 20)}" text-anchor="middle" fill="${palette.textSecondary}" font-family="${FONT_SANS}" font-size="11" font-style="italic">${escapeXml(conn.role)}</text>`,
       );
     }
