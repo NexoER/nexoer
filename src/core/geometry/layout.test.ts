@@ -26,6 +26,8 @@ describe('geometry layout', () => {
     expect(snapToGrid(29)).toBe(20);
     expect(snapToGrid(31)).toBe(40);
     expect(snapPosition({ x: 52, y: -11 })).toEqual({ x: 60, y: -20 });
+    expect(snapToGrid(Number.NaN)).toBe(0);
+    expect(snapToGrid(42, Number.POSITIVE_INFINITY)).toBe(42);
     expect(GRID_SIZE).toBe(20);
   });
 

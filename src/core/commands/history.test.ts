@@ -63,5 +63,8 @@ describe('history', () => {
 
     expect(history.past).toEqual(['v1', 'v2']);
     expect(history.present).toBe('v3');
+
+    const nanLimit = createHistory('v0', Number.NaN);
+    expect(nanLimit.limit).toBe(100);
   });
 });
