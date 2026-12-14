@@ -48,10 +48,12 @@ const ANCHOR_OPTIONS: readonly { readonly value: AnchorSide; readonly label: str
 
 export interface QuickEditBarProps {
   readonly diagram: ConceptualDiagram;
+  readonly hidden?: boolean;
   readonly selection: Selection | null;
   readonly selectedItems: readonly Selection[];
   readonly onSelectNode: (selection: Selection) => void;
   readonly onClearSelection: () => void;
+  readonly onDuplicateSelected?: () => void;
   readonly onDeleteSelected: () => void;
   readonly onAlignSelected: (axis: AlignmentAxis) => void;
   readonly onDistributeSelected: (axis: DistributionAxis) => void;
@@ -86,10 +88,12 @@ function isSelectableKind(kind: ValidationTargetKind): kind is Exclude<Selection
 
 export function QuickEditBar({
   diagram,
+  hidden = false,
   selection,
   selectedItems,
   onSelectNode,
   onClearSelection,
+  onDuplicateSelected,
   onDeleteSelected,
   onAlignSelected,
   onDistributeSelected,
@@ -166,7 +170,12 @@ export function QuickEditBar({
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
 
   return (
-    <aside className={styles.panel} aria-label="Inspetor e validação didática">
+    <aside
+      id="nexoer-inspector-panel"
+      hidden={hidden}
+      className={styles.panel}
+      aria-label="Inspetor e validação didática"
+    >
       <section className={styles.section}>
         <h2 className={styles.heading}>Propriedades</h2>
 
@@ -293,6 +302,16 @@ export function QuickEditBar({
             )}
 
             <div className={styles.multiSelectActions}>
+              {onDuplicateSelected && (
+                <button
+                  type="button"
+                  className={styles.neutralBtn}
+                  onClick={onDuplicateSelected}
+                  title="Duplicar elementos selecionados (Ctrl+D)"
+                >
+                  Duplicar
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.smallBtn}
@@ -316,7 +335,9 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Nome da entidade</span>
               <DraftTextInput
+                key={selectedEntity.id}
                 className={styles.input}
+                data-primary-editor="true"
                 resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
                 value={selectedEntity.name}
                 onCommit={(name) => onUpdateEntity(selectedEntity.id, { name })}
@@ -426,7 +447,9 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Nome do atributo</span>
               <DraftTextInput
+                key={selectedAttribute.id}
                 className={styles.input}
+                data-primary-editor="true"
                 resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
                 value={selectedAttribute.name}
                 onCommit={(name) => onUpdateAttribute(selectedAttribute.id, { name })}
@@ -541,7 +564,9 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Nome do relacionamento</span>
               <DraftTextInput
+                key={selectedRelationship.id}
                 className={styles.input}
+                data-primary-editor="true"
                 resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
                 value={selectedRelationship.name}
                 onCommit={(name) => onUpdateRelationship(selectedRelationship.id, { name })}
@@ -698,6 +723,7 @@ export function QuickEditBar({
             <label className={styles.checkboxRow}>
               <input
                 type="checkbox"
+                data-primary-editor="true"
                 checked={selectedSpecialization.total}
                 onChange={(e) =>
                   onUpdateSpecialization(selectedSpecialization.id, { total: e.target.checked })
@@ -771,7 +797,9 @@ export function QuickEditBar({
             <label className={styles.field}>
               <span className={styles.label}>Texto da nota</span>
               <DraftTextarea
+                key={selectedNote.id}
                 className={styles.textarea}
+                data-primary-editor="true"
                 rows={5}
                 maxLength={MAX_NOTES_LENGTH}
                 allowEmpty={false}

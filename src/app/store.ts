@@ -11,6 +11,7 @@ import {
   undoHistory,
   type ConceptualDiagram,
   type HistoryState,
+  type SceneBounds,
 } from '../core/index.ts';
 import { createStarterDiagram } from './sampleDiagram.ts';
 import {
@@ -122,6 +123,46 @@ export function zoomViewportAt(
     panX: anchorX - worldX * nextZoom,
     panY: anchorY - worldY * nextZoom,
     zoom: nextZoom,
+  };
+}
+
+const FIT_TO_SCREEN_MAX_ZOOM = 1.25;
+
+/**
+ * Calcula um `Viewport` que enquadra toda a área útil `bounds` dentro do
+ * contêiner `(containerWidth × containerHeight)` com respiro `padding`.
+ */
+export function computeFitToScreenViewport(
+  bounds: SceneBounds,
+  containerWidth: number,
+  containerHeight: number,
+  padding = 48,
+): Viewport {
+  if (
+    bounds.isEmpty ||
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(containerHeight) ||
+    containerWidth <= 0 ||
+    containerHeight <= 0 ||
+    bounds.width <= 0 ||
+    bounds.height <= 0
+  ) {
+    return DEFAULT_VIEWPORT;
+  }
+
+  const safePadding = Math.max(0, Number.isFinite(padding) ? padding : 48);
+  const availWidth = Math.max(40, containerWidth - safePadding * 2);
+  const availHeight = Math.max(40, containerHeight - safePadding * 2);
+  const rawZoom = Math.min(availWidth / bounds.width, availHeight / bounds.height, FIT_TO_SCREEN_MAX_ZOOM);
+  const zoom = clampZoom(Number(rawZoom.toFixed(3)));
+
+  const centerWorldX = bounds.minX + bounds.width / 2;
+  const centerWorldY = bounds.minY + bounds.height / 2;
+
+  return {
+    panX: Math.round(containerWidth / 2 - centerWorldX * zoom),
+    panY: Math.round(containerHeight / 2 - centerWorldY * zoom),
+    zoom,
   };
 }
 

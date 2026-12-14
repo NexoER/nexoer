@@ -85,3 +85,22 @@
   background-color: var(--color-warning-soft);
   color: var(--text-primary);
 }
+
+@media (forced-colors: active) {
+  .selectionRing,
+  .connectSourceRing,
+  .marqueeBox {
+    stroke: Highlight !important;
+  }
+
+  .marqueeBox {
+    fill: none !important;
+  }
+
+  .cardinalityBadgeBg {
+    fill: Canvas !important;
+    fill-opacity: 1 !important;
+    stroke: CanvasText !important;
+    stroke-width: 1px;
+  }
+}

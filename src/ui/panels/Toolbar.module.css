@@ -63,12 +63,28 @@
   color: var(--color-error-text);
 }
 
-.zoomLabel {
+.zoomBtn {
   min-width: 48px;
-  text-align: center;
+  justify-content: center;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-secondary);
+}
+
+@media (max-width: 1380px) {
+  .toolbar {
+    padding: 5px 10px;
+    gap: 4px;
+  }
+
+  .btn {
+    padding: 4px 7px;
+    font-size: 0.78rem;
+  }
+
+  .separator {
+    margin: 0 2px;
+  }
 }
 
 @media (max-width: 1200px) {

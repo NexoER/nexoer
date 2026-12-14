@@ -19,27 +19,75 @@ interface ResolvedConnection {
 }
 
 /**
- * Converte um par (min, max) em descrição natural em português.
+ * Converte um par (min, max) em descrição natural em português (padrão Heuser).
  */
 export function describeCardinality(cardinality: Cardinality): string {
   const key = `${cardinality.min},${cardinality.max}`;
   switch (key) {
     case '0,1':
-      return 'zero ou um';
+      return 'no máximo 1 ocorrência';
     case '1,1':
-      return 'exatamente um';
+      return '1 única ocorrência';
     case '0,n':
-      return 'zero ou vários';
+      return 'nenhuma ou várias ocorrências';
     case '1,n':
-      return 'um ou vários';
+      return '1 ou mais ocorrências';
     default:
-      return `${cardinality.min} a ${cardinality.max}`;
+      return `${cardinality.min} a ${cardinality.max} ocorrências`;
   }
 }
 
 function formatParticipantLabel(resolved: ResolvedConnection): string {
   const role = resolved.connection.role?.trim();
   return role ? `${resolved.entity.name} (como ${role})` : resolved.entity.name;
+}
+
+function formatPortugueseList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  if (items.length === 2) return `${items[0]} e ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+}
+
+function formatBinarySentence(
+  subjectLabel: string,
+  relName: string,
+  targetCardinality: Cardinality,
+  targetLabel: string,
+): string {
+  const key = `${targetCardinality.min},${targetCardinality.max}`;
+  switch (key) {
+    case '0,1':
+      return `Cada ocorrência de ${subjectLabel} pode estar associada a no máximo 1 ocorrência de ${targetLabel} em "${relName}".`;
+    case '1,1':
+      return `Cada ocorrência de ${subjectLabel} está associada, obrigatoriamente, a 1 única ocorrência de ${targetLabel} em "${relName}".`;
+    case '0,n':
+      return `Cada ocorrência de ${subjectLabel} pode estar associada a várias ocorrências (ou a nenhuma) de ${targetLabel} em "${relName}".`;
+    case '1,n':
+      return `Cada ocorrência de ${subjectLabel} está associada, obrigatoriamente, a 1 ou mais ocorrências de ${targetLabel} em "${relName}".`;
+    default:
+      return `Cada ocorrência de ${subjectLabel} associa-se a ${describeCardinality(targetCardinality)} de ${targetLabel} em "${relName}".`;
+  }
+}
+
+function formatNarySentence(
+  others: string,
+  relName: string,
+  targetCardinality: Cardinality,
+  targetLabel: string,
+): string {
+  const key = `${targetCardinality.min},${targetCardinality.max}`;
+  switch (key) {
+    case '0,1':
+      return `Para cada combinação de ${others}, "${relName}" pode associar no máximo 1 ocorrência de ${targetLabel}.`;
+    case '1,1':
+      return `Para cada combinação de ${others}, "${relName}" associa, obrigatoriamente, 1 única ocorrência de ${targetLabel}.`;
+    case '0,n':
+      return `Para cada combinação de ${others}, "${relName}" pode associar várias ocorrências (ou nenhuma) de ${targetLabel}.`;
+    case '1,n':
+      return `Para cada combinação de ${others}, "${relName}" associa, obrigatoriamente, 1 ou mais ocorrências de ${targetLabel}.`;
+    default:
+      return `Para cada combinação de ${others}, "${relName}" associa ${describeCardinality(targetCardinality)} de ${targetLabel}.`;
+  }
 }
 
 /**
@@ -79,19 +127,20 @@ export function readRelationshipCardinalities(
       relationshipId: relationship.id,
       relationshipName: relationship.name,
       sentences: [
-        `Cada ${labelFirst} participa de "${relationship.name}" com ${describeCardinality(second.connection.cardinality)} ${labelSecond}.`,
-        `Cada ${labelSecond} participa de "${relationship.name}" com ${describeCardinality(first.connection.cardinality)} ${labelFirst}.`,
+        formatBinarySentence(labelFirst, relationship.name, second.connection.cardinality, labelSecond),
+        formatBinarySentence(labelSecond, relationship.name, first.connection.cardinality, labelFirst),
       ],
     };
   }
 
   const sentences = resolved.map((target, index) => {
-    const others = resolved
-      .filter((_, otherIndex) => otherIndex !== index)
-      .map(formatParticipantLabel)
-      .join(' e ');
+    const others = formatPortugueseList(
+      resolved
+        .filter((_, otherIndex) => otherIndex !== index)
+        .map(formatParticipantLabel),
+    );
     const targetLabel = formatParticipantLabel(target);
-    return `Para cada combinação de ${others}, "${relationship.name}" associa ${describeCardinality(target.connection.cardinality)} ${targetLabel}.`;
+    return formatNarySentence(others, relationship.name, target.connection.cardinality, targetLabel);
   });
 
   return {

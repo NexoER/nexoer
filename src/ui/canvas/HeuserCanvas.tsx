@@ -5,6 +5,7 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
 } from 'react';
 import {
   ATTRIBUTE_RADIUS,
@@ -42,9 +43,11 @@ export interface HeuserCanvasProps {
   readonly connectMode: boolean;
   readonly connectSource: Selection | null;
   readonly connectWarning?: string | null;
+  readonly containerRef?: RefObject<HTMLDivElement | null>;
   readonly onSelect: (selection: Selection | null) => void;
   readonly onSelectMany: (items: readonly Selection[], additive: boolean) => void;
   readonly onToggleSelect: (selection: Selection) => void;
+  readonly onEditNode?: (target: Selection) => void;
   readonly onTranslateNodes: (targets: readonly Selection[], dx: number, dy: number) => void;
   readonly onPanBy: (dx: number, dy: number) => void;
   readonly onZoomAt: (delta: number, anchorX: number, anchorY: number) => void;
@@ -121,9 +124,11 @@ export function HeuserCanvas({
   connectMode,
   connectSource,
   connectWarning,
+  containerRef,
   onSelect,
   onSelectMany,
   onToggleSelect,
+  onEditNode,
   onTranslateNodes,
   onPanBy,
   onZoomAt,
@@ -201,6 +206,7 @@ export function HeuserCanvas({
 
       if (event.code !== 'Space') return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (isSpacePanBlockedTarget(event.target)) return;
       event.preventDefault();
       if (!event.repeat) {
@@ -518,6 +524,12 @@ export function HeuserCanvas({
     kind: SelectionKind,
     id: string,
   ) => {
+    if (event.key === 'F2' && !connectMode && !isPanArmed) {
+      event.preventDefault();
+      onEditNode?.({ kind, id });
+      return;
+    }
+
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (connectMode) {
@@ -528,6 +540,13 @@ export function HeuserCanvas({
         }
       } else if (event.shiftKey) {
         onToggleSelect({ kind, id });
+      } else if (
+        event.key === 'Enter' &&
+        !isPanArmed &&
+        selectedItems.length === 1 &&
+        selectedKeySet.has(selectionKey({ kind, id }))
+      ) {
+        onEditNode?.({ kind, id });
       } else {
         onSelect({ kind, id });
       }
@@ -582,6 +601,11 @@ export function HeuserCanvas({
         aria-pressed={isSelected}
         aria-label={`Entidade ${entity.name}, tipo ${ENTITY_KIND_LABELS[entity.kind]}`}
         onPointerDown={(e) => handleNodePointerDown(e, 'entity', entity.id, pos)}
+        onDoubleClick={(e) => {
+          if (connectMode || isPanArmed) return;
+          e.stopPropagation();
+          onEditNode?.({ kind: 'entity', id: entity.id });
+        }}
         onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id)}
       >
         {isSelected && (
@@ -591,6 +615,7 @@ export function HeuserCanvas({
             width={width + 12}
             height={height + 12}
             rx={9}
+            fill="none"
             className={styles.selectionRing}
           />
         )}
@@ -601,6 +626,7 @@ export function HeuserCanvas({
             width={width + 14}
             height={height + 14}
             rx={10}
+            fill="none"
             className={styles.connectSourceRing}
           />
         )}
@@ -665,7 +691,7 @@ export function HeuserCanvas({
       : null;
 
   return (
-    <div className={`${styles.canvasWrapper} dot-grid-bg`}>
+    <div ref={containerRef} className={`${styles.canvasWrapper} dot-grid-bg`}>
       <svg
         ref={svgRef}
         className={svgClassName}
@@ -683,6 +709,18 @@ export function HeuserCanvas({
         role="region"
         aria-label={`Canvas do diagrama ${diagram.name}`}
       >
+        <defs>
+          <pattern
+            id="nexoer-dot-grid"
+            width={GRID_SIZE}
+            height={GRID_SIZE}
+            patternUnits="userSpaceOnUse"
+            patternTransform={`translate(${viewport.panX - (GRID_SIZE / 2) * viewport.zoom}, ${viewport.panY - (GRID_SIZE / 2) * viewport.zoom}) scale(${viewport.zoom})`}
+          >
+            <circle cx={GRID_SIZE / 2} cy={GRID_SIZE / 2} r={1.25} fill="var(--dot-grid)" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#nexoer-dot-grid)" pointerEvents="none" />
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
           {/* 0. Blocos de nota livres do canvas */}
           {scene.notes.map((noteItem) => {
@@ -707,6 +745,11 @@ export function HeuserCanvas({
                 aria-pressed={isSelected}
                 aria-label={`Nota: ${noteAriaText}`}
                 onPointerDown={(e) => handleNodePointerDown(e, 'note', note.id, pos)}
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'note', id: note.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'note', note.id)}
               >
                 {isSelected && (
@@ -716,6 +759,7 @@ export function HeuserCanvas({
                     width={width + 12}
                     height={height + 12}
                     rx={6}
+                    fill="none"
                     className={styles.selectionRing}
                   />
                 )}
@@ -791,6 +835,11 @@ export function HeuserCanvas({
                 onPointerDown={(e) =>
                   handleNodePointerDown(e, 'specialization', spec.id, spec.position)
                 }
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'specialization', id: spec.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'specialization', spec.id)}
               >
                 {spec.total ? (
@@ -912,6 +961,11 @@ export function HeuserCanvas({
                 aria-pressed={isSelected}
                 aria-label={buildAttributeAriaLabel(attr)}
                 onPointerDown={(e) => handleNodePointerDown(e, 'attribute', attr.id, attr.position)}
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'attribute', id: attr.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
               >
                 <polyline
@@ -995,6 +1049,11 @@ export function HeuserCanvas({
                 aria-pressed={isSelected}
                 aria-label={`Relacionamento ${rel.name}${rel.identifying ? ', identificador' : ''}`}
                 onPointerDown={(e) => handleNodePointerDown(e, 'relationship', rel.id, rel.position)}
+                onDoubleClick={(e) => {
+                  if (connectMode || isPanArmed) return;
+                  e.stopPropagation();
+                  onEditNode?.({ kind: 'relationship', id: rel.id });
+                }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'relationship', rel.id)}
               >
                 {isSelected && (
@@ -1005,6 +1064,7 @@ export function HeuserCanvas({
                       relWidth + 12,
                       RELATIONSHIP_HEIGHT + 10,
                     )}
+                    fill="none"
                     className={styles.selectionRing}
                   />
                 )}
@@ -1016,6 +1076,7 @@ export function HeuserCanvas({
                       relWidth + 14,
                       RELATIONSHIP_HEIGHT + 12,
                     )}
+                    fill="none"
                     className={styles.connectSourceRing}
                   />
                 )}
@@ -1127,8 +1188,8 @@ export function HeuserCanvas({
                 : 'Clique em uma Entidade para concluir a ligação · Ao concluir volta ao seletor (Shift mantém ativo) · Esc sai'
               : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou Esc sai'
             : panMode
-              ? 'Modo mover tela ativo: arraste com o botão esquerdo para deslocar o canvas · Clique em Mover tela ou Esc para voltar ao seletor'
-              : 'Arraste no fundo para selecionar área · Shift+clique adiciona/remove · Scroll pressionado ou Espaço + arraste move a tela · Scroll aplica zoom'}
+              ? 'Modo mover tela: arraste com o botão esquerdo · Clique em Mover tela ou Esc para voltar ao seletor'
+              : 'Duplo clique ou F2 edita · Arraste no fundo para selecionar área · Roda dá zoom · Espaço/meio move a tela'}
       </div>
     </div>
   );

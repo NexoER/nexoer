@@ -1,9 +1,11 @@
+import { getNextUniqueName } from '../geometry/layout.ts';
 import {
   DEFAULT_CANVAS_NOTE_WIDTH,
   MAX_CANVAS_NOTE_WIDTH,
   MAX_NOTES_LENGTH,
   MIN_CANVAS_NOTE_WIDTH,
   createId,
+  getAttributesOf,
   getCanvasNotes,
   type AnchorSide,
   type AttributeOwnerKind,
@@ -1270,4 +1272,252 @@ export function removeNodes(
   }
 
   return next;
+}
+
+export interface DuplicateNodesResult {
+  readonly diagram: ConceptualDiagram;
+  readonly createdRefs: readonly DiagramNodeRef[];
+}
+
+/**
+ * Duplica nós selecionados (entidades + seus atributos, relacionamentos + conexões internas,
+ * pares associativos, especializações com pai duplicado, notas ou atributos isolados) em um
+ * único passo atômico de histórico Undo.
+ */
+export function duplicateNodes(
+  diagram: ConceptualDiagram,
+  targets: readonly DiagramNodeRef[],
+  offset: { readonly dx: number; readonly dy: number } = { dx: 40, dy: 40 },
+  now?: string,
+): DuplicateNodesResult {
+  if (targets.length === 0) {
+    return { diagram, createdRefs: [] };
+  }
+
+  const dx = Number.isFinite(offset.dx) ? offset.dx : 40;
+  const dy = Number.isFinite(offset.dy) ? offset.dy : 40;
+
+  const selectedEntityIds = new Set<string>();
+  const selectedRelIds = new Set<string>();
+  const selectedSpecIds = new Set<string>();
+  const selectedNoteIds = new Set<string>();
+  const selectedAttrIds = new Set<string>();
+
+  for (const target of targets) {
+    switch (target.kind) {
+      case 'entity':
+        if (diagram.entities.some((e) => e.id === target.id)) selectedEntityIds.add(target.id);
+        break;
+      case 'relationship':
+        if (diagram.relationships.some((r) => r.id === target.id)) selectedRelIds.add(target.id);
+        break;
+      case 'specialization':
+        if (diagram.specializations.some((s) => s.id === target.id)) selectedSpecIds.add(target.id);
+        break;
+      case 'note':
+        if (getCanvasNotes(diagram).some((n) => n.id === target.id)) selectedNoteIds.add(target.id);
+        break;
+      case 'attribute':
+        if (diagram.attributes.some((a) => a.id === target.id)) selectedAttrIds.add(target.id);
+        break;
+    }
+  }
+
+  // Mantém pares associativos íntegros (entidade associativa <-> relacionamento encapsulado)
+  for (const entity of diagram.entities) {
+    if (entity.kind !== 'associative' || !entity.associatedRelationshipId) continue;
+    const relExists = diagram.relationships.some((r) => r.id === entity.associatedRelationshipId);
+    if (!relExists) continue;
+    if (selectedEntityIds.has(entity.id)) {
+      selectedRelIds.add(entity.associatedRelationshipId);
+    } else if (selectedRelIds.has(entity.associatedRelationshipId)) {
+      selectedEntityIds.add(entity.id);
+    }
+  }
+
+  const entityIdMap = new Map<string, string>();
+  const relIdMap = new Map<string, string>();
+  const createdRefs: DiagramNodeRef[] = [];
+
+  for (const id of selectedEntityIds) entityIdMap.set(id, createId('ent'));
+  for (const id of selectedRelIds) relIdMap.set(id, createId('rel'));
+
+  const newEntities: ConceptualEntity[] = [];
+  const allEntityNames = diagram.entities.map((e) => e.name);
+  for (const entity of diagram.entities) {
+    const newId = entityIdMap.get(entity.id);
+    if (!newId) continue;
+    const name = getNextUniqueName(entity.name, allEntityNames);
+    allEntityNames.push(name);
+    const remappedRelId =
+      entity.kind === 'associative' && entity.associatedRelationshipId
+        ? relIdMap.get(entity.associatedRelationshipId)
+        : undefined;
+    newEntities.push({
+      id: newId,
+      name,
+      kind: entity.kind,
+      ...(remappedRelId ? { associatedRelationshipId: remappedRelId } : {}),
+      position: { x: entity.position.x + dx, y: entity.position.y + dy },
+      ...(entity.notes !== undefined ? { notes: entity.notes } : {}),
+    });
+    createdRefs.push({ kind: 'entity', id: newId });
+  }
+
+  const newRelationships: ConceptualRelationship[] = [];
+  const allRelNames = diagram.relationships.map((r) => r.name);
+  for (const rel of diagram.relationships) {
+    const newId = relIdMap.get(rel.id);
+    if (!newId) continue;
+    const name = getNextUniqueName(rel.name, allRelNames);
+    allRelNames.push(name);
+    const connections: RelationshipConnection[] = rel.connections
+      .filter((conn) => entityIdMap.has(conn.entityId))
+      .map((conn) => ({
+        ...conn,
+        id: createId('conn'),
+        entityId: entityIdMap.get(conn.entityId)!,
+      }));
+    newRelationships.push({
+      id: newId,
+      name,
+      identifying: rel.identifying,
+      connections,
+      position: { x: rel.position.x + dx, y: rel.position.y + dy },
+      ...(rel.notes !== undefined ? { notes: rel.notes } : {}),
+    });
+    createdRefs.push({ kind: 'relationship', id: newId });
+  }
+
+  const newAttributes: ConceptualAttribute[] = [];
+  const clonedSourceAttrIds = new Set<string>();
+
+  const cloneAttributeSubtree = (
+    sourceAttr: ConceptualAttribute,
+    newOwnerId: string,
+    newOwnerKind: AttributeOwnerKind,
+    overrideName: string | undefined,
+    shiftX: number,
+    shiftY: number,
+    visited = new Set<string>(),
+  ): string => {
+    const newAttrId = createId('attr');
+    clonedSourceAttrIds.add(sourceAttr.id);
+    visited.add(sourceAttr.id);
+    newAttributes.push({
+      ...sourceAttr,
+      id: newAttrId,
+      ownerId: newOwnerId,
+      ownerKind: newOwnerKind,
+      name: overrideName ?? sourceAttr.name,
+      position: { x: sourceAttr.position.x + shiftX, y: sourceAttr.position.y + shiftY },
+    });
+
+    const children = getAttributesOf(diagram, sourceAttr.id, 'attribute');
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      cloneAttributeSubtree(child, newAttrId, 'attribute', undefined, shiftX, shiftY, visited);
+    }
+    return newAttrId;
+  };
+
+  // Clona árvores de atributos das entidades e relacionamentos duplicados
+  for (const [oldEntityId, newEntityId] of entityIdMap.entries()) {
+    for (const attr of getAttributesOf(diagram, oldEntityId, 'entity')) {
+      cloneAttributeSubtree(attr, newEntityId, 'entity', undefined, dx, dy);
+    }
+  }
+  for (const [oldRelId, newRelId] of relIdMap.entries()) {
+    for (const attr of getAttributesOf(diagram, oldRelId, 'relationship')) {
+      cloneAttributeSubtree(attr, newRelId, 'relationship', undefined, dx, dy);
+    }
+  }
+
+  // Clona atributos selecionados isoladamente (cujo dono não foi duplicado) no mesmo dono
+  for (const attr of diagram.attributes) {
+    if (!selectedAttrIds.has(attr.id) || clonedSourceAttrIds.has(attr.id)) continue;
+    // Pula se algum ancestral atributo também foi selecionado isoladamente
+    let hasSelectedAncestor = false;
+    let cur = attr;
+    const guard = new Set<string>([cur.id]);
+    while (cur.ownerKind === 'attribute') {
+      if (selectedAttrIds.has(cur.ownerId)) {
+        hasSelectedAncestor = true;
+        break;
+      }
+      if (guard.has(cur.ownerId)) break;
+      guard.add(cur.ownerId);
+      const parent = diagram.attributes.find((a) => a.id === cur.ownerId);
+      if (!parent) break;
+      cur = parent;
+    }
+    if (hasSelectedAncestor) continue;
+
+    const existingSiblingNames = [
+      ...getAttributesOf(diagram, attr.ownerId, attr.ownerKind).map((a) => a.name),
+      ...newAttributes
+        .filter((a) => a.ownerId === attr.ownerId && a.ownerKind === attr.ownerKind)
+        .map((a) => a.name),
+    ];
+    const clonedName = getNextUniqueName(attr.name, existingSiblingNames);
+    const shiftY = attr.ownerKind === 'attribute' ? 24 : -24;
+    const newAttrId = cloneAttributeSubtree(
+      attr,
+      attr.ownerId,
+      attr.ownerKind,
+      clonedName,
+      0,
+      shiftY,
+    );
+    createdRefs.push({ kind: 'attribute', id: newAttrId });
+  }
+
+  const newSpecializations: ConceptualSpecialization[] = [];
+  for (const spec of diagram.specializations) {
+    if (!selectedSpecIds.has(spec.id)) continue;
+    const newParentId = entityIdMap.get(spec.parentEntityId);
+    if (!newParentId) continue;
+    const newSpecId = createId('spec');
+    newSpecializations.push({
+      ...spec,
+      id: newSpecId,
+      parentEntityId: newParentId,
+      childEntityIds: spec.childEntityIds
+        .map((cid) => entityIdMap.get(cid))
+        .filter((cid): cid is string => Boolean(cid)),
+      position: { x: spec.position.x + dx, y: spec.position.y + dy },
+    });
+    createdRefs.push({ kind: 'specialization', id: newSpecId });
+  }
+
+  const currentNotes = getCanvasNotes(diagram);
+  const newNotes: ConceptualCanvasNote[] = [];
+  for (const note of currentNotes) {
+    if (!selectedNoteIds.has(note.id)) continue;
+    const newNoteId = createId('note');
+    newNotes.push({
+      ...note,
+      id: newNoteId,
+      position: { x: note.position.x + dx, y: note.position.y + dy },
+    });
+    createdRefs.push({ kind: 'note', id: newNoteId });
+  }
+
+  if (createdRefs.length === 0) {
+    return { diagram, createdRefs: [] };
+  }
+
+  const mergedNotes = [...currentNotes, ...newNotes];
+  return {
+    diagram: {
+      ...diagram,
+      entities: [...diagram.entities, ...newEntities],
+      relationships: [...diagram.relationships, ...newRelationships],
+      attributes: [...diagram.attributes, ...newAttributes],
+      specializations: [...diagram.specializations, ...newSpecializations],
+      ...(mergedNotes.length > 0 ? { canvasNotes: mergedNotes } : {}),
+      updatedAt: resolveTimestamp(now),
+    },
+    createdRefs,
+  };
 }

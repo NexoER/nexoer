@@ -12,11 +12,11 @@ import {
 } from './cardinalityReader.ts';
 
 describe('cardinalityReader', () => {
-  it('descreve os quatro pares padrão de cardinalidade em português', () => {
-    expect(describeCardinality({ min: '0', max: '1' })).toBe('zero ou um');
-    expect(describeCardinality({ min: '1', max: '1' })).toBe('exatamente um');
-    expect(describeCardinality({ min: '0', max: 'n' })).toBe('zero ou vários');
-    expect(describeCardinality({ min: '1', max: 'n' })).toBe('um ou vários');
+  it('descreve os quatro pares padrão de cardinalidade em português (padrão Heuser)', () => {
+    expect(describeCardinality({ min: '0', max: '1' })).toBe('no máximo 1 ocorrência');
+    expect(describeCardinality({ min: '1', max: '1' })).toBe('1 única ocorrência');
+    expect(describeCardinality({ min: '0', max: 'n' })).toBe('nenhuma ou várias ocorrências');
+    expect(describeCardinality({ min: '1', max: 'n' })).toBe('1 ou mais ocorrências');
   });
 
   it('lê relacionamento binário na convenção Heuser (look-across)', () => {
@@ -37,12 +37,12 @@ describe('cardinalityReader', () => {
 
     const reading = readRelationshipCardinalities(diagram, 'r_realiza');
     expect(reading?.sentences).toEqual([
-      'Cada Cliente participa de "Realiza" com zero ou vários Pedido.',
-      'Cada Pedido participa de "Realiza" com exatamente um Cliente.',
+      'Cada ocorrência de Cliente pode estar associada a várias ocorrências (ou a nenhuma) de Pedido em "Realiza".',
+      'Cada ocorrência de Pedido está associada, obrigatoriamente, a 1 única ocorrência de Cliente em "Realiza".',
     ]);
   });
 
-  it('inclui papéis em auto-relacionamentos', () => {
+  it('inclui papéis em auto-relacionamentos sem parênteses consecutivos', () => {
     let diagram = createEmptyDiagram('Empresa');
     diagram = addEntity(diagram, { id: 'e_func', name: 'Funcionário', position: { x: 0, y: 0 } });
     diagram = addRelationship(diagram, { id: 'r_ger', name: 'Gerencia', position: { x: 100, y: 0 } });
@@ -61,8 +61,8 @@ describe('cardinalityReader', () => {
 
     const reading = readRelationshipCardinalities(diagram, 'r_ger');
     expect(reading?.sentences).toEqual([
-      'Cada Funcionário (como gerente) participa de "Gerencia" com zero ou vários Funcionário (como subordinado).',
-      'Cada Funcionário (como subordinado) participa de "Gerencia" com zero ou um Funcionário (como gerente).',
+      'Cada ocorrência de Funcionário (como gerente) pode estar associada a várias ocorrências (ou a nenhuma) de Funcionário (como subordinado) em "Gerencia".',
+      'Cada ocorrência de Funcionário (como subordinado) pode estar associada a no máximo 1 ocorrência de Funcionário (como gerente) em "Gerencia".',
     ]);
   });
 
@@ -101,12 +101,31 @@ describe('cardinalityReader', () => {
     expect(readRelationshipCardinalities(diagram, 'r_solto')?.sentences).toEqual([]);
 
     const ternario = readRelationshipCardinalities(diagram, 'r_min');
-    expect(ternario?.sentences).toHaveLength(3);
-    expect(ternario?.sentences[0]).toBe(
-      'Para cada combinação de Disciplina e Turma, "Ministra" associa exatamente um Professor.',
-    );
+    expect(ternario?.sentences).toEqual([
+      'Para cada combinação de Disciplina e Turma, "Ministra" associa, obrigatoriamente, 1 única ocorrência de Professor.',
+      'Para cada combinação de Professor e Turma, "Ministra" associa, obrigatoriamente, 1 ou mais ocorrências de Disciplina.',
+      'Para cada combinação de Professor e Disciplina, "Ministra" pode associar várias ocorrências (ou nenhuma) de Turma.',
+    ]);
 
     const all = readDiagramCardinalities(diagram);
     expect(all.map((r) => r.relationshipId)).toEqual(['r_min']);
+  });
+
+  it('enumera corretamente relacionamentos quaternários com vírgula e "e"', () => {
+    let diagram = createEmptyDiagram('Logística');
+    diagram = addEntity(diagram, { id: 'e_1', name: 'Motorista', position: { x: 0, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_2', name: 'Caminhão', position: { x: 100, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_3', name: 'Rota', position: { x: 200, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_4', name: 'Carga', position: { x: 300, y: 0 } });
+    diagram = addRelationship(diagram, { id: 'r_transp', name: 'Transporta', position: { x: 150, y: 100 } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_transp', entityId: 'e_1', cardinality: { min: '0', max: '1' } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_transp', entityId: 'e_2', cardinality: { min: '1', max: '1' } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_transp', entityId: 'e_3', cardinality: { min: '1', max: 'n' } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_transp', entityId: 'e_4', cardinality: { min: '0', max: 'n' } });
+
+    const reading = readRelationshipCardinalities(diagram, 'r_transp');
+    expect(reading?.sentences[0]).toBe(
+      'Para cada combinação de Caminhão, Rota e Carga, "Transporta" pode associar no máximo 1 ocorrência de Motorista.',
+    );
   });
 });
