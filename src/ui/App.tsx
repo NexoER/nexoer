@@ -951,7 +951,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v0.5.0</span>
+          <span className={styles.badge}>v0.6.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"

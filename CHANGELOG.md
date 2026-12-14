@@ -4,6 +4,21 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [0.6.0] - 2026-12-14
+
+### Adicionado
+- **Nova identidade visual (`Nexo Negativo`)**: monograma `N` geométrico com losango de relacionamento no espaço negativo em 2 caminhos vetoriais, componente `<NexoLogo />` sensível ao tema, `public/favicon.svg` adaptativo para abas claras/escuras e gerador puro em Node (`scripts/generate-brand-icons.mjs`) produzindo ícones PNG (`192×192`, `512×512`), `maskable` (zona segura W3C) e `apple-touch-icon` (`180×180`).
+- **PWA instalável e funcionamento offline**: Service Worker (`public/sw.js`, cache `nexoer-shell-v0.6.0`) com estratégia *Network-First* para navegação/manifest e *Cache-First* para assets estáticos no escopo do GitHub Pages, registrado de forma segura via `src/app/pwa.ts`.
+- **Galeria de 5 estudos de caso brasileiros (`Arquivo ▾ → Exemplos didáticos (Brasil)...`)**: modelos EER prontos com nota de Minimundo e observações para Dicionário de Dados cobrindo *Comércio Varejista & Pedidos*, *Indústria Metalúrgica — PCP & Estrutura de Produto (BOM)*, *Clínica Médica / UBS* (entidade associativa), *Condomínio Residencial* (entidade fraca + chave parcial) e *Cooperativa Agroindustrial* (especialização `(t,e)` + relacionamento ternário), em modal acessível (`ExamplesModal`).
+- **Ajustar à tela (`Ajustar` / `Ctrl+0`)**: enquadra e centraliza automaticamente o diagrama inteiro na área visível do canvas (`computeFitToScreenViewport`), também acionado ao abrir exemplos ou arquivos `.nexoer.json`.
+- **Duplicação rápida (`Ctrl+D` / botão `Duplicar`)**: comando puro `duplicateNodes` que clona entidades (com subárvores de atributos e pares associativos), relacionamentos (preservando ligações internas entre nós duplicados), especializações e notas em um único passo de Undo.
+- **Duplo clique para editar**: clicar duas vezes em qualquer entidade, relacionamento, atributo ou nota no canvas abre o painel lateral (se recolhido) e já foca e seleciona o campo principal de edição.
+- **Modo projetor (botão `Painel` recolhível)**: recolhe ou reabre o painel lateral pela barra superior, exibindo um contador discreto de avisos de validação quando recolhido.
+- **Grade de pontos SVG escalável (`<pattern>`)** alinhada ao zoom e pan reais do canvas e suporte a **Alto Contraste do sistema (`@media (forced-colors: active)`)**.
+
+### Alterado
+- **Leitura de cardinalidades na fraseologia clássica de Heuser** (`src/core/semantics/cardinalityReader.ts`): frases agora utilizam *"Cada ocorrência de `<Entidade>`..."* e *"ocorrência(s) de `<Outra>`"*, eliminando concordâncias artificiais independentemente do gênero ou número do nome escolhido pelo aluno.
+
 ## [0.5.0] - 2026-12-13
 
 ### Adicionado
