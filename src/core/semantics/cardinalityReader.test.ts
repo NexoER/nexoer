@@ -12,11 +12,11 @@ import {
 } from './cardinalityReader.ts';
 
 describe('cardinalityReader', () => {
-  it('descreve os quatro pares padrão de cardinalidade em português', () => {
-    expect(describeCardinality({ min: '0', max: '1' })).toBe('zero ou um');
-    expect(describeCardinality({ min: '1', max: '1' })).toBe('exatamente um');
-    expect(describeCardinality({ min: '0', max: 'n' })).toBe('zero ou vários');
-    expect(describeCardinality({ min: '1', max: 'n' })).toBe('um ou vários');
+  it('descreve os quatro pares padrão de cardinalidade em português (padrão Heuser)', () => {
+    expect(describeCardinality({ min: '0', max: '1' })).toBe('no máximo 1 ocorrência');
+    expect(describeCardinality({ min: '1', max: '1' })).toBe('1 única ocorrência');
+    expect(describeCardinality({ min: '0', max: 'n' })).toBe('várias ocorrências');
+    expect(describeCardinality({ min: '1', max: 'n' })).toBe('1 ou mais ocorrências');
   });
 
   it('lê relacionamento binário na convenção Heuser (look-across)', () => {
@@ -37,8 +37,8 @@ describe('cardinalityReader', () => {
 
     const reading = readRelationshipCardinalities(diagram, 'r_realiza');
     expect(reading?.sentences).toEqual([
-      'Cada Cliente participa de "Realiza" com zero ou vários Pedido.',
-      'Cada Pedido participa de "Realiza" com exatamente um Cliente.',
+      'Cada ocorrência de Cliente pode estar associada a várias ocorrências de Pedido (ou a nenhuma) em "Realiza".',
+      'Cada ocorrência de Pedido está associada, obrigatoriamente, a 1 única ocorrência de Cliente em "Realiza".',
     ]);
   });
 
@@ -61,8 +61,8 @@ describe('cardinalityReader', () => {
 
     const reading = readRelationshipCardinalities(diagram, 'r_ger');
     expect(reading?.sentences).toEqual([
-      'Cada Funcionário (como gerente) participa de "Gerencia" com zero ou vários Funcionário (como subordinado).',
-      'Cada Funcionário (como subordinado) participa de "Gerencia" com zero ou um Funcionário (como gerente).',
+      'Cada ocorrência de Funcionário (como gerente) pode estar associada a várias ocorrências de Funcionário (como subordinado) (ou a nenhuma) em "Gerencia".',
+      'Cada ocorrência de Funcionário (como subordinado) pode estar associada a no máximo 1 ocorrência de Funcionário (como gerente) em "Gerencia".',
     ]);
   });
 
@@ -103,7 +103,7 @@ describe('cardinalityReader', () => {
     const ternario = readRelationshipCardinalities(diagram, 'r_min');
     expect(ternario?.sentences).toHaveLength(3);
     expect(ternario?.sentences[0]).toBe(
-      'Para cada combinação de Disciplina e Turma, "Ministra" associa exatamente um Professor.',
+      'Para cada combinação de Disciplina e Turma, "Ministra" associa, obrigatoriamente, 1 única ocorrência de Professor.',
     );
 
     const all = readDiagramCardinalities(diagram);

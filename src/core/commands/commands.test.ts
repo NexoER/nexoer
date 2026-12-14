@@ -8,6 +8,7 @@ import {
   addSpecialization,
   connectEntityToRelationship,
   disconnectEntityFromRelationship,
+  duplicateNodes,
   expandCascadedTargets,
   moveAttribute,
   moveCanvasNote,
@@ -559,5 +560,60 @@ describe('commands', () => {
     expect(updated.notes!.length).toBeLessThanOrEqual(MAX_NOTES_LENGTH);
     expect(updated.notes!.length % 2).toBe(0);
     expect(updated.notes).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
+  it('duplicateNodes clona entidades com atributos, conexões internas, notas e atributos isolados sem quebrar referências', () => {
+    let diagram = createEmptyDiagram('Duplicar', { id: 'diag_dup', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 100, y: 200 } }, T1);
+    diagram = addEntity(diagram, { id: 'e2', name: 'Pedido', position: { x: 400, y: 200 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'cpf', isIdentifier: true, position: { x: 60, y: 120 } },
+      T1,
+    );
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Realiza', position: { x: 250, y: 200 } }, T1);
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c1', relationshipId: 'r1', entityId: 'e1', cardinality: { min: '1', max: '1' } },
+      T1,
+    );
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c2', relationshipId: 'r1', entityId: 'e2', cardinality: { min: '0', max: 'n' } },
+      T1,
+    );
+    diagram = addCanvasNote(diagram, { id: 'n1', text: 'Nota de teste', position: { x: 600, y: 100 } }, T1);
+
+    // No-op com lista vazia
+    expect(duplicateNodes(diagram, [], { dx: 40, dy: 40 }, T1).diagram).toBe(diagram);
+
+    // Duplica e1 + r1 + e2 + n1 juntos: conexões internas devem ser remapeadas para as novas entidades
+    const res = duplicateNodes(
+      diagram,
+      [
+        { kind: 'entity', id: 'e1' },
+        { kind: 'entity', id: 'e2' },
+        { kind: 'relationship', id: 'r1' },
+        { kind: 'note', id: 'n1' },
+      ],
+      { dx: 40, dy: 60 },
+      T1,
+    );
+    expect(res.diagram.entities).toHaveLength(4);
+    expect(res.diagram.relationships).toHaveLength(2);
+    expect(res.diagram.attributes).toHaveLength(2);
+    expect(res.diagram.canvasNotes).toHaveLength(2);
+    expect(res.createdRefs).toHaveLength(4);
+
+    const clonedRel = res.diagram.relationships.find((r) => r.id !== 'r1')!;
+    expect(clonedRel.connections).toHaveLength(2);
+    expect(clonedRel.connections.every((c) => c.entityId !== 'e1' && c.entityId !== 'e2')).toBe(true);
+
+    // Duplicar atributo isolado cria irmão no mesmo dono com nome único
+    const attrDup = duplicateNodes(diagram, [{ kind: 'attribute', id: 'a1' }], { dx: 40, dy: 40 }, T1);
+    expect(attrDup.diagram.attributes).toHaveLength(2);
+    const clonedAttr = attrDup.diagram.attributes.find((a) => a.id !== 'a1')!;
+    expect(clonedAttr.ownerId).toBe('e1');
+    expect(clonedAttr.name).toBe('cpf_1');
   });
 });
