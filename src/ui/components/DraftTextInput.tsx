@@ -22,39 +22,65 @@ export function DraftTextInput({
   ...rest
 }: DraftTextInputProps) {
   const [draft, setDraft] = useState(value);
-  const skipBlurCommitRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const latestRef = useRef({ draft: value, value, allowEmpty, onCommit });
+  latestRef.current = { draft, value, allowEmpty, onCommit };
 
   useEffect(() => {
     setDraft(value);
+    latestRef.current.draft = value;
+    latestRef.current.value = value;
   }, [value, resetKey]);
 
   const commitDraft = () => {
-    const trimmed = draft.trim();
-    if (!trimmed && !allowEmpty) {
-      setDraft(value);
+    const current = latestRef.current;
+    const trimmed = current.draft.trim();
+    if (!trimmed && !current.allowEmpty) {
+      setDraft(current.value);
+      latestRef.current.draft = current.value;
       return;
     }
 
-    if (trimmed !== value.trim()) {
-      onCommit(trimmed);
+    if (trimmed !== current.value.trim()) {
+      latestRef.current.value = trimmed;
+      current.onCommit(trimmed);
     }
     setDraft(trimmed);
+    latestRef.current.draft = trimmed;
   };
+
+  useEffect(() => {
+    const flushIfActive = () => {
+      if (inputRef.current && document.activeElement === inputRef.current) {
+        commitDraft();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushIfActive();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange, true);
+    window.addEventListener('pagehide', flushIfActive, true);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange, true);
+      window.removeEventListener('pagehide', flushIfActive, true);
+    };
+  }, []);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault();
       commitDraft();
-      skipBlurCommitRef.current = true;
-      event.currentTarget.blur();
       return;
     }
 
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       setDraft(value);
-      skipBlurCommitRef.current = true;
-      event.currentTarget.blur();
+      latestRef.current.draft = value;
       return;
     }
 
@@ -64,15 +90,12 @@ export function DraftTextInput({
   return (
     <input
       {...rest}
+      ref={inputRef}
       type="text"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={(event) => {
-        if (skipBlurCommitRef.current) {
-          skipBlurCommitRef.current = false;
-        } else {
-          commitDraft();
-        }
+        commitDraft();
         onBlur?.(event);
       }}
       onKeyDown={handleKeyDown}

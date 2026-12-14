@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -54,6 +55,14 @@ function buildRichDiagram() {
     isPartialKey: true,
     position: { x: 480, y: 60 },
   });
+  diagram = addAttribute(diagram, {
+    id: 'a3',
+    ownerId: 'e1',
+    ownerKind: 'entity',
+    name: 'idade',
+    isDerived: true,
+    position: { x: 112, y: 40 },
+  });
   diagram = addSpecialization(diagram, {
     id: 's1',
     parentEntityId: 'e1',
@@ -61,6 +70,11 @@ function buildRichDiagram() {
     total: true,
     disjoint: false,
     position: { x: 120, y: 210 },
+  });
+  diagram = addCanvasNote(diagram, {
+    id: 'n1',
+    text: 'Nota com <tag> & "aspas"',
+    position: { x: 420, y: 280 },
   });
   return diagram;
 }
@@ -138,5 +152,25 @@ describe('svgExporter', () => {
     expect(assocIndex).toBeGreaterThan(-1);
     expect(connLineIndex).toBeGreaterThan(-1);
     expect(assocIndex).toBeLessThan(connLineIndex);
+  });
+
+  it('remove surrogates UTF-16 órfãos preservando pares válidos de emoji no SVG', () => {
+    expect(escapeXml('Texto \uD800 fim \uDC00 😀')).toBe('Texto  fim  😀');
+
+    let diagram = createEmptyDiagram('Emoji');
+    diagram = addCanvasNote(diagram, {
+      id: 'n_emoji',
+      text: 'Aviso \uD800 importante 😀',
+      position: { x: 100, y: 100 },
+    });
+
+    const { svg } = renderDiagramToSvgString(diagram, { theme: 'light' });
+    expect(svg).toContain('😀');
+    expect(svg).not.toContain('\uD800');
+    // Atributos renderizam via <polyline> com stroke-linejoin="round" e derivado tracejado
+    const richBw = renderDiagramToSvgString(buildRichDiagram(), { theme: 'bw' });
+    expect(richBw.svg).toContain('<polyline points="');
+    expect(richBw.svg).toContain('stroke-linejoin="round"');
+    expect(richBw.svg).toContain('stroke-dasharray="4 3"');
   });
 });

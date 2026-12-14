@@ -1,10 +1,14 @@
 export {
   CURRENT_SCHEMA_VERSION,
+  DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_CANVAS_NOTE_WIDTH,
   MAX_NOTES_LENGTH,
+  MIN_CANVAS_NOTE_WIDTH,
   createEmptyDiagram,
   createId,
   formatCardinality,
   getAttributesOf,
+  getCanvasNotes,
   getConnectionsOfEntity,
   getEntityById,
   getIdentifierAttributes,
@@ -15,6 +19,7 @@ export {
   type CardinalityMax,
   type CardinalityMin,
   type ConceptualAttribute,
+  type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
   type ConceptualRelationship,
@@ -28,6 +33,7 @@ export {
 
 export {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -35,10 +41,12 @@ export {
   disconnectEntityFromRelationship,
   expandCascadedTargets,
   moveAttribute,
+  moveCanvasNote,
   moveEntity,
   moveRelationship,
   moveSpecialization,
   removeAttribute,
+  removeCanvasNote,
   removeEntity,
   removeNodes,
   removeRelationship,
@@ -46,12 +54,14 @@ export {
   renameDiagram,
   translateNodes,
   updateAttribute,
+  updateCanvasNote,
   updateConnection,
   updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
   type AddAttributeInput,
+  type AddCanvasNoteInput,
   type AddEntityInput,
   type AddRelationshipInput,
   type AddSpecializationInput,
@@ -60,11 +70,24 @@ export {
   type DiagramNodeRef,
   type ExpandedCascadeSet,
   type UpdateAttributePatch,
+  type UpdateCanvasNotePatch,
   type UpdateConnectionPatch,
   type UpdateEntityPatch,
   type UpdateRelationshipPatch,
   type UpdateSpecializationPatch,
 } from './commands/commands.ts';
+
+export {
+  alignNodes,
+  autoArrangeAttributes,
+  countAlignableRoots,
+  distributeNodes,
+  getNextAttributePosition,
+  resolveRootAttributeOwner,
+  type AlignmentAxis,
+  type DistributionAxis,
+  type RootAttributeOwner,
+} from './commands/layoutCommands.ts';
 
 export {
   canRedo,
@@ -99,6 +122,8 @@ export {
 
 export { toSafeFilename } from './io/filename.ts';
 
+export { escapeMarkdownCell, renderDataDictionaryMarkdown } from './io/dataDictionary.ts';
+
 export {
   escapeXml,
   renderDiagramToSvgString,
@@ -108,6 +133,8 @@ export {
 } from './io/svgExporter.ts';
 
 export {
+  CANVAS_NOTE_LINE_HEIGHT,
+  MAX_CANVAS_NOTE_VISIBLE_LINES,
   SPEC_TOTAL_LINE_OFFSET,
   SPEC_TOTAL_LINE_STROKE_WIDTH,
   buildAttributeSuffix,
@@ -115,7 +142,9 @@ export {
   diamondPoints,
   findNodesInBox,
   specializationTrianglePoints,
+  wrapCanvasNoteLines,
   type AttributeSceneItem,
+  type CanvasNoteSceneItem,
   type ConnectionSceneItem,
   type DiagramScene,
   type EntitySceneItem,

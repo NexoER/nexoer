@@ -54,15 +54,74 @@
 }
 
 .input,
-.select {
+.select,
+.textarea {
   width: 100%;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.86rem;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 68px;
+  line-height: 1.4;
+}
+
+.alignGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.alignGrid .neutralBtn {
+  padding: 4px 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.distributeRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.actionFullBtn {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-entity);
+  background-color: var(--color-entity-soft);
+  color: var(--color-entity-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actionFullBtn:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-entity);
+}
+
+.backOwnerBtn {
+  align-self: flex-start;
+  text-align: left;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-canvas);
+  color: var(--color-entity-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.backOwnerBtn:hover {
+  border-color: var(--color-entity);
+  background-color: var(--color-entity-soft);
 }
 
 .checkboxRow {
@@ -100,7 +159,7 @@
 .smallBtn {
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   background-color: var(--bg-surface);
   font-size: 0.78rem;
   cursor: pointer;
@@ -114,7 +173,7 @@
 .neutralBtn {
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   background-color: var(--bg-surface);
   color: var(--text-primary);
   font-size: 0.78rem;

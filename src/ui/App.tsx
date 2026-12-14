@@ -9,31 +9,49 @@ import {
 } from 'react';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
+  alignNodes,
+  autoArrangeAttributes,
   connectEntityToRelationship,
   createId,
   disconnectEntityFromRelationship,
+  distributeNodes,
+  getAttributesOf,
+  getCanvasNotes,
   getEntityById,
+  getNextAttributePosition,
   getNextNodePosition,
   getNextUniqueName,
-  getRelationshipById,
+  removeAttribute,
   removeNodes,
   renameDiagram,
+  resolveRootAttributeOwner,
   snapPosition,
   translateNodes,
   updateAttribute,
+  updateCanvasNote,
   updateConnection,
+  updateDiagramNotes,
   updateEntity,
   updateRelationship,
   updateSpecialization,
+  type AlignmentAxis,
+  type AttributeOwnerKind,
   type ConceptualDiagram,
+  type DistributionAxis,
   type ExportSvgTheme,
   type Position,
 } from '../core/index.ts';
 import { exportDiagramPngFile, exportDiagramSvgFile } from '../app/exportImage.ts';
-import { downloadDiagramJson, readDiagramFromFile, validateIncomingFiles } from '../app/fileIo.ts';
+import {
+  downloadDataDictionaryMarkdown,
+  downloadDiagramJson,
+  readDiagramFromFile,
+  validateIncomingFiles,
+} from '../app/fileIo.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
 import {
   selectionExists,
@@ -147,7 +165,8 @@ export function App() {
     diagram.entities.length === 0 &&
     diagram.relationships.length === 0 &&
     diagram.attributes.length === 0 &&
-    diagram.specializations.length === 0;
+    diagram.specializations.length === 0 &&
+    getCanvasNotes(diagram).length === 0;
   const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
 
   useEffect(() => {
@@ -278,6 +297,24 @@ export function App() {
     },
     [commitActiveInputIfNeeded, getLatestDiagram, showToast],
   );
+
+  const handleExportDataDictionary = useCallback(() => {
+    commitActiveInputIfNeeded();
+    setOpenMenu(null);
+    exportMenuButtonRef.current?.focus();
+    try {
+      const latest = getLatestDiagram();
+      const filename = downloadDataDictionaryMarkdown(latest);
+      setFileError(null);
+      showToast(`Dicionário exportado: ${filename}`);
+    } catch (error) {
+      setFileError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível exportar o Dicionário de Dados neste navegador.',
+      );
+    }
+  }, [commitActiveInputIfNeeded, getLatestDiagram, showToast]);
 
   const handleExportPng = useCallback(
     async (exportTheme: ExportSvgTheme) => {
@@ -607,43 +644,50 @@ export function App() {
     resetConnectState();
   };
 
+  const handleAddAttributeForOwner = useCallback(
+    (ownerKind: AttributeOwnerKind, ownerId: string, customName?: string) => {
+      const id = createId('attr');
+      dispatch((current) => {
+        const pos = getNextAttributePosition(current, ownerKind, ownerId);
+        if (!pos) return current;
+        const ownerAttrs = getAttributesOf(current, ownerId, ownerKind);
+        const trimmed = customName?.trim() ?? '';
+        const name =
+          trimmed.length > 0
+            ? trimmed
+            : getNextUniqueName(
+                ownerKind === 'attribute' ? 'sub' : 'attr',
+                ownerAttrs.map((a) => a.name),
+              );
+        return addAttribute(current, {
+          id,
+          ownerId,
+          ownerKind,
+          name,
+          position: pos,
+        });
+      });
+    },
+    [dispatch],
+  );
+
   const handleAddAttribute = () => {
-    if (!selection) return;
-    let ownerPos: Position | undefined;
-    if (selection.kind === 'entity') {
-      ownerPos = getEntityById(diagram, selection.id)?.position;
-    } else if (selection.kind === 'relationship') {
-      ownerPos = getRelationshipById(diagram, selection.id)?.position;
-    } else if (selection.kind === 'attribute') {
-      ownerPos = diagram.attributes.find((a) => a.id === selection.id)?.position;
+    if (!selection || selection.kind === 'specialization' || selection.kind === 'note') return;
+    const rootOwner = resolveRootAttributeOwner(getLatestDiagram(), selection.kind, selection.id);
+    if (!rootOwner) return;
+    handleAddAttributeForOwner(rootOwner.kind, rootOwner.id);
+    // Mantém o foco na Entidade/Relacionamento raiz para que cliques seguidos criem atributos irmãos
+    if (selection.kind !== rootOwner.kind || selection.id !== rootOwner.id) {
+      setSelection({ kind: rootOwner.kind, id: rootOwner.id });
     }
-    if (!ownerPos || selection.kind === 'specialization') return;
-
-    const ownerAttrs = diagram.attributes.filter((a) => a.ownerId === selection.id);
-    const id = createId('attr');
-    const col = ownerAttrs.length % 4;
-    const row = Math.floor(ownerAttrs.length / 4);
-    const pos: Position = {
-      x: ownerPos.x - 60 + col * 60,
-      y: ownerPos.y - 80 - row * 40,
-    };
-
-    const name = getNextUniqueName(
-      'attr',
-      ownerAttrs.map((a) => a.name),
-    );
-    const ownerKind = selection.kind;
-    dispatch((current) =>
-      addAttribute(current, {
-        id,
-        ownerId: selection.id,
-        ownerKind,
-        name,
-        position: pos,
-      }),
-    );
-    setSelection({ kind: 'attribute', id });
   };
+
+  const handleRemoveAttribute = useCallback(
+    (attributeId: string) => {
+      dispatch((current) => removeAttribute(current, attributeId));
+    },
+    [dispatch],
+  );
 
   const handleAddSpecialization = () => {
     if (selection?.kind !== 'entity') return;
@@ -663,6 +707,39 @@ export function App() {
       }),
     );
     setSelection({ kind: 'specialization', id });
+  };
+
+  const handleAddNote = () => {
+    const id = createId('note');
+    const existingPositions = [
+      ...diagram.entities.map((e) => e.position),
+      ...diagram.relationships.map((r) => r.position),
+      ...getCanvasNotes(diagram).map((n) => n.position),
+    ];
+    const origin = getViewportSpawnOrigin();
+    const pos = getNextNodePosition(existingPositions, { x: origin.x + 120, y: origin.y - 60 });
+    dispatch((current) =>
+      addCanvasNote(current, {
+        id,
+        text: 'Nova anotação do diagrama',
+        position: pos,
+      }),
+    );
+    setSelection({ kind: 'note', id });
+    resetConnectState();
+    setPanMode(false);
+  };
+
+  const handleAlignSelected = (axis: AlignmentAxis) => {
+    dispatch((current) => alignNodes(current, selectedItems, axis));
+  };
+
+  const handleDistributeSelected = (axis: DistributionAxis) => {
+    dispatch((current) => distributeNodes(current, selectedItems, axis));
+  };
+
+  const handleAutoArrangeAttributes = (ownerKind: 'entity' | 'relationship', ownerId: string) => {
+    dispatch((current) => autoArrangeAttributes(current, ownerKind, ownerId));
   };
 
   const handleTranslateNodes = (targets: readonly Selection[], dx: number, dy: number) => {
@@ -797,7 +874,7 @@ export function App() {
         <div className={styles.brand}>
           <img src="./logo.svg" alt="" className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v0.4.0</span>
+          <span className={styles.badge}>v0.5.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -909,7 +986,7 @@ export function App() {
               title={
                 isDiagramEmpty
                   ? 'Adicione elementos ao diagrama antes de exportar'
-                  : 'Exportar imagem PNG 2x ou SVG vetorial'
+                  : 'Exportar imagem PNG 2x, SVG vetorial ou Dicionário de Dados (.md)'
               }
               onKeyDown={(event) => handleMenuTriggerKeyDown(event, 'export')}
               onClick={() => {
@@ -977,6 +1054,15 @@ export function App() {
                   onClick={() => handleExportSvg('bw')}
                 >
                   <span>SVG — Vetorial Preto e Branco</span>
+                </button>
+                <div className={styles.menuDivider} role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleExportDataDictionary}
+                >
+                  <span>Dicionário de Dados — Markdown (.md)</span>
                 </button>
               </div>
             )}
@@ -1067,6 +1153,7 @@ export function App() {
         onAddRelationship={handleAddRelationship}
         onAddAttribute={handleAddAttribute}
         onAddSpecialization={handleAddSpecialization}
+        onAddNote={handleAddNote}
         onToggleConnectMode={handleToggleConnectMode}
         onTogglePanMode={handleTogglePanMode}
         onUndo={undo}
@@ -1101,10 +1188,18 @@ export function App() {
         <QuickEditBar
           diagram={diagram}
           selection={selection}
-          selectedCount={selectedItems.length}
+          selectedItems={selectedItems}
           onSelectNode={setSelection}
           onClearSelection={clearSelection}
           onDeleteSelected={handleDeleteSelected}
+          onAlignSelected={handleAlignSelected}
+          onDistributeSelected={handleDistributeSelected}
+          onAutoArrangeAttributes={handleAutoArrangeAttributes}
+          onAddAttribute={handleAddAttributeForOwner}
+          onRemoveAttribute={handleRemoveAttribute}
+          onUpdateDiagramNotes={(notes) =>
+            dispatch((current) => updateDiagramNotes(current, notes))
+          }
           onUpdateEntity={(entityId, patch) =>
             dispatch((current) => updateEntity(current, entityId, patch))
           }
@@ -1125,6 +1220,9 @@ export function App() {
           onUpdateSpecialization={(specializationId, patch) =>
             dispatch((current) => updateSpecialization(current, specializationId, patch))
           }
+          onUpdateCanvasNote={(noteId, patch) =>
+            dispatch((current) => updateCanvasNote(current, noteId, patch))
+          }
         />
       </main>
 
@@ -1142,6 +1240,7 @@ export function App() {
               <button
                 type="button"
                 className={styles.toastAction}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   undo();
                   setToast(null);

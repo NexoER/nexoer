@@ -1,14 +1,24 @@
 import { useMemo } from 'react';
 import {
+  DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_NOTES_LENGTH,
+  countAlignableRoots,
   formatCardinality,
+  getAttributesOf,
+  getCanvasNotes,
   getEntityById,
+  getRelationshipById,
   readDiagramCardinalities,
   validateDiagram,
+  type AlignmentAxis,
   type AnchorSide,
+  type AttributeOwnerKind,
   type Cardinality,
   type ConceptualDiagram,
+  type DistributionAxis,
   type EntityKind,
   type UpdateAttributePatch,
+  type UpdateCanvasNotePatch,
   type UpdateConnectionPatch,
   type UpdateEntityPatch,
   type UpdateRelationshipPatch,
@@ -16,6 +26,8 @@ import {
   type ValidationTargetKind,
 } from '../../core/index.ts';
 import type { Selection, SelectionKind } from '../../app/store.ts';
+import { AttributeListEditor } from '../components/AttributeListEditor.tsx';
+import { DraftTextarea } from '../components/DraftTextarea.tsx';
 import { DraftTextInput } from '../components/DraftTextInput.tsx';
 import styles from './QuickEditBar.module.css';
 
@@ -37,10 +49,16 @@ const ANCHOR_OPTIONS: readonly { readonly value: AnchorSide; readonly label: str
 export interface QuickEditBarProps {
   readonly diagram: ConceptualDiagram;
   readonly selection: Selection | null;
-  readonly selectedCount: number;
+  readonly selectedItems: readonly Selection[];
   readonly onSelectNode: (selection: Selection) => void;
   readonly onClearSelection: () => void;
   readonly onDeleteSelected: () => void;
+  readonly onAlignSelected: (axis: AlignmentAxis) => void;
+  readonly onDistributeSelected: (axis: DistributionAxis) => void;
+  readonly onAutoArrangeAttributes: (ownerKind: 'entity' | 'relationship', ownerId: string) => void;
+  readonly onAddAttribute: (ownerKind: AttributeOwnerKind, ownerId: string, name?: string) => void;
+  readonly onRemoveAttribute: (attributeId: string) => void;
+  readonly onUpdateDiagramNotes: (notes: string | null) => void;
   readonly onUpdateEntity: (entityId: string, patch: UpdateEntityPatch) => void;
   readonly onUpdateAttribute: (attributeId: string, patch: UpdateAttributePatch) => void;
   readonly onUpdateRelationship: (relationshipId: string, patch: UpdateRelationshipPatch) => void;
@@ -54,9 +72,10 @@ export interface QuickEditBarProps {
     specializationId: string,
     patch: UpdateSpecializationPatch,
   ) => void;
+  readonly onUpdateCanvasNote: (noteId: string, patch: UpdateCanvasNotePatch) => void;
 }
 
-function isSelectableKind(kind: ValidationTargetKind): kind is SelectionKind {
+function isSelectableKind(kind: ValidationTargetKind): kind is Exclude<SelectionKind, 'note'> {
   return (
     kind === 'entity' ||
     kind === 'relationship' ||
@@ -68,17 +87,30 @@ function isSelectableKind(kind: ValidationTargetKind): kind is SelectionKind {
 export function QuickEditBar({
   diagram,
   selection,
-  selectedCount,
+  selectedItems,
   onSelectNode,
   onClearSelection,
   onDeleteSelected,
+  onAlignSelected,
+  onDistributeSelected,
+  onAutoArrangeAttributes,
+  onAddAttribute,
+  onRemoveAttribute,
+  onUpdateDiagramNotes,
   onUpdateEntity,
   onUpdateAttribute,
   onUpdateRelationship,
   onUpdateConnection,
   onDisconnect,
   onUpdateSpecialization,
+  onUpdateCanvasNote,
 }: QuickEditBarProps) {
+  const selectedCount = selectedItems.length;
+  const alignableCount = useMemo(
+    () => (selectedCount > 1 ? countAlignableRoots(diagram, selectedItems) : 0),
+    [diagram, selectedCount, selectedItems],
+  );
+
   const selectedEntity =
     selection?.kind === 'entity'
       ? diagram.entities.find((e) => e.id === selection.id)
@@ -95,6 +127,18 @@ export function QuickEditBar({
     selection?.kind === 'specialization'
       ? diagram.specializations.find((s) => s.id === selection.id)
       : undefined;
+  const selectedNote =
+    selection?.kind === 'note'
+      ? getCanvasNotes(diagram).find((n) => n.id === selection.id)
+      : undefined;
+
+  const encapsulatedRelAttrCount =
+    selectedEntity?.kind === 'associative' && selectedEntity.associatedRelationshipId
+      ? getAttributesOf(diagram, selectedEntity.associatedRelationshipId, 'relationship').length
+      : 0;
+  const otherEntitiesForSpec = selectedSpecialization
+    ? diagram.entities.filter((entity) => entity.id !== selectedSpecialization.parentEntityId)
+    : [];
 
   const readings = useMemo(() => readDiagramCardinalities(diagram), [diagram]);
   const issues = useMemo(() => validateDiagram(diagram), [diagram]);
@@ -103,6 +147,21 @@ export function QuickEditBar({
     selectedAttribute?.ownerKind === 'entity'
       ? getEntityById(diagram, selectedAttribute.ownerId)
       : undefined;
+  const attrOwnerRelationship =
+    selectedAttribute?.ownerKind === 'relationship'
+      ? getRelationshipById(diagram, selectedAttribute.ownerId)
+      : undefined;
+  const attrOwnerParentAttr =
+    selectedAttribute?.ownerKind === 'attribute'
+      ? diagram.attributes.find((a) => a.id === selectedAttribute.ownerId)
+      : undefined;
+  const attrOwnerBackLabel = selectedAttribute
+    ? selectedAttribute.ownerKind === 'entity'
+      ? `Entidade: ${attrOwnerEntity?.name ?? selectedAttribute.ownerId}`
+      : selectedAttribute.ownerKind === 'relationship'
+        ? `Relacionamento: ${attrOwnerRelationship?.name ?? selectedAttribute.ownerId}`
+        : `Atributo: ${attrOwnerParentAttr?.name ?? selectedAttribute.ownerId}`
+    : null;
   const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
 
@@ -112,9 +171,24 @@ export function QuickEditBar({
         <h2 className={styles.heading}>Propriedades</h2>
 
         {!selection && selectedCount === 0 && (
-          <p className={styles.emptyNote}>
-            Selecione uma entidade, atributo, relacionamento ou especialização no canvas para editar.
-          </p>
+          <>
+            <p className={styles.emptyNote}>
+              Selecione um elemento no canvas para editar, ou registre observações gerais do modelo
+              para o Dicionário de Dados.
+            </p>
+            <label className={styles.field}>
+              <span className={styles.label}>Observações do diagrama</span>
+              <DraftTextarea
+                className={styles.textarea}
+                rows={3}
+                maxLength={MAX_NOTES_LENGTH}
+                resetKey={`${diagram.id}:${diagram.updatedAt}`}
+                placeholder="Contexto do problema, regras de negócio ou enunciado..."
+                value={diagram.notes ?? ''}
+                onCommit={(notes) => onUpdateDiagramNotes(notes || null)}
+              />
+            </label>
+          </>
         )}
 
         {!selection && selectedCount > 1 && (
@@ -123,6 +197,101 @@ export function QuickEditBar({
               <strong>{selectedCount} elementos selecionados.</strong> Arraste qualquer item
               selecionado para mover o grupo ou pressione Delete para remover todos de uma vez.
             </p>
+
+            {alignableCount >= 2 && (
+              <div className={styles.field}>
+                <span id="quickedit-align-label" className={styles.label}>
+                  Alinhar nós ({alignableCount})
+                </span>
+                <div
+                  className={styles.alignGrid}
+                  role="group"
+                  aria-labelledby="quickedit-align-label"
+                >
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onAlignSelected('left')}
+                    title="Alinhar à esquerda"
+                  >
+                    Esquerda
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onAlignSelected('center-x')}
+                    title="Centralizar horizontalmente"
+                    aria-label="Centralizar horizontalmente"
+                  >
+                    Centro H
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onAlignSelected('right')}
+                    title="Alinhar à direita"
+                  >
+                    Direita
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onAlignSelected('top')}
+                    title="Alinhar ao topo"
+                  >
+                    Topo
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onAlignSelected('center-y')}
+                    title="Centralizar verticalmente"
+                    aria-label="Centralizar verticalmente"
+                  >
+                    Centro V
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onAlignSelected('bottom')}
+                    title="Alinhar à base"
+                  >
+                    Base
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {alignableCount >= 3 && (
+              <div className={styles.field}>
+                <span id="quickedit-distribute-label" className={styles.label}>
+                  Distribuir espaçamento
+                </span>
+                <div
+                  className={styles.distributeRow}
+                  role="group"
+                  aria-labelledby="quickedit-distribute-label"
+                >
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onDistributeSelected('horizontal')}
+                    aria-label="Distribuir horizontalmente"
+                  >
+                    Horizontal
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.neutralBtn}
+                    onClick={() => onDistributeSelected('vertical')}
+                    aria-label="Distribuir verticalmente"
+                  >
+                    Vertical
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className={styles.multiSelectActions}>
               <button
                 type="button"
@@ -190,11 +359,70 @@ export function QuickEditBar({
                 </select>
               </label>
             )}
+
+            <AttributeListEditor
+              diagram={diagram}
+              ownerKind="entity"
+              ownerId={selectedEntity.id}
+              entityKind={selectedEntity.kind}
+              heading="Atributos"
+              inputPlaceholder="+ Novo atributo (Enter)..."
+              onAddAttribute={onAddAttribute}
+              onUpdateAttribute={onUpdateAttribute}
+              onRemoveAttribute={onRemoveAttribute}
+              onInspectAttribute={(id) => onSelectNode({ kind: 'attribute', id })}
+              onAutoArrange={() => onAutoArrangeAttributes('entity', selectedEntity.id)}
+            />
+
+            {selectedEntity.kind === 'associative' &&
+              selectedEntity.associatedRelationshipId &&
+              encapsulatedRelAttrCount > 0 && (
+                <button
+                  type="button"
+                  className={styles.backOwnerBtn}
+                  onClick={() =>
+                    onSelectNode({
+                      kind: 'relationship',
+                      id: selectedEntity.associatedRelationshipId!,
+                    })
+                  }
+                >
+                  Ver {encapsulatedRelAttrCount} atributo(s) no relacionamento encapsulado →
+                </button>
+              )}
+
+            <label className={styles.field}>
+              <span className={styles.label}>Observações (Dicionário de Dados)</span>
+              <DraftTextarea
+                className={styles.textarea}
+                rows={2}
+                maxLength={MAX_NOTES_LENGTH}
+                resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
+                placeholder="Descreva o papel desta entidade no domínio..."
+                value={selectedEntity.notes ?? ''}
+                onCommit={(notes) => onUpdateEntity(selectedEntity.id, { notes: notes || null })}
+              />
+            </label>
           </>
         )}
 
         {selectedAttribute && (
           <>
+            {attrOwnerBackLabel && (
+              <button
+                type="button"
+                className={styles.backOwnerBtn}
+                onClick={() =>
+                  onSelectNode({
+                    kind: selectedAttribute.ownerKind,
+                    id: selectedAttribute.ownerId,
+                  })
+                }
+              >
+                ← Voltar para {attrOwnerBackLabel}
+              </button>
+            )}
+
             <label className={styles.field}>
               <span className={styles.label}>Nome do atributo</span>
               <DraftTextInput
@@ -277,6 +505,34 @@ export function QuickEditBar({
               />
               <span>Derivado (linha tracejada)</span>
             </label>
+
+            <AttributeListEditor
+              diagram={diagram}
+              ownerKind="attribute"
+              ownerId={selectedAttribute.id}
+              heading="Sub-atributos (composto)"
+              emptyHint="Decomponha em partes menores (ex.: rua, número, cep) para torná-lo composto."
+              inputPlaceholder="+ Novo sub-atributo (Enter)..."
+              onAddAttribute={onAddAttribute}
+              onUpdateAttribute={onUpdateAttribute}
+              onRemoveAttribute={onRemoveAttribute}
+              onInspectAttribute={(id) => onSelectNode({ kind: 'attribute', id })}
+            />
+
+            <label className={styles.field}>
+              <span className={styles.label}>Observações (Dicionário de Dados)</span>
+              <DraftTextarea
+                className={styles.textarea}
+                rows={2}
+                maxLength={MAX_NOTES_LENGTH}
+                resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
+                placeholder="Domínio de valores, formato esperado ou regra..."
+                value={selectedAttribute.notes ?? ''}
+                onCommit={(notes) =>
+                  onUpdateAttribute(selectedAttribute.id, { notes: notes || null })
+                }
+              />
+            </label>
           </>
         )}
 
@@ -302,6 +558,20 @@ export function QuickEditBar({
               />
               <span>Relacionamento identificador (entidade fraca)</span>
             </label>
+
+            <AttributeListEditor
+              diagram={diagram}
+              ownerKind="relationship"
+              ownerId={selectedRelationship.id}
+              heading="Atributos do relacionamento"
+              emptyHint="Atributos próprios da associação (ex.: data, nota). Não inclua chaves das entidades ligadas."
+              inputPlaceholder="+ Novo atributo (Enter)..."
+              onAddAttribute={onAddAttribute}
+              onUpdateAttribute={onUpdateAttribute}
+              onRemoveAttribute={onRemoveAttribute}
+              onInspectAttribute={(id) => onSelectNode({ kind: 'attribute', id })}
+              onAutoArrange={() => onAutoArrangeAttributes('relationship', selectedRelationship.id)}
+            />
 
             {selectedRelationship.connections.length === 0 ? (
               <p className={styles.emptyNote}>
@@ -405,6 +675,21 @@ export function QuickEditBar({
                 );
               })
             )}
+
+            <label className={styles.field}>
+              <span className={styles.label}>Observações (Dicionário de Dados)</span>
+              <DraftTextarea
+                className={styles.textarea}
+                rows={2}
+                maxLength={MAX_NOTES_LENGTH}
+                resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
+                placeholder="Regras de negócio deste relacionamento..."
+                value={selectedRelationship.notes ?? ''}
+                onCommit={(notes) =>
+                  onUpdateRelationship(selectedRelationship.id, { notes: notes || null })
+                }
+              />
+            </label>
           </>
         )}
 
@@ -434,9 +719,12 @@ export function QuickEditBar({
 
             <div className={styles.field}>
               <span className={styles.label}>Entidades filhas</span>
-              {diagram.entities
-                .filter((entity) => entity.id !== selectedSpecialization.parentEntityId)
-                .map((entity) => {
+              {otherEntitiesForSpec.length === 0 ? (
+                <p className={styles.emptyNote}>
+                  Crie outras entidades no canvas para marcá-las como subtipos aqui.
+                </p>
+              ) : (
+                otherEntitiesForSpec.map((entity) => {
                   const checked = selectedSpecialization.childEntityIds.includes(entity.id);
                   return (
                     <label key={entity.id} className={styles.checkboxRow}>
@@ -457,8 +745,63 @@ export function QuickEditBar({
                       <span>{entity.name}</span>
                     </label>
                   );
-                })}
+                })
+              )}
             </div>
+
+            <label className={styles.field}>
+              <span className={styles.label}>Observações (Dicionário de Dados)</span>
+              <DraftTextarea
+                className={styles.textarea}
+                rows={3}
+                maxLength={MAX_NOTES_LENGTH}
+                resetKey={`${selectedSpecialization.id}:${diagram.updatedAt}`}
+                placeholder="Critério de especialização ou regra de herança..."
+                value={selectedSpecialization.notes ?? ''}
+                onCommit={(notes) =>
+                  onUpdateSpecialization(selectedSpecialization.id, { notes: notes || null })
+                }
+              />
+            </label>
+          </>
+        )}
+
+        {selectedNote && (
+          <>
+            <label className={styles.field}>
+              <span className={styles.label}>Texto da nota</span>
+              <DraftTextarea
+                className={styles.textarea}
+                rows={5}
+                maxLength={MAX_NOTES_LENGTH}
+                allowEmpty={false}
+                resetKey={`${selectedNote.id}:${diagram.updatedAt}`}
+                placeholder="Digite o enunciado ou anotação..."
+                value={selectedNote.text}
+                onCommit={(text) => onUpdateCanvasNote(selectedNote.id, { text })}
+              />
+            </label>
+
+            <label className={styles.field}>
+              <span className={styles.label}>Largura da caixa</span>
+              <select
+                className={styles.select}
+                value={String(selectedNote.width ?? DEFAULT_CANVAS_NOTE_WIDTH)}
+                onChange={(e) =>
+                  onUpdateCanvasNote(selectedNote.id, { width: Number(e.target.value) })
+                }
+              >
+                <option value="180">Estreita (180 px)</option>
+                <option value="240">Média (240 px)</option>
+                <option value="320">Larga (320 px)</option>
+                <option value="400">Extra larga (400 px)</option>
+                {![180, 240, 320, 400].includes(selectedNote.width ?? DEFAULT_CANVAS_NOTE_WIDTH) && (
+                  <option value={String(selectedNote.width)}>
+                    Personalizada ({selectedNote.width} px)
+                  </option>
+                )}
+              </select>
+            </label>
           </>
         )}
       </section>

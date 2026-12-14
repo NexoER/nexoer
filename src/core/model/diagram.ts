@@ -3,6 +3,7 @@ import {
   type AttributeOwnerKind,
   type Cardinality,
   type ConceptualAttribute,
+  type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
   type ConceptualRelationship,
@@ -116,4 +117,11 @@ export function getConnectionsOfEntity(
  */
 export function formatCardinality(cardinality: Cardinality): string {
   return `(${cardinality.min},${cardinality.max})`;
+}
+
+/**
+ * Retorna a lista de blocos de nota livres do canvas (sempre como array imutável).
+ */
+export function getCanvasNotes(diagram: ConceptualDiagram): readonly ConceptualCanvasNote[] {
+  return diagram.canvasNotes ?? [];
 }

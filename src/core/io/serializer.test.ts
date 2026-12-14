@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -356,5 +357,91 @@ describe('serializer', () => {
     }
     const chainPayload = { ...chainDiagram, attributes: chainAttrs };
     expect(deserializeDiagram(JSON.stringify(chainPayload)).ok).toBe(true);
+  });
+
+  it('serializa e valida canvasNotes mantendo retrocompatibilidade quando ausente', () => {
+    let diagram = buildFullDiagram();
+    diagram = addCanvasNote(diagram, {
+      id: 'note_1',
+      text: 'Enunciado:\nModele a clínica.',
+      position: { x: 500, y: 120 },
+      width: 320,
+    });
+
+    const parsed = deserializeDiagram(serializeDiagram(diagram));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.diagram.canvasNotes).toHaveLength(1);
+      expect(parsed.diagram.canvasNotes?.[0]?.text).toBe('Enunciado:\nModele a clínica.');
+      expect(parsed.diagram.canvasNotes?.[0]?.width).toBe(320);
+    }
+
+    const badWidth = {
+      ...diagram,
+      canvasNotes: [{ id: 'n_bad', text: 'Ok', position: { x: 0, y: 0 }, width: 50 }],
+    };
+    expect(deserializeDiagram(JSON.stringify(badWidth)).ok).toBe(false);
+
+    const emptyText = {
+      ...diagram,
+      canvasNotes: [{ id: 'n_empty', text: '  \u200B  ', position: { x: 0, y: 0 } }],
+    };
+    expect(deserializeDiagram(JSON.stringify(emptyText)).ok).toBe(false);
+  });
+
+  it('higieniza surrogates órfãos e normaliza notes apenas zero-width para undefined', () => {
+    const base = buildFullDiagram();
+    const payload = {
+      ...base,
+      name: `Clínica\uD800 OK`,
+      notes: '  \u200B\u200C  ',
+      entities: [
+        { ...base.entities[0]!, name: `Aluno\uDC00`, notes: 'Obs\uD800 válida\u0007' },
+        ...base.entities.slice(1),
+      ],
+      canvasNotes: [
+        { id: 'n_surr', text: 'Nota \uD800 com 😀 emoji', position: { x: 10, y: 10 } },
+      ],
+    };
+
+    const parsed = deserializeDiagram(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.diagram.name).toBe('Clínica OK');
+      expect(parsed.diagram.notes).toBeUndefined();
+      expect(parsed.diagram.entities[0]?.name).toBe('Aluno');
+      expect(parsed.diagram.entities[0]?.notes).toBe('Obs válida');
+      expect(parsed.diagram.canvasNotes?.[0]?.text).toBe('Nota  com 😀 emoji');
+    }
+
+    // canvasNotes vazio normaliza para undefined e id duplicado colidindo com entidade é rejeitado
+    const emptyArrParsed = deserializeDiagram(JSON.stringify({ ...base, canvasNotes: [] }));
+    expect(emptyArrParsed.ok).toBe(true);
+    if (emptyArrParsed.ok) {
+      expect(emptyArrParsed.diagram.canvasNotes).toBeUndefined();
+    }
+
+    const dupIdPayload = {
+      ...base,
+      canvasNotes: [{ id: base.entities[0]!.id, text: 'Colisão', position: { x: 0, y: 0 } }],
+    };
+    expect(deserializeDiagram(JSON.stringify(dupIdPayload)).ok).toBe(false);
+
+    // Nome composto apenas por surrogate órfão e IDs com controle/zero-width/surrogate são rejeitados
+    expect(
+      deserializeDiagram(
+        JSON.stringify({ ...base, entities: [{ ...base.entities[0]!, name: '\uD800' }, ...base.entities.slice(1)] }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      deserializeDiagram(
+        JSON.stringify({ ...base, canvasNotes: [{ id: 'n_bad\u0000', text: 'Ok', position: { x: 0, y: 0 } }] }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      deserializeDiagram(
+        JSON.stringify({ ...base, canvasNotes: [{ id: 'n_bad\uD800', text: 'Ok', position: { x: 0, y: 0 } }] }),
+      ).ok,
+    ).toBe(false);
   });
 });

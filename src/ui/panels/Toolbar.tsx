@@ -14,6 +14,7 @@ export interface ToolbarProps {
   readonly onAddRelationship: () => void;
   readonly onAddAttribute: () => void;
   readonly onAddSpecialization: () => void;
+  readonly onAddNote: () => void;
   readonly onToggleConnectMode: () => void;
   readonly onTogglePanMode: () => void;
   readonly onUndo: () => void;
@@ -38,6 +39,7 @@ export function Toolbar({
   onAddRelationship,
   onAddAttribute,
   onAddSpecialization,
+  onAddNote,
   onToggleConnectMode,
   onTogglePanMode,
   onUndo,
@@ -70,9 +72,11 @@ export function Toolbar({
           onClick={onAddAttribute}
           disabled={!canAddAttribute}
           title={
-            canAddAttribute
-              ? 'Adicionar atributo ao elemento selecionado'
-              : 'Selecione uma entidade, relacionamento ou atributo primeiro'
+            selection?.kind === 'attribute'
+              ? 'Adicionar atributo irmão na entidade ou relacionamento raiz'
+              : canAddAttribute
+                ? 'Adicionar atributo na entidade ou relacionamento selecionado'
+                : 'Selecione uma entidade, relacionamento ou atributo primeiro'
           }
         >
           + Atributo
@@ -92,6 +96,14 @@ export function Toolbar({
         </button>
         <button
           type="button"
+          className={styles.btn}
+          onClick={onAddNote}
+          title="Adicionar bloco de nota livre no canvas (ex.: enunciado de exercício)"
+        >
+          + Nota
+        </button>
+        <button
+          type="button"
           className={`${styles.btn} ${connectMode ? styles.btnActive : ''}`}
           onClick={onToggleConnectMode}
           aria-pressed={connectMode}
@@ -106,7 +118,6 @@ export function Toolbar({
         <button
           type="button"
           className={styles.btn}
-          onMouseDown={(e) => e.preventDefault()}
           onClick={onUndo}
           disabled={!canUndo}
           title="Desfazer (Ctrl+Z)"
@@ -145,7 +156,7 @@ export function Toolbar({
           aria-pressed={panMode}
           title="Mover tela com botão esquerdo (ou segure Espaço / botão do meio)"
         >
-          Mover tela
+          Mover
         </button>
         <button
           type="button"
@@ -165,8 +176,8 @@ export function Toolbar({
         <button type="button" className={styles.btn} onClick={onZoomIn} aria-label="Aumentar zoom">
           +
         </button>
-        <button type="button" className={styles.btn} onClick={onResetView}>
-          Resetar vista
+        <button type="button" className={styles.btn} onClick={onResetView} title="Resetar zoom e posição da tela">
+          Resetar
         </button>
       </div>
     </nav>

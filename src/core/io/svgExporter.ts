@@ -1,8 +1,10 @@
 import { ATTRIBUTE_RADIUS } from '../geometry/layout.ts';
 import {
+  CANVAS_NOTE_LINE_HEIGHT,
   SPEC_TOTAL_LINE_OFFSET,
   SPEC_TOTAL_LINE_STROKE_WIDTH,
   buildDiagramScene,
+  type CanvasNoteSceneItem,
   type EntitySceneItem,
 } from '../geometry/scene.ts';
 import type { ConceptualDiagram } from '../model/diagram.ts';
@@ -34,6 +36,10 @@ interface ResolvedPalette {
   readonly relationshipSoft: string;
   readonly specializationStroke: string;
   readonly specializationSoft: string;
+  readonly noteFill: string;
+  readonly noteStroke: string;
+  readonly noteTag: string;
+  readonly noteDashed: boolean;
   readonly badgeBg: string;
   readonly badgeOpacity: string;
 }
@@ -53,6 +59,10 @@ const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
     relationshipSoft: '#F0FDFA',
     specializationStroke: '#7C3AED',
     specializationSoft: '#F5F3FF',
+    noteFill: '#FFFBEB',
+    noteStroke: '#D97706',
+    noteTag: '#92400E',
+    noteDashed: false,
     badgeBg: '#FFFFFF',
     badgeOpacity: '0.94',
   },
@@ -67,6 +77,10 @@ const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
     relationshipSoft: '#134E4A',
     specializationStroke: '#A78BFA',
     specializationSoft: '#2E1065',
+    noteFill: '#1E293B',
+    noteStroke: '#FBBF24',
+    noteTag: '#FBBF24',
+    noteDashed: false,
     badgeBg: '#0F172A',
     badgeOpacity: '0.94',
   },
@@ -81,16 +95,21 @@ const PALETTES: Record<ExportSvgTheme, ResolvedPalette> = {
     relationshipSoft: '#FFFFFF',
     specializationStroke: '#000000',
     specializationSoft: '#FFFFFF',
+    noteFill: '#FFFFFF',
+    noteStroke: '#000000',
+    noteTag: '#000000',
+    noteDashed: true,
     badgeBg: '#FFFFFF',
     badgeOpacity: '1',
   },
 };
 
 /**
- * Escapa texto para inclusão segura em XML/SVG, removendo caracteres de controle e noncharacters proibidos em XML 1.0.
+ * Escapa texto para inclusão segura em XML/SVG, removendo controles, noncharacters e surrogates soltos proibidos em XML 1.0.
  */
 export function escapeXml(value: string): string {
   return value
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : ''))
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -101,6 +120,30 @@ export function escapeXml(value: string): string {
 
 function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : Number(n.toFixed(2)).toString();
+}
+
+function renderCanvasNoteSvg(item: CanvasNoteSceneItem, palette: ResolvedPalette): string {
+  const { left, top, width, height, lines } = item;
+  const fold = 14;
+  const dashAttr = palette.noteDashed ? ' stroke-dasharray="6 3"' : '';
+  const bodyPoints = `${fmt(left)},${fmt(top)} ${fmt(left + width - fold)},${fmt(top)} ${fmt(left + width)},${fmt(top + fold)} ${fmt(left + width)},${fmt(top + height)} ${fmt(left)},${fmt(top + height)}`;
+  const foldPoints = `${fmt(left + width - fold)},${fmt(top)} ${fmt(left + width - fold)},${fmt(top + fold)} ${fmt(left + width)},${fmt(top + fold)}`;
+
+  const parts: string[] = [
+    `<polygon points="${bodyPoints}" fill="${palette.noteFill}" stroke="${palette.noteStroke}" stroke-width="1.75"${dashAttr} />`,
+    `<polyline points="${foldPoints}" fill="none" stroke="${palette.noteStroke}" stroke-width="1.5" />`,
+    `<text x="${fmt(left + 12)}" y="${fmt(top + 18)}" fill="${palette.noteTag}" font-family="${FONT_MONO}" font-size="10" font-weight="700">NOTA</text>`,
+  ];
+
+  for (let i = 0; i < lines.length; i++) {
+    const lineText = lines[i]!;
+    if (!lineText) continue;
+    parts.push(
+      `<text x="${fmt(left + 12)}" y="${fmt(top + 36 + i * CANVAS_NOTE_LINE_HEIGHT)}" fill="${palette.textPrimary}" font-family="${FONT_SANS}" font-size="12.5">${escapeXml(lineText)}</text>`,
+    );
+  }
+
+  return `<g>${parts.join('')}</g>`;
 }
 
 function renderEntitySvg(item: EntitySceneItem, palette: ResolvedPalette): string {
@@ -141,7 +184,10 @@ export function renderDiagramToSvgString(
   options: ExportSvgOptions = {},
 ): RenderedSvgResult {
   const theme: ExportSvgTheme = options.theme ?? 'light';
-  const padding = options.padding ?? 32;
+  const padding =
+    typeof options.padding === 'number' && Number.isFinite(options.padding) && options.padding >= 0
+      ? options.padding
+      : 32;
   const palette = PALETTES[theme];
   const scene = buildDiagramScene(diagram);
 
@@ -157,6 +203,11 @@ export function renderDiagramToSvgString(
   chunks.push(
     `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${palette.background}" />`,
   );
+
+  // 0. Blocos de nota livres do canvas (abaixo dos elementos EER para não encobrir conexões)
+  for (const noteItem of scene.notes) {
+    chunks.push(renderCanvasNoteSvg(noteItem, palette));
+  }
 
   // 1. Especializações / Generalizações
   for (const spec of scene.specializations) {
@@ -206,9 +257,9 @@ export function renderDiagramToSvgString(
     }
   }
 
-  // 4. Atributos em pirulito
+  // 4. Atributos em pirulito / escadinha ortogonal
   for (const attrItem of scene.attributes) {
-    const { attribute: attr, pos, anchor, labelOnLeft, textX, suffix } = attrItem;
+    const { attribute: attr, pos, stemPoints, labelOnLeft, textX, textY, suffix } = attrItem;
     const strokeColor = attr.isIdentifier ? palette.entityStroke : palette.textSecondary;
     const circleFill = attr.isIdentifier ? palette.entityStroke : palette.surface;
     const dashAttr = attr.isDerived ? ' stroke-dasharray="4 3"' : '';
@@ -217,7 +268,7 @@ export function renderDiagramToSvgString(
     const fontWeight = attr.isIdentifier ? '600' : '400';
 
     const attrParts: string[] = [
-      `<line x1="${fmt(anchor.x)}" y1="${fmt(anchor.y)}" x2="${fmt(pos.x)}" y2="${fmt(pos.y)}" stroke="${palette.textSecondary}" stroke-width="1.75"${dashAttr} />`,
+      `<polyline points="${stemPoints}" fill="none" stroke="${palette.textSecondary}" stroke-width="1.75" stroke-linejoin="round"${dashAttr} />`,
       `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${ATTRIBUTE_RADIUS}" fill="${circleFill}" stroke="${strokeColor}" stroke-width="2" />`,
     ];
 
@@ -232,7 +283,7 @@ export function renderDiagramToSvgString(
       : '';
 
     attrParts.push(
-      `<text x="${fmt(textX)}" y="${fmt(pos.y + 4)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
+      `<text x="${fmt(textX)}" y="${fmt(textY)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
     );
 
     chunks.push(`<g>${attrParts.join('')}</g>`);

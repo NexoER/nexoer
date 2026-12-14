@@ -1,12 +1,15 @@
 import {
   CURRENT_SCHEMA_VERSION,
+  MAX_CANVAS_NOTE_WIDTH,
   MAX_NOTES_LENGTH,
+  MIN_CANVAS_NOTE_WIDTH,
   type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
   type CardinalityMax,
   type CardinalityMin,
   type ConceptualAttribute,
+  type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
   type ConceptualRelationship,
@@ -56,6 +59,16 @@ const MAX_ROLE_LENGTH = 120;
 const MAX_TOTAL_ELEMENTS = 2000;
 const INVISIBLE_OR_CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF\uFFFE\uFFFF]/g;
 
+function stripLoneSurrogates(value: string): string {
+  return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) =>
+    m.length === 2 ? m : '',
+  );
+}
+
+function sanitizeSingleLineText(value: string): string {
+  return stripLoneSurrogates(value).replace(INVISIBLE_OR_CONTROL_PATTERN, '').trim();
+}
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -63,12 +76,15 @@ function isRecord(value: unknown): value is JsonRecord {
 function isNonEmptyString(value: unknown, maxLength = MAX_NAME_LENGTH): value is string {
   if (typeof value !== 'string') return false;
   if (value.length > maxLength) return false;
-  const visible = value.replace(INVISIBLE_OR_CONTROL_PATTERN, '').trim();
-  return visible.length > 0;
+  return sanitizeSingleLineText(value).length > 0;
 }
 
 function isValidId(value: unknown): value is string {
-  return isNonEmptyString(value, MAX_ID_LENGTH);
+  if (!isNonEmptyString(value, MAX_ID_LENGTH)) return false;
+  return (
+    stripLoneSurrogates(value) === value &&
+    value.replace(INVISIBLE_OR_CONTROL_PATTERN, '') === value
+  );
 }
 
 function isValidIsoDate(value: unknown): value is string {
@@ -86,8 +102,12 @@ function parseOptionalNotes(value: unknown, context: string): NotesParseResult {
       error: `${context}: campo "notes" excede o limite de ${MAX_NOTES_LENGTH} caracteres.`,
     };
   }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? { ok: true, notes: trimmed } : { ok: true };
+  const cleaned = stripLoneSurrogates(value)
+    .replace(MULTILINE_CONTROL_PATTERN, '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  return visible.length > 0 ? { ok: true, notes: cleaned } : { ok: true };
 }
 
 function migrateToCurrentSchema(parsed: JsonRecord): MigrateResult {
@@ -181,7 +201,7 @@ function parseEntities(raw: unknown, globalIds: Set<string>): readonly Conceptua
 
     entities.push({
       id: item.id,
-      name: item.name.trim(),
+      name: sanitizeSingleLineText(item.name),
       kind: item.kind as EntityKind,
       position,
       ...(typeof item.associatedRelationshipId === 'string'
@@ -257,7 +277,8 @@ function parseRelationships(
         return `${connLabel}: campo "relationshipAnchor" inválido.`;
       }
 
-      const trimmedRole = typeof conn.role === 'string' ? conn.role.trim() : undefined;
+      const trimmedRole =
+        typeof conn.role === 'string' ? sanitizeSingleLineText(conn.role) : undefined;
       const entityAnchor =
         typeof conn.entityAnchor === 'string' && conn.entityAnchor !== 'auto'
           ? (conn.entityAnchor as AnchorSide)
@@ -282,7 +303,7 @@ function parseRelationships(
 
     relationships.push({
       id: item.id,
-      name: item.name.trim(),
+      name: sanitizeSingleLineText(item.name),
       identifying: item.identifying,
       position,
       connections,
@@ -337,7 +358,7 @@ function parseAttributes(
       id: item.id,
       ownerId: item.ownerId,
       ownerKind: item.ownerKind as AttributeOwnerKind,
-      name: item.name.trim(),
+      name: sanitizeSingleLineText(item.name),
       isIdentifier: item.isIdentifier as boolean,
       isPartialKey: item.isPartialKey as boolean,
       isMultivalued: item.isMultivalued as boolean,
@@ -414,6 +435,65 @@ function parseSpecializations(
   }
 
   return specializations;
+}
+
+const MULTILINE_CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g;
+
+function parseCanvasNotes(
+  raw: unknown,
+  globalIds: Set<string>,
+): readonly ConceptualCanvasNote[] | undefined | string {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    return 'Campo "canvasNotes" deve ser uma lista.';
+  }
+
+  const notes: ConceptualCanvasNote[] = [];
+
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    const label = `Nota[${i}]`;
+    if (!isRecord(item)) return `${label}: formato inválido.`;
+    if (!isValidId(item.id)) return `${label}: campo "id" obrigatório ou inválido.`;
+    if (globalIds.has(item.id)) return `${label}: id duplicado "${item.id}".`;
+    globalIds.add(item.id);
+
+    if (typeof item.text !== 'string' || item.text.length > MAX_NOTES_LENGTH) {
+      return `${label}: campo "text" deve ser texto com até ${MAX_NOTES_LENGTH} caracteres.`;
+    }
+    const cleanedText = stripLoneSurrogates(item.text)
+      .replace(MULTILINE_CONTROL_PATTERN, '')
+      .replace(/\r\n?/g, '\n')
+      .trim();
+    if (cleanedText.replace(/[\u200B-\u200D\uFEFF]/g, '').trim().length === 0) {
+      return `${label}: campo "text" obrigatório.`;
+    }
+
+    const position = parsePosition(item.position, label);
+    if (typeof position === 'string') return position;
+
+    let width: number | undefined;
+    if (item.width !== undefined) {
+      if (
+        typeof item.width !== 'number' ||
+        !Number.isFinite(item.width) ||
+        item.width < MIN_CANVAS_NOTE_WIDTH ||
+        item.width > MAX_CANVAS_NOTE_WIDTH
+      ) {
+        return `${label}: campo "width" deve ser um número entre ${MIN_CANVAS_NOTE_WIDTH} e ${MAX_CANVAS_NOTE_WIDTH}.`;
+      }
+      width = Math.round(item.width);
+    }
+
+    notes.push({
+      id: item.id,
+      text: cleanedText,
+      position,
+      ...(width !== undefined ? { width } : {}),
+    });
+  }
+
+  return notes.length > 0 ? notes : undefined;
 }
 
 function validateReferences(diagram: ConceptualDiagram): string | undefined {
@@ -559,12 +639,16 @@ export function deserializeDiagram(raw: string): DeserializeResult {
   const specializations = parseSpecializations(record.specializations, globalIds);
   if (typeof specializations === 'string') return { ok: false, error: specializations };
 
+  const canvasNotes = parseCanvasNotes(record.canvasNotes, globalIds);
+  if (typeof canvasNotes === 'string') return { ok: false, error: canvasNotes };
+
   const totalConnections = relationships.reduce((acc, rel) => acc + rel.connections.length, 0);
   const totalElements =
     entities.length +
     relationships.length +
     attributes.length +
     specializations.length +
+    (canvasNotes?.length ?? 0) +
     totalConnections;
   if (totalElements > MAX_TOTAL_ELEMENTS) {
     return {
@@ -576,7 +660,7 @@ export function deserializeDiagram(raw: string): DeserializeResult {
   const diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: record.id,
-    name: record.name.trim(),
+    name: sanitizeSingleLineText(record.name),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     ...(diagramNotesResult.notes !== undefined ? { notes: diagramNotesResult.notes } : {}),
@@ -584,6 +668,7 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     relationships,
     attributes,
     specializations,
+    ...(canvasNotes !== undefined ? { canvasNotes } : {}),
   };
 
   const refError = validateReferences(diagram);

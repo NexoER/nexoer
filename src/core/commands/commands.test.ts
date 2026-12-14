@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_NOTES_LENGTH, createEmptyDiagram } from '../model/diagram.ts';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
@@ -9,10 +10,12 @@ import {
   disconnectEntityFromRelationship,
   expandCascadedTargets,
   moveAttribute,
+  moveCanvasNote,
   moveEntity,
   moveRelationship,
   moveSpecialization,
   removeAttribute,
+  removeCanvasNote,
   removeEntity,
   removeNodes,
   removeRelationship,
@@ -20,6 +23,7 @@ import {
   renameDiagram,
   translateNodes,
   updateAttribute,
+  updateCanvasNote,
   updateConnection,
   updateDiagramNotes,
   updateEntity,
@@ -514,5 +518,46 @@ describe('commands', () => {
 
     const removedSpec = removeNodes(moved, [{ kind: 'specialization', id: 's1' }], T1);
     expect(removedSpec.specializations).toHaveLength(0);
+  });
+
+  it('cria, atualiza, move, traduz em lote e remove canvasNotes omitindo campo quando vazio', () => {
+    let diagram = createEmptyDiagram('Notas no Canvas', { id: 'diag_cn', now: T0 });
+    diagram = addCanvasNote(
+      diagram,
+      { id: 'n1', text: '  Linha 1\r\nLinha 2  ', position: { x: 100, y: 100 }, width: 300 },
+      T1,
+    );
+    expect(diagram.canvasNotes).toEqual([
+      { id: 'n1', text: 'Linha 1\nLinha 2', position: { x: 100, y: 100 }, width: 300 },
+    ]);
+
+    expect(updateCanvasNote(diagram, 'n1', { text: 'Linha 1\nLinha 2' }, T1)).toBe(diagram);
+    diagram = moveCanvasNote(diagram, 'n1', { x: 140, y: 120 }, T1);
+    diagram = translateNodes(diagram, [{ kind: 'note', id: 'n1' }], 20, -20, T1);
+    expect(diagram.canvasNotes?.[0]?.position).toEqual({ x: 160, y: 100 });
+
+    const removed = removeCanvasNote(diagram, 'n1', T1);
+    expect(removed.canvasNotes).toBeUndefined();
+  });
+
+  it('preserva largura da nota com NaN e respeita MAX_NOTES_LENGTH em UTF-16 sem partir emoji', () => {
+    let diagram = createEmptyDiagram('Limites Unicode', { id: 'diag_u', now: T0 });
+    diagram = addCanvasNote(
+      diagram,
+      { id: 'n1', text: 'Nota inicial', position: { x: 100, y: 100 }, width: 360 },
+      T1,
+    );
+
+    // Largura não finita não deve resetar a largura customizada nem poluir histórico
+    expect(updateCanvasNote(diagram, 'n1', { width: Number.NaN }, T1)).toBe(diagram);
+    expect(updateCanvasNote(diagram, 'n1', { width: Number.POSITIVE_INFINITY }, T1)).toBe(diagram);
+
+    // 2500 emojis = 5000 code units UTF-16; deve truncar para <= MAX_NOTES_LENGTH sem surrogate órfão
+    const emojiOverflow = '😀'.repeat(2500);
+    const updated = updateDiagramNotes(diagram, emojiOverflow, T1);
+    expect(updated.notes).toBeDefined();
+    expect(updated.notes!.length).toBeLessThanOrEqual(MAX_NOTES_LENGTH);
+    expect(updated.notes!.length % 2).toBe(0);
+    expect(updated.notes).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
   });
 });

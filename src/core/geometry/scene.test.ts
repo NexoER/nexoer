@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttribute,
+  addCanvasNote,
   addEntity,
   addRelationship,
   addSpecialization,
   connectEntityToRelationship,
 } from '../commands/commands.ts';
 import { createEmptyDiagram } from '../model/diagram.ts';
-import { buildDiagramScene, findNodesInBox } from './scene.ts';
+import { buildDiagramScene, findNodesInBox, wrapCanvasNoteLines } from './scene.ts';
 
 describe('buildDiagramScene', () => {
   it('retorna fallback seguro de bounding box para diagrama vazio', () => {
@@ -149,5 +150,111 @@ describe('buildDiagramScene', () => {
       ]),
     );
     expect(richHits.some((h) => h.id === 'e_f')).toBe(false);
+  });
+
+  it('inclui canvasNotes na cena, no bounding box, na quebra de linhas e em findNodesInBox', () => {
+    const wrapped = wrapCanvasNoteLines('Exercício 01:\nPalavraMuitoLongaSemEspacoQueDeveQuebrar', 14);
+    expect(wrapped.length).toBeGreaterThanOrEqual(3);
+
+    let diagram = createEmptyDiagram('Com Nota');
+    diagram = addCanvasNote(diagram, {
+      id: 'n1',
+      text: 'Nota de aula sobre cardinalidades.',
+      position: { x: 200, y: 150 },
+      width: 240,
+    });
+
+    const scene = buildDiagramScene(diagram);
+    expect(scene.notes).toHaveLength(1);
+    expect(scene.bounds.isEmpty).toBe(false);
+    expect(findNodesInBox(scene, { minX: 150, minY: 120, maxX: 250, maxY: 180 })).toEqual([
+      { kind: 'note', id: 'n1' },
+    ]);
+
+    // Largura não finita (NaN) deve cair para DEFAULT_CANVAS_NOTE_WIDTH (240) sem propagar NaN
+    const nanDiagram = {
+      ...diagram,
+      canvasNotes: [
+        {
+          ...diagram.canvasNotes![0]!,
+          width: Number.NaN,
+        },
+      ],
+    };
+    const nanScene = buildDiagramScene(nanDiagram);
+    expect(nanScene.notes[0]?.width).toBe(240);
+    expect(Number.isFinite(nanScene.bounds.width)).toBe(true);
+    expect(Number.isFinite(nanScene.bounds.height)).toBe(true);
+
+    // Fallback de texto vazio/espaços e truncamento com reticências acima de 24 linhas
+    expect(wrapCanvasNoteLines('   \n  ', 20)).toEqual(['Nota']);
+    const manyLines = Array.from({ length: 30 }, (_, i) => `Linha ${i + 1} completa`).join('\n');
+    const truncated = wrapCanvasNoteLines(manyLines, 16, 24);
+    expect(truncated).toHaveLength(24);
+    expect(truncated[23]?.endsWith('…')).toBe(true);
+  });
+
+  it('gera hastes ortogonais em L acima da entidade e garfo ortogonal para atributos compostos', () => {
+    let diagram = createEmptyDiagram('Escadinha');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 160, y: 180 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_id',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'id',
+      isIdentifier: true,
+      position: { x: 112, y: 100 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_end',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'endereco',
+      position: { x: 124, y: 124 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_rua',
+      ownerId: 'a_end',
+      ownerKind: 'attribute',
+      name: 'rua',
+      position: { x: 240, y: 112 },
+    });
+
+    const scene = buildDiagramScene(diagram);
+    const idItem = scene.attributes.find((a) => a.attribute.id === 'a_id')!;
+    const endItem = scene.attributes.find((a) => a.attribute.id === 'a_end')!;
+    const ruaItem = scene.attributes.find((a) => a.attribute.id === 'a_rua')!;
+
+    // Haste em L com 3 vértices (topo -> cotovelo -> bolinha) e rótulo sempre à direita (┌─● id)
+    expect(idItem.stemPoints.split(' ')).toHaveLength(3);
+    expect(idItem.anchor.y).toBe(150);
+    expect(idItem.labelOnLeft).toBe(false);
+
+    // Atributo composto eleva o rótulo acima do galho horizontal (textY < pos.y)
+    expect(endItem.textY).toBeLessThan(endItem.pos.y);
+    // Sub-atributo usa garfo ortogonal de 4 pontos
+    expect(ruaItem.stemPoints.split(' ')).toHaveLength(4);
+
+    // Atributo de relacionamento encapsulado por associativa ancora na borda externa da moldura
+    let assocDiag = createEmptyDiagram('AssocAttr');
+    assocDiag = addRelationship(assocDiag, { id: 'r1', name: 'Matricula', position: { x: 300, y: 200 } });
+    assocDiag = addEntity(assocDiag, {
+      id: 'e_assoc',
+      name: 'Inscricao',
+      kind: 'associative',
+      associatedRelationshipId: 'r1',
+      position: { x: 300, y: 200 },
+    });
+    assocDiag = addAttribute(assocDiag, {
+      id: 'a_rel',
+      ownerId: 'r1',
+      ownerKind: 'relationship',
+      name: 'data',
+      position: { x: 230, y: 110 },
+    });
+    const assocScene = buildDiagramScene(assocDiag);
+    const assocBox = assocScene.linkedAssociativeEntities[0]!;
+    const relAttr = assocScene.attributes.find((a) => a.attribute.id === 'a_rel')!;
+    expect(relAttr.anchor.y).toBe(assocBox.top);
   });
 });

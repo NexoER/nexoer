@@ -1,10 +1,15 @@
 import {
+  DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_CANVAS_NOTE_WIDTH,
   MAX_NOTES_LENGTH,
+  MIN_CANVAS_NOTE_WIDTH,
   createId,
+  getCanvasNotes,
   type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
   type ConceptualAttribute,
+  type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
   type ConceptualRelationship,
@@ -18,14 +23,38 @@ function resolveTimestamp(now?: string): string {
   return now ?? new Date().toISOString();
 }
 
+const NOTE_INVALID_CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g;
+
+function stripLoneSurrogates(value: string): string {
+  return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) =>
+    m.length === 2 ? m : '',
+  );
+}
+
+function truncateCodePoints(value: string, maxLength: number): string {
+  if (value.length <= maxLength) return value;
+  let result = '';
+  let utf16Len = 0;
+  for (const cp of Array.from(value)) {
+    if (utf16Len + cp.length > maxLength) break;
+    result += cp;
+    utf16Len += cp.length;
+  }
+  return result;
+}
+
 function normalizeOptionalNotes(
   notes: string | null | undefined,
   fallback?: string,
 ): string | undefined {
   if (notes === undefined) return fallback;
   if (notes === null) return undefined;
-  const normalized = notes.trim().slice(0, MAX_NOTES_LENGTH);
-  return normalized.length > 0 ? normalized : undefined;
+  const cleaned = truncateCodePoints(
+    stripLoneSurrogates(notes).replace(NOTE_INVALID_CONTROL_PATTERN, '').replace(/\r\n?/g, '\n').trim(),
+    MAX_NOTES_LENGTH,
+  ).trim();
+  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  return visible.length > 0 ? cleaned : undefined;
 }
 
 function collectCascadeAttributeIds(
@@ -901,7 +930,131 @@ export function removeSpecialization(
   };
 }
 
-export type DiagramNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization';
+function normalizeCanvasNoteText(text: string): string {
+  const cleaned = truncateCodePoints(
+    stripLoneSurrogates(text)
+      .replace(NOTE_INVALID_CONTROL_PATTERN, '')
+      .replace(/\r\n?/g, '\n')
+      .trim(),
+    MAX_NOTES_LENGTH,
+  );
+  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  return visible.length > 0 ? cleaned : '';
+}
+
+function normalizeCanvasNoteWidth(width: number | undefined): number | undefined {
+  if (width === undefined || !Number.isFinite(width)) return undefined;
+  const clamped = Math.round(
+    Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, width)),
+  );
+  return clamped === DEFAULT_CANVAS_NOTE_WIDTH ? undefined : clamped;
+}
+
+export interface AddCanvasNoteInput {
+  readonly id?: string;
+  readonly text: string;
+  readonly position: Position;
+  readonly width?: number;
+}
+
+export interface UpdateCanvasNotePatch {
+  readonly text?: string;
+  readonly position?: Position;
+  readonly width?: number;
+}
+
+export function addCanvasNote(
+  diagram: ConceptualDiagram,
+  input: AddCanvasNoteInput,
+  now?: string,
+): ConceptualDiagram {
+  const normalizedText = normalizeCanvasNoteText(input.text) || 'Nota';
+  const normalizedWidth = normalizeCanvasNoteWidth(input.width);
+  const note: ConceptualCanvasNote = {
+    id: input.id ?? createId('note'),
+    text: normalizedText,
+    position: input.position,
+    ...(normalizedWidth !== undefined ? { width: normalizedWidth } : {}),
+  };
+
+  return {
+    ...diagram,
+    canvasNotes: [...getCanvasNotes(diagram), note],
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+export function updateCanvasNote(
+  diagram: ConceptualDiagram,
+  noteId: string,
+  patch: UpdateCanvasNotePatch,
+  now?: string,
+): ConceptualDiagram {
+  const notes = getCanvasNotes(diagram);
+  const index = notes.findIndex((n) => n.id === noteId);
+  if (index === -1) return diagram;
+
+  const current = notes[index]!;
+  const nextText =
+    patch.text !== undefined ? normalizeCanvasNoteText(patch.text) || current.text : current.text;
+  const nextWidth =
+    patch.width !== undefined && Number.isFinite(patch.width)
+      ? normalizeCanvasNoteWidth(patch.width)
+      : current.width;
+  const nextPos = patch.position ?? current.position;
+
+  if (
+    nextText === current.text &&
+    nextWidth === current.width &&
+    nextPos.x === current.position.x &&
+    nextPos.y === current.position.y
+  ) {
+    return diagram;
+  }
+
+  const updated: ConceptualCanvasNote = {
+    id: current.id,
+    text: nextText,
+    position: nextPos,
+    ...(nextWidth !== undefined ? { width: nextWidth } : {}),
+  };
+
+  return {
+    ...diagram,
+    canvasNotes: notes.map((n, i) => (i === index ? updated : n)),
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+export function moveCanvasNote(
+  diagram: ConceptualDiagram,
+  noteId: string,
+  position: Position,
+  now?: string,
+): ConceptualDiagram {
+  return updateCanvasNote(diagram, noteId, { position }, now);
+}
+
+export function removeCanvasNote(
+  diagram: ConceptualDiagram,
+  noteId: string,
+  now?: string,
+): ConceptualDiagram {
+  const notes = getCanvasNotes(diagram);
+  if (!notes.some((n) => n.id === noteId)) {
+    return diagram;
+  }
+
+  const remaining = notes.filter((n) => n.id !== noteId);
+  const { canvasNotes: _ignored, ...rest } = diagram;
+  return {
+    ...rest,
+    ...(remaining.length > 0 ? { canvasNotes: remaining } : {}),
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+export type DiagramNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
 
 export interface DiagramNodeRef {
   readonly kind: DiagramNodeKind;
@@ -913,6 +1066,7 @@ export interface ExpandedCascadeSet {
   readonly relationshipIds: ReadonlySet<string>;
   readonly attributeIds: ReadonlySet<string>;
   readonly specializationIds: ReadonlySet<string>;
+  readonly noteIds: ReadonlySet<string>;
 }
 
 /**
@@ -927,11 +1081,13 @@ export function expandCascadedTargets(
   const relationshipIds = new Set<string>();
   const attributeIds = new Set<string>();
   const specializationIds = new Set<string>();
+  const noteIds = new Set<string>();
 
   const entityMap = new Map(diagram.entities.map((e) => [e.id, e]));
   const relationshipSet = new Set(diagram.relationships.map((r) => r.id));
   const attributeSet = new Set(diagram.attributes.map((a) => a.id));
   const specializationSet = new Set(diagram.specializations.map((s) => s.id));
+  const noteSet = new Set(getCanvasNotes(diagram).map((n) => n.id));
 
   for (const target of targets) {
     if (target.kind === 'entity') {
@@ -990,10 +1146,13 @@ export function expandCascadedTargets(
     } else if (target.kind === 'specialization') {
       if (!specializationSet.has(target.id)) continue;
       specializationIds.add(target.id);
+    } else if (target.kind === 'note') {
+      if (!noteSet.has(target.id)) continue;
+      noteIds.add(target.id);
     }
   }
 
-  return { entityIds, relationshipIds, attributeIds, specializationIds };
+  return { entityIds, relationshipIds, attributeIds, specializationIds, noteIds };
 }
 
 /**
@@ -1015,20 +1174,20 @@ export function translateNodes(
     return diagram;
   }
 
-  const { entityIds, relationshipIds, attributeIds, specializationIds } = expandCascadedTargets(
-    diagram,
-    targets,
-  );
+  const { entityIds, relationshipIds, attributeIds, specializationIds, noteIds } =
+    expandCascadedTargets(diagram, targets);
   if (
     entityIds.size === 0 &&
     relationshipIds.size === 0 &&
     attributeIds.size === 0 &&
-    specializationIds.size === 0
+    specializationIds.size === 0 &&
+    noteIds.size === 0
   ) {
     return diagram;
   }
 
   const relPosById = new Map(diagram.relationships.map((r) => [r.id, r.position]));
+  const currentNotes = getCanvasNotes(diagram);
 
   return {
     ...diagram,
@@ -1064,6 +1223,15 @@ export function translateNodes(
               : spec,
           )
         : diagram.specializations,
+    ...(noteIds.size > 0
+      ? {
+          canvasNotes: currentNotes.map((note) =>
+            noteIds.has(note.id)
+              ? { ...note, position: { x: note.position.x + dx, y: note.position.y + dy } }
+              : note,
+          ),
+        }
+      : {}),
     updatedAt: resolveTimestamp(now),
   };
 }
@@ -1083,6 +1251,9 @@ export function removeNodes(
 
   for (const target of targets) {
     switch (target.kind) {
+      case 'note':
+        next = removeCanvasNote(next, target.id, timestamp);
+        break;
       case 'specialization':
         next = removeSpecialization(next, target.id, timestamp);
         break;

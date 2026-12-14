@@ -19,7 +19,7 @@ export function createStarterDiagram(): ConceptualDiagram {
 
   diagram = addEntity(
     diagram,
-    { id: 'ent_cliente', name: 'Cliente', kind: 'strong', position: { x: 160, y: 180 } },
+    { id: 'ent_cliente', name: 'Cliente', kind: 'strong', position: { x: 160, y: 260 } },
     now,
   );
   diagram = addAttribute(
@@ -30,7 +30,7 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerKind: 'entity',
       name: 'id',
       isIdentifier: true,
-      position: { x: 120, y: 100 },
+      position: { x: 112, y: 180 },
     },
     now,
   );
@@ -41,14 +41,14 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerId: 'ent_cliente',
       ownerKind: 'entity',
       name: 'nome',
-      position: { x: 200, y: 100 },
+      position: { x: 124, y: 204 },
     },
     now,
   );
 
   diagram = addEntity(
     diagram,
-    { id: 'ent_pedido', name: 'Pedido', kind: 'strong', position: { x: 640, y: 180 } },
+    { id: 'ent_pedido', name: 'Pedido', kind: 'strong', position: { x: 640, y: 260 } },
     now,
   );
   diagram = addAttribute(
@@ -59,7 +59,7 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerKind: 'entity',
       name: 'numero',
       isIdentifier: true,
-      position: { x: 600, y: 100 },
+      position: { x: 592, y: 180 },
     },
     now,
   );
@@ -70,14 +70,14 @@ export function createStarterDiagram(): ConceptualDiagram {
       ownerId: 'ent_pedido',
       ownerKind: 'entity',
       name: 'data',
-      position: { x: 680, y: 100 },
+      position: { x: 604, y: 204 },
     },
     now,
   );
 
   diagram = addRelationship(
     diagram,
-    { id: 'rel_realiza', name: 'Realiza', identifying: false, position: { x: 400, y: 180 } },
+    { id: 'rel_realiza', name: 'Realiza', identifying: false, position: { x: 400, y: 260 } },
     now,
   );
   diagram = connectEntityToRelationship(

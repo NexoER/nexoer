@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   ATTRIBUTE_RADIUS,
+  CANVAS_NOTE_LINE_HEIGHT,
   GRID_SIZE,
   RELATIONSHIP_HEIGHT,
   SPECIALIZATION_SIZE,
@@ -239,7 +240,7 @@ export function HeuserCanvas({
 
   // Calcula em tempo real todos os nós que acompanham o grupo arrastado (sem duplicar cascatas)
   const dragCascade = useMemo(() => {
-    if (!dragNode) {
+    if (!dragNode || !dragNode.moved) {
       return {
         dx: 0,
         dy: 0,
@@ -247,6 +248,7 @@ export function HeuserCanvas({
         relationshipIds: new Set<string>(),
         attributeIds: new Set<string>(),
         specializationIds: new Set<string>(),
+        noteIds: new Set<string>(),
       };
     }
 
@@ -269,6 +271,9 @@ export function HeuserCanvas({
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
       }
       if (kind === 'specialization' && dragCascade.specializationIds.has(id)) {
+        return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
+      }
+      if (kind === 'note' && dragCascade.noteIds.has(id)) {
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
       }
       return fallback;
@@ -368,8 +373,12 @@ export function HeuserCanvas({
       return;
     }
 
-    if (connectMode && (kind === 'entity' || kind === 'relationship')) {
-      onConnectClick(kind, id, event.shiftKey);
+    if (connectMode) {
+      if (kind === 'entity' || kind === 'relationship') {
+        onConnectClick(kind, id, event.shiftKey);
+      } else {
+        onCancelConnect();
+      }
       return;
     }
 
@@ -401,6 +410,14 @@ export function HeuserCanvas({
 
   const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (dragNode && event.pointerId === dragNode.pointerId) {
+      const dist = Math.hypot(
+        event.clientX - dragNode.startClientX,
+        event.clientY - dragNode.startClientY,
+      );
+      const nextMoved = dragNode.moved || dist >= 4;
+      if (!nextMoved) {
+        return;
+      }
       const dx = (event.clientX - dragNode.startClientX) / viewport.zoom;
       const dy = (event.clientY - dragNode.startClientY) / viewport.zoom;
       const rawNext: Position = {
@@ -408,14 +425,10 @@ export function HeuserCanvas({
         y: dragNode.originPos.y + dy,
       };
       const nextPos = snapEnabled ? snapPosition(rawNext) : rawNext;
-      const dist = Math.hypot(
-        event.clientX - dragNode.startClientX,
-        event.clientY - dragNode.startClientY,
-      );
       setDragNode({
         ...dragNode,
         currentPos: nextPos,
-        moved: dragNode.moved || dist >= 4,
+        moved: true,
       });
       return;
     }
@@ -507,8 +520,12 @@ export function HeuserCanvas({
   ) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      if (connectMode && (kind === 'entity' || kind === 'relationship')) {
-        onConnectClick(kind, id, event.shiftKey);
+      if (connectMode) {
+        if (kind === 'entity' || kind === 'relationship') {
+          onConnectClick(kind, id, event.shiftKey);
+        } else {
+          onCancelConnect();
+        }
       } else if (event.shiftKey) {
         onToggleSelect({ kind, id });
       } else {
@@ -667,6 +684,81 @@ export function HeuserCanvas({
         aria-label={`Canvas do diagrama ${diagram.name}`}
       >
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
+          {/* 0. Blocos de nota livres do canvas */}
+          {scene.notes.map((noteItem) => {
+            const { note, pos, width, height, left, top, lines } = noteItem;
+            const isSelected = visualSelectedKeySet.has(selectionKey({ kind: 'note', id: note.id }));
+            const fold = 14;
+            const bodyPoints = `${left},${top} ${left + width - fold},${top} ${left + width},${top + fold} ${left + width},${top + height} ${left},${top + height}`;
+            const foldPoints = `${left + width - fold},${top} ${left + width - fold},${top + fold} ${left + width},${top + fold}`;
+
+            const fullNoteText = note.text.replace(/\s+/g, ' ').trim();
+            const noteAriaText =
+              fullNoteText.length > 300 ? `${fullNoteText.slice(0, 299)}…` : fullNoteText || 'Nota';
+
+            return (
+              <g
+                key={note.id}
+                className={
+                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                }
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                aria-label={`Nota: ${noteAriaText}`}
+                onPointerDown={(e) => handleNodePointerDown(e, 'note', note.id, pos)}
+                onKeyDown={(e) => handleNodeKeyDown(e, 'note', note.id)}
+              >
+                {isSelected && (
+                  <rect
+                    x={left - 6}
+                    y={top - 6}
+                    width={width + 12}
+                    height={height + 12}
+                    rx={6}
+                    className={styles.selectionRing}
+                  />
+                )}
+                <polygon
+                  points={bodyPoints}
+                  fill="var(--color-warning-soft)"
+                  stroke="var(--color-warning)"
+                  strokeWidth={1.75}
+                />
+                <polyline
+                  points={foldPoints}
+                  fill="none"
+                  stroke="var(--color-warning)"
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={left + 12}
+                  y={top + 18}
+                  fill="var(--color-warning-text)"
+                  fontFamily="var(--font-mono)"
+                  fontSize="10"
+                  fontWeight="700"
+                >
+                  NOTA
+                </text>
+                {lines.map((lineText, idx) =>
+                  lineText ? (
+                    <text
+                      key={idx}
+                      x={left + 12}
+                      y={top + 36 + idx * CANVAS_NOTE_LINE_HEIGHT}
+                      fill="var(--text-primary)"
+                      fontFamily="var(--font-sans)"
+                      fontSize="12.5"
+                    >
+                      {lineText}
+                    </text>
+                  ) : null,
+                )}
+              </g>
+            );
+          })}
+
           {/* 1. Especializações / Generalizações */}
           {scene.specializations.map((specItem) => {
             const {
@@ -689,7 +781,9 @@ export function HeuserCanvas({
             return (
               <g
                 key={spec.id}
-                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
+                className={
+                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                }
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
@@ -798,7 +892,8 @@ export function HeuserCanvas({
 
           {/* 4. Atributos em pirulito (Notação Heuser) */}
           {scene.attributes.map((attrItem) => {
-            const { attribute: attr, pos: attrPos, anchor, labelOnLeft, textX, suffix } = attrItem;
+            const { attribute: attr, pos: attrPos, stemPoints, labelOnLeft, textX, textY, suffix } =
+              attrItem;
             const isSelected = visualSelectedKeySet.has(
               selectionKey({ kind: 'attribute', id: attr.id }),
             );
@@ -809,7 +904,9 @@ export function HeuserCanvas({
             return (
               <g
                 key={attr.id}
-                className={isPanArmed ? styles.svgPanArmed : styles.nodeGroup}
+                className={
+                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                }
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
@@ -817,13 +914,12 @@ export function HeuserCanvas({
                 onPointerDown={(e) => handleNodePointerDown(e, 'attribute', attr.id, attr.position)}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
               >
-                <line
-                  x1={anchor.x}
-                  y1={anchor.y}
-                  x2={attrPos.x}
-                  y2={attrPos.y}
+                <polyline
+                  points={stemPoints}
+                  fill="none"
                   stroke="var(--text-secondary)"
                   strokeWidth={1.75}
+                  strokeLinejoin="round"
                   strokeDasharray={attr.isDerived ? '4 3' : undefined}
                 />
                 {/* Hit-area ampliada invisível para clique e arraste confortáveis */}
@@ -854,7 +950,7 @@ export function HeuserCanvas({
                 )}
                 <text
                   x={textX}
-                  y={attrPos.y + 4}
+                  y={textY}
                   textAnchor={labelOnLeft ? 'end' : 'start'}
                   fill="var(--text-primary)"
                   fontFamily={attr.isIdentifier ? 'var(--font-mono)' : 'var(--font-sans)'}

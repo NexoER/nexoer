@@ -3,6 +3,9 @@
  */
 export const CURRENT_SCHEMA_VERSION = 1 as const;
 export const MAX_NOTES_LENGTH = 4000 as const;
+export const DEFAULT_CANVAS_NOTE_WIDTH = 240 as const;
+export const MIN_CANVAS_NOTE_WIDTH = 160 as const;
+export const MAX_CANVAS_NOTE_WIDTH = 480 as const;
 
 export type EntityKind = 'strong' | 'weak' | 'associative';
 export type AttributeOwnerKind = 'entity' | 'relationship' | 'attribute';
@@ -71,6 +74,13 @@ export interface ConceptualSpecialization {
   readonly notes?: string;
 }
 
+export interface ConceptualCanvasNote {
+  readonly id: string;
+  readonly text: string;
+  readonly position: Position;
+  readonly width?: number;
+}
+
 /**
  * Representação semântica do diagrama conceitual (EER), independente de estilo visual.
  */
@@ -85,6 +95,7 @@ export interface ConceptualDiagram {
   readonly relationships: readonly ConceptualRelationship[];
   readonly attributes: readonly ConceptualAttribute[];
   readonly specializations: readonly ConceptualSpecialization[];
+  readonly canvasNotes?: readonly ConceptualCanvasNote[];
 }
 
 export interface CreateDiagramOptions {
