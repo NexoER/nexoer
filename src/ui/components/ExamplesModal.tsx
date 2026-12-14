@@ -126,7 +126,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
               <button
                 type="button"
                 className={styles.openBtn}
-                aria-label={`Abrir exemplo ${example.title} no estúdio`}
+                aria-label={`Abrir no estúdio: ${example.title}`}
                 onClick={() => {
                   onSelectExample(example.create(), example.title);
                   onClose();
@@ -156,7 +156,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
             <button
               type="button"
               className={styles.openBtn}
-              aria-label="Abrir exemplo rápido Loja Online no estúdio"
+              aria-label="Abrir no estúdio: Exemplo rápido — Loja Online"
               onClick={() => {
                 onSelectExample(createStarterDiagram(), 'Exemplo — Loja Online');
                 onClose();

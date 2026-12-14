@@ -615,6 +615,7 @@ export function HeuserCanvas({
             width={width + 12}
             height={height + 12}
             rx={9}
+            fill="none"
             className={styles.selectionRing}
           />
         )}
@@ -625,6 +626,7 @@ export function HeuserCanvas({
             width={width + 14}
             height={height + 14}
             rx={10}
+            fill="none"
             className={styles.connectSourceRing}
           />
         )}
@@ -757,6 +759,7 @@ export function HeuserCanvas({
                     width={width + 12}
                     height={height + 12}
                     rx={6}
+                    fill="none"
                     className={styles.selectionRing}
                   />
                 )}
@@ -1061,6 +1064,7 @@ export function HeuserCanvas({
                       relWidth + 12,
                       RELATIONSHIP_HEIGHT + 10,
                     )}
+                    fill="none"
                     className={styles.selectionRing}
                   />
                 )}
@@ -1072,6 +1076,7 @@ export function HeuserCanvas({
                       relWidth + 14,
                       RELATIONSHIP_HEIGHT + 12,
                     )}
+                    fill="none"
                     className={styles.connectSourceRing}
                   />
                 )}
@@ -1184,7 +1189,7 @@ export function HeuserCanvas({
               : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou Esc sai'
             : panMode
               ? 'Modo mover tela: arraste com o botão esquerdo · Clique em Mover tela ou Esc para voltar ao seletor'
-              : 'Duplo clique ou F2 edita · Arraste no fundo para selecionar área · Scroll/Espaço move a tela · Setas movem nós'}
+              : 'Duplo clique ou F2 edita · Arraste no fundo para selecionar área · Roda dá zoom · Espaço/meio move a tela'}
       </div>
     </div>
   );

@@ -61,27 +61,31 @@ button {
     outline-offset: 2px;
   }
 
-  svg text {
-    fill: CanvasText;
+  svg text,
+  svg tspan {
+    fill: CanvasText !important;
   }
 
-  svg g[role='button'] > rect:not([fill='none']):not([fill='transparent']),
-  svg g[role='button'] > polygon:not([fill='none']) {
+  :where(svg g[role='button'] > rect:not([fill='none']):not([fill='transparent'])),
+  :where(svg g[role='button'] > polygon:not([fill='none'])) {
     fill: Canvas !important;
     stroke: CanvasText !important;
   }
 
-  svg g[role='button'] > line,
-  svg g[role='button'] > polyline {
+  :where(svg rect[fill='none']),
+  :where(svg polygon[fill='none']),
+  :where(svg line),
+  :where(svg polyline),
+  :where(svg path[fill='none']) {
     stroke: CanvasText !important;
   }
 
-  svg g[role='button'] > circle[fill='var(--bg-surface)'] {
+  :where(svg g[role='button'] > circle[fill='var(--bg-surface)']) {
     fill: Canvas !important;
     stroke: CanvasText !important;
   }
 
-  svg g[role='button'] > circle[fill='var(--color-entity)'] {
+  :where(svg g[role='button'] > circle[fill='var(--color-entity)']) {
     fill: CanvasText !important;
     stroke: CanvasText !important;
   }
