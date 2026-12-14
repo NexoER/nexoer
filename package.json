@@ -1,17 +1,30 @@
 {
   "name": "nexoer",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Modelador de dados conceitual (EER) open-source na notação Heuser/brModelo, focado em aprendizado e sala de aula.",
+  "author": "Getulio Vagner",
+  "homepage": "https://nexoer.github.io/nexoer/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NexoER/nexoer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NexoER/nexoer/issues"
+  },
   "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "icons": "node scripts/generate-brand-icons.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

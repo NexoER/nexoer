@@ -4,6 +4,22 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.0.0] - 2026-12-14
+
+Primeiro lançamento estável do **NexoER** para **Modelagem de Dados Conceitual (EER)** na notação **Heuser / brModelo** — 100% web, open-source (MIT) e offline (PWA).
+
+### Adicionado
+- **Experiência mobile e toque (LinkedIn / smartphones e tablets):** enquadramento inicial automático (`fitDiagramToScreen`), painel lateral recolhido por padrão em telas `< 900 px`, `Toolbar` rolável horizontalmente em 1 linha, pan com 1 dedo no fundo do canvas e *pinch-to-zoom* com 2 dedos (`src/ui/canvas/HeuserCanvas.tsx`).
+- **Modal acessível de Ajuda Rápida, Atalhos e Guia Heuser (`?`)** (`src/ui/components/HelpModal.tsx`), além de botão **`Duplicar (Ctrl+D)`** também para seleção única no inspetor e opção **`SVG — Vetorial Tema Escuro`** no menu **Exportar**.
+- **Card Open Graph (`public/og-image.png`, `1200×630`)** e meta tags sociais (`og:*` e `twitter:card`) em `index.html`, mais `SECURITY.md`, templates `.github/` e documentação `1.0.0` atualizada (`README.md`, `docs/arquitetura.md`, `CONTRIBUTING.md`).
+- **Novas regras didáticas EER no validador (`src/core/semantics/validator.ts`):** relacionamento identificador sem entidade fraca, detecção de ciclo fechado de entidades fracas sem proprietária forte raiz, atributo composto com apenas 1 sub-atributo e validações defensivas de entidade associativa.
+- **Trava automática de sincronia de versão (`src/app/pwa.test.ts`):** garante no CI que `package.json`, `public/sw.js` (`CACHE_NAME`) e `src/ui/App.tsx` permaneçam sempre na mesma versão.
+
+### Corrigido
+- **Invariantes unificados entre comandos e serializador (`src/core/`):** limites de tamanho de nome (`200`) e papel (`120`), sanitização de caracteres invisíveis/surrogates, clamp de coordenadas (`±1.000.000`), teto de `2000` elementos, contador monotônico em `createId`, unicidade de entidade associativa por relacionamento, bloqueio de auto-ligação associativa e exclusão mútua entre `isIdentifier` e `isMultivalued` em `updateAttribute`.
+- **Paridade visual Dark Mode e P&B ABNT (`tokens.css`, `scene.ts`, `svgExporter.ts`):** preenchimentos opacos nos nós do tema escuro (eliminando vazamento da grade e da linha dupla de especialização total), alinhamento perpendicular de `parentLineEnd`, bordas pretas nos badges P&B, pilha de fontes macOS/iOS no exportador SVG, truncamento visual seguro para nomes longos e suporte a grafemas compostos (`Intl.Segmenter`) em notas e nomes de arquivo.
+- **Sessão, Safari iOS e acessibilidade WCAG 2.1 AA:** limpeza do estado `externalConflict` ao abrir/criar novo diagrama, teto de `16 MP` na rasterização PNG para compatibilidade com WebKit Safari iOS/iPadOS, zoom centralizado nos botões `+`/`−`/`100%`, foco restaurado ao excluir nós no canvas, conformidade WCAG 2.5.3 (*Label in Name*) e 1.4.11 (*Non-text Contrast*) e endurecimento de permissões/`npm test` nos workflows do GitHub Actions.
+
 ## [0.6.0] - 2026-12-14
 
 ### Adicionado
