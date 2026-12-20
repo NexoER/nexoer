@@ -16,7 +16,7 @@ describe('exportImage (computeRasterDimensions)', () => {
 
   it('reduz escala proporcionalmente quando a área ultrapassa 16 MP (compatibilidade Safari iOS)', () => {
     const dims = computeRasterDimensions(5000, 5000, 2);
-    expect(dims.width * dims.height).toBeLessThanOrEqual(MAX_CANVAS_AREA + 10_000);
+    expect(dims.width * dims.height).toBeLessThanOrEqual(MAX_CANVAS_AREA);
     expect(dims.width).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
     expect(dims.height).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
     expect(dims.scale).toBeLessThan(1);

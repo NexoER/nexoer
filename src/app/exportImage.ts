@@ -34,8 +34,8 @@ export function computeRasterDimensions(
   const scale = Math.min(safeRequested, maxScaleBySide, maxScaleByArea);
 
   return {
-    width: Math.max(1, Math.round(safeW * scale)),
-    height: Math.max(1, Math.round(safeH * scale)),
+    width: Math.max(1, Math.floor(safeW * scale)),
+    height: Math.max(1, Math.floor(safeH * scale)),
     scale: Number(scale.toFixed(4)),
   };
 }

@@ -69,6 +69,8 @@ interface DragNodeState {
 
 interface PanState {
   readonly pointerId: number;
+  readonly startClientX: number;
+  readonly startClientY: number;
   readonly lastClientX: number;
   readonly lastClientY: number;
   readonly moved: boolean;
@@ -186,6 +188,13 @@ export function HeuserCanvas({
       if (activePointerId !== undefined && svgEl?.hasPointerCapture(activePointerId)) {
         svgEl.releasePointerCapture(activePointerId);
       }
+      for (const touchId of touchPointsRef.current.keys()) {
+        if (svgEl?.hasPointerCapture(touchId)) {
+          svgEl.releasePointerCapture(touchId);
+        }
+      }
+      touchPointsRef.current.clear();
+      pinchRef.current = null;
       dragNodeRef.current = null;
       marqueeStateRef.current = null;
       panStateRef.current = null;
@@ -323,13 +332,17 @@ export function HeuserCanvas({
     clearSelectionOnTap = false,
   ) => {
     svgRef.current?.setPointerCapture(pointerId);
-    setPanState({
+    const nextPan: PanState = {
       pointerId,
+      startClientX: clientX,
+      startClientY: clientY,
       lastClientX: clientX,
       lastClientY: clientY,
       moved: false,
       clearSelectionOnTap,
-    });
+    };
+    panStateRef.current = nextPan;
+    setPanState(nextPan);
   };
 
   const beginPinchIfReady = () => {
@@ -473,18 +486,24 @@ export function HeuserCanvas({
 
         const panDx = midX - prev.midX;
         const panDy = midY - prev.midY;
-        if (Math.abs(panDx) > 0.5 || Math.abs(panDy) > 0.5) {
+        const appliedPan = Math.abs(panDx) > 0.5 || Math.abs(panDy) > 0.5;
+        if (appliedPan) {
           onPanBy(panDx, panDy);
         }
 
         const ratio = dist / prev.dist;
         const zoomDelta = viewport.zoom * (ratio - 1);
-        if (Math.abs(zoomDelta) > 0.008 && svgRef.current) {
+        const appliedZoom = Math.abs(zoomDelta) > 0.008 && svgRef.current !== null;
+        if (appliedZoom && svgRef.current) {
           const rect = svgRef.current.getBoundingClientRect();
           onZoomAt(zoomDelta, midX - rect.left, midY - rect.top);
         }
 
-        pinchRef.current = { dist, midX, midY };
+        pinchRef.current = {
+          dist: appliedZoom ? dist : prev.dist,
+          midX: appliedPan ? midX : prev.midX,
+          midY: appliedPan ? midY : prev.midY,
+        };
         return;
       }
     }
@@ -528,6 +547,13 @@ export function HeuserCanvas({
     }
 
     if (panState && event.pointerId === panState.pointerId) {
+      const distFromStart = Math.hypot(
+        event.clientX - panState.startClientX,
+        event.clientY - panState.startClientY,
+      );
+      if (panState.clearSelectionOnTap && !panState.moved && distFromStart < 4) {
+        return;
+      }
       const dx = event.clientX - panState.lastClientX;
       const dy = event.clientY - panState.lastClientY;
       if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {

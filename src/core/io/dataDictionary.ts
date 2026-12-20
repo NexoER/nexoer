@@ -51,7 +51,7 @@ function escapeMarkdownBlockLine(line: string): string {
     .replace(/([\[\]`*_~!])/g, '\\$1');
   return escaped
     .replace(/^(#{1,6}(?:\s|$)|[-+=]+)/, '\\$1')
-    .replace(/^(\d+)([.)]\s)/, '$1\\$2');
+    .replace(/^(\d+)([.)](?:\s|$))/, '$1\\$2');
 }
 
 function escapeMarkdownListText(value: string): string {

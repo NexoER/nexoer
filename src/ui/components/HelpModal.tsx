@@ -33,7 +33,7 @@ const HEUSER_GUIDE: readonly { readonly symbol: string; readonly title: string; 
   {
     symbol: '[ ◇ ]',
     title: 'Entidade Associativa',
-    detail: 'Encapsula um relacionamento N:N para que ele possa se conectar a outras entidades (ex.: Consulta → Exame).',
+    detail: 'Encapsula um relacionamento (geralmente N:N) para que ele possa participar de outros relacionamentos (ex.: Consulta → Solicita → Exame).',
   },
   {
     symbol: '△ (t,e)',
