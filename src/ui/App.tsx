@@ -748,6 +748,7 @@ export function App() {
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Tab') {
+      event.preventDefault();
       const trigger = openMenu === 'file' ? fileMenuButtonRef.current : exportMenuButtonRef.current;
       setOpenMenu(null);
       trigger?.focus();

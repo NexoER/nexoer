@@ -140,7 +140,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
           </button>
         </div>
 
-        <div className={styles.body}>
+        <div className={styles.body} tabIndex={0} aria-label="Conteúdo da ajuda">
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}>Atalhos de teclado e gestos</h3>
             <ul className={styles.shortcutList}>

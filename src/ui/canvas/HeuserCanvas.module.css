@@ -14,6 +14,10 @@
   cursor: default;
 }
 
+.svg:focus-visible {
+  outline-offset: -2px;
+}
+
 .svgPanArmed {
   cursor: grab;
 }
