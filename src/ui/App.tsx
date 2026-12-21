@@ -179,7 +179,8 @@ export function App() {
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
 
-  const isDark = theme === 'dark';
+  const nextThemeLabel = theme === 'light' ? 'Escuro' : theme === 'dark' ? 'P&B' : 'Claro';
+  const nextThemeIcon = theme === 'light' ? '☾' : theme === 'dark' ? '◐' : '☀';
   const isModalOpen = isExamplesOpen || isHelpOpen;
   const issueCount = useMemo(() => validateDiagram(diagram).length, [diagram]);
   const isDiagramEmpty =
@@ -1403,11 +1404,11 @@ export function App() {
             type="button"
             className={styles.topbarButton}
             onClick={toggleTheme}
-            aria-label={isDark ? 'Claro — alternar para tema claro' : 'Escuro — alternar para tema escuro'}
-            title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+            aria-label={`${nextThemeLabel} — alternar para tema ${nextThemeLabel === 'P&B' ? 'acadêmico preto e branco' : nextThemeLabel.toLowerCase()}`}
+            title={`Alternar para tema ${nextThemeLabel === 'P&B' ? 'acadêmico preto e branco' : nextThemeLabel.toLowerCase()}`}
           >
-            <span aria-hidden="true">{isDark ? '☀' : '☾'}</span>
-            <span>{isDark ? 'Claro' : 'Escuro'}</span>
+            <span aria-hidden="true">{nextThemeIcon}</span>
+            <span>{nextThemeLabel}</span>
           </button>
         </div>
       </header>

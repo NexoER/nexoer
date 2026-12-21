@@ -50,18 +50,20 @@ function resolveStorage(storage?: StorageLike | null): StorageLike | null {
   return storage !== undefined ? storage : getBrowserLocalStorage();
 }
 
-export function readStoredTheme(storage?: StorageLike | null): 'light' | 'dark' | null {
+export type StoredTheme = 'light' | 'dark' | 'academic';
+
+export function readStoredTheme(storage?: StorageLike | null): StoredTheme | null {
   const target = resolveStorage(storage);
   if (!target) return null;
   try {
     const value = target.getItem(THEME_STORAGE_KEY);
-    return value === 'light' || value === 'dark' ? value : null;
+    return value === 'light' || value === 'dark' || value === 'academic' ? value : null;
   } catch {
     return null;
   }
 }
 
-export function writeStoredTheme(theme: 'light' | 'dark', storage?: StorageLike | null): boolean {
+export function writeStoredTheme(theme: StoredTheme, storage?: StorageLike | null): boolean {
   const target = resolveStorage(storage);
   if (!target) return false;
   try {

@@ -1196,13 +1196,13 @@ export function HeuserCanvas({
                 <polygon
                   points={bodyPoints}
                   fill="var(--node-fill-note)"
-                  stroke="var(--color-warning)"
+                  stroke="var(--node-stroke-note)"
                   strokeWidth={1.75}
                 />
                 <polyline
                   points={foldPoints}
                   fill="none"
-                  stroke="var(--color-warning)"
+                  stroke="var(--node-stroke-note)"
                   strokeWidth={1.5}
                 />
                 <text

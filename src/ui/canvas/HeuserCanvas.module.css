@@ -53,14 +53,14 @@
 
 .selectionRing {
   fill: none;
-  stroke: var(--color-entity);
+  stroke: var(--color-selection);
   stroke-width: 2;
   stroke-dasharray: 5 4;
 }
 
 .connectSourceRing {
   fill: none;
-  stroke: var(--color-relationship);
+  stroke: var(--color-connect-source);
   stroke-width: 2.5;
 }
 

@@ -24,7 +24,7 @@ import {
   type ExternalAutosaveConflict,
 } from './storage.ts';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'academic';
 
 export type SelectionKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
 
@@ -523,7 +523,7 @@ export function useAppSession(): AppSessionState {
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
-      const next = prev === 'light' ? 'dark' : 'light';
+      const next: ThemeMode = prev === 'light' ? 'dark' : prev === 'dark' ? 'academic' : 'light';
       writeStoredTheme(next);
       return next;
     });
