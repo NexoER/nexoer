@@ -566,6 +566,38 @@ export function App() {
     setSelectedItems(result.createdRefs);
   }, [dispatch, getLatestDiagram, setSelectedItems]);
 
+  const [inlineEditRequest, setInlineEditRequest] = useState<{
+    target: Selection;
+    nonce: number;
+  } | null>(null);
+
+  const handleCommitInlineEdit = useCallback(
+    (target: Selection, value: string) => {
+      dispatch((current) => {
+        switch (target.kind) {
+          case 'entity':
+            return updateEntity(current, target.id, { name: value });
+          case 'relationship':
+            return updateRelationship(current, target.id, { name: value });
+          case 'attribute':
+            return updateAttribute(current, target.id, { name: value });
+          case 'note':
+            return updateCanvasNote(current, target.id, { text: value });
+          default:
+            return current;
+        }
+      });
+    },
+    [dispatch],
+  );
+
+  const handleResizeNote = useCallback(
+    (noteId: string, width: number, position: Position) => {
+      dispatch((current) => updateCanvasNote(current, noteId, { width, position }));
+    },
+    [dispatch],
+  );
+
   const handleEditNode = useCallback(
     (target: Selection) => {
       setSelection(target);
@@ -695,6 +727,17 @@ export function App() {
         return;
       }
 
+      if (event.key === 'F2' && !mod && !event.altKey && selectedItems.length === 1) {
+        const only = selectedItems[0]!;
+        event.preventDefault();
+        if (only.kind === 'specialization') {
+          handleEditNode(only);
+        } else {
+          setInlineEditRequest((prev) => ({ target: only, nonce: (prev?.nonce ?? 0) + 1 }));
+        }
+        return;
+      }
+
       if (
         event.key === 'Delete' ||
         (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
@@ -728,6 +771,8 @@ export function App() {
     resetConnectState,
     selectAll,
     selectedItems.length,
+    selectedItems,
+    handleEditNode,
     undo,
   ]);
 
@@ -1466,6 +1511,9 @@ export function App() {
           onSelectMany={setSelectedItems}
           onToggleSelect={toggleSelectionItem}
           onEditNode={handleEditNode}
+          inlineEditRequest={inlineEditRequest}
+          onCommitInlineEdit={handleCommitInlineEdit}
+          onResizeNote={handleResizeNote}
           onTranslateNodes={handleTranslateNodes}
           onPanBy={panBy}
           onZoomAt={zoomAt}

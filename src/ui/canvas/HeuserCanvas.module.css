@@ -118,3 +118,65 @@
     padding: 5px 8px;
   }
 }
+
+.inlineEditor {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 2px solid var(--color-selection, var(--color-entity));
+  border-radius: 6px;
+  box-shadow: var(--shadow-md);
+  outline: none;
+  user-select: text;
+  touch-action: manipulation;
+}
+
+.inlineEditorMulti {
+  resize: none;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+@media (pointer: coarse) {
+  .inlineEditor {
+    font-size: 16px;
+  }
+}
+
+.noteResizeHandle {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.noteResizeGrip {
+  fill: var(--bg-surface);
+  stroke: var(--color-selection, var(--color-entity));
+  stroke-width: 1.5;
+}
+
+.noteResizeHandle:focus-visible .noteResizeGrip {
+  stroke-width: 3;
+}
+
+.noteResizeHandle:focus {
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  .inlineEditor {
+    border-color: Highlight;
+  }
+
+  .noteResizeGrip {
+    fill: Canvas;
+    stroke: Highlight;
+  }
+}

@@ -7,7 +7,8 @@ export interface HelpModalProps {
 }
 
 const SHORTCUTS: readonly { readonly keys: string; readonly label: string }[] = [
-  { keys: 'Duplo clique / F2', label: 'Editar nome ou texto do elemento selecionado' },
+  { keys: 'Duplo clique / F2', label: 'Editar o nome direto no canvas (Enter confirma, Esc cancela; na nota, Ctrl+Enter confirma)' },
+  { keys: 'Arrastar a borda da nota', label: 'Ajustar a largura da nota selecionada (setas ← → no teclado, Home/End para mínimo e máximo)' },
   { keys: 'Ctrl+D', label: 'Duplicar elementos selecionados (preserva atributos e ligações internas)' },
   { keys: 'Ctrl+0', label: 'Ajustar diagrama inteiro à tela (Fit to screen)' },
   { keys: 'Ctrl+Z / Ctrl+Y', label: 'Desfazer / Refazer alterações' },

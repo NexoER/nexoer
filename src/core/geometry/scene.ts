@@ -379,6 +379,26 @@ class BoundsAccumulator {
 
 const defaultResolvePos: NodePositionResolver = (_kind, _id, fallback) => fallback;
 
+export type NoteWidthResolver = (noteId: string, fallbackWidth: number) => number;
+
+/**
+ * Normaliza a largura de uma nota para o intervalo permitido (inteiro).
+ */
+export function clampCanvasNoteWidth(width: number | undefined): number {
+  if (width === undefined || !Number.isFinite(width)) return DEFAULT_CANVAS_NOTE_WIDTH;
+  return Math.round(Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, width)));
+}
+
+/**
+ * Altura (em unidades do mundo) que uma nota ocupa para um texto e largura dados.
+ */
+export function computeCanvasNoteHeight(text: string, width: number): number {
+  const safeWidth = clampCanvasNoteWidth(width);
+  const maxCharsPerLine = Math.max(16, Math.floor((safeWidth - 24) / 7.2));
+  const lines = wrapCanvasNoteLines(text, maxCharsPerLine);
+  return Math.max(64, 36 + lines.length * CANVAS_NOTE_LINE_HEIGHT);
+}
+
 /**
  * Constrói a cena geométrica completa de um diagrama conceitual Heuser/brModelo,
  * compartilhada entre o canvas interativo e o exportador puro SVG/PNG.
@@ -386,6 +406,7 @@ const defaultResolvePos: NodePositionResolver = (_kind, _id, fallback) => fallba
 export function buildDiagramScene(
   diagram: ConceptualDiagram,
   resolvePos: NodePositionResolver = defaultResolvePos,
+  resolveNoteWidth?: NoteWidthResolver,
 ): DiagramScene {
   const entityMap = new Map<string, ConceptualEntity>();
   for (const entity of diagram.entities) entityMap.set(entity.id, entity);
@@ -401,10 +422,10 @@ export function buildDiagramScene(
   const notes: CanvasNoteSceneItem[] = [];
   for (const note of getCanvasNotes(diagram)) {
     const pos = resolvePos('note', note.id, note.position);
-    const width =
-      note.width !== undefined && Number.isFinite(note.width)
-        ? Math.round(Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, note.width)))
-        : DEFAULT_CANVAS_NOTE_WIDTH;
+    const baseWidth = clampCanvasNoteWidth(note.width);
+    const width = resolveNoteWidth
+      ? clampCanvasNoteWidth(resolveNoteWidth(note.id, baseWidth))
+      : baseWidth;
     const maxCharsPerLine = Math.max(16, Math.floor((width - 24) / 7.2));
     const lines = wrapCanvasNoteLines(note.text, maxCharsPerLine);
     const height = Math.max(64, 36 + lines.length * CANVAS_NOTE_LINE_HEIGHT);

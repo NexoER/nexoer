@@ -8,7 +8,31 @@ import {
   connectEntityToRelationship,
 } from '../commands/commands.ts';
 import { createEmptyDiagram } from '../model/diagram.ts';
-import { buildDiagramScene, findNodesInBox, wrapCanvasNoteLines } from './scene.ts';
+import {
+  buildDiagramScene,
+  clampCanvasNoteWidth,
+  computeCanvasNoteHeight,
+  findNodesInBox,
+  wrapCanvasNoteLines,
+} from './scene.ts';
+
+describe('notas redimensionáveis', () => {
+  it('aplica resolveNoteWidth com clamp e calcula altura coerente com a cena', () => {
+    let diagram = createEmptyDiagram('Notas');
+    diagram = addCanvasNote(diagram, {
+      id: 'n1',
+      text: 'Uma nota com texto razoavelmente longo para quebrar em várias linhas quando estreita.',
+      position: { x: 0, y: 0 },
+    });
+    const wide = buildDiagramScene(diagram, undefined, () => 480).notes[0]!;
+    const narrow = buildDiagramScene(diagram, undefined, () => 100).notes[0]!;
+    expect(wide.width).toBe(480);
+    expect(narrow.width).toBe(160);
+    expect(narrow.height).toBeGreaterThanOrEqual(wide.height);
+    expect(narrow.height).toBe(computeCanvasNoteHeight(diagram.canvasNotes![0]!.text, 160));
+    expect(clampCanvasNoteWidth(Number.NaN)).toBe(240);
+  });
+});
 
 describe('buildDiagramScene', () => {
   it('retorna fallback seguro de bounding box para diagrama vazio', () => {

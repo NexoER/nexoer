@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,16 +12,22 @@ import {
   ATTRIBUTE_RADIUS,
   CANVAS_NOTE_LINE_HEIGHT,
   GRID_SIZE,
+  MAX_CANVAS_NOTE_WIDTH,
+  MAX_NAME_LENGTH,
+  MAX_NOTES_LENGTH,
+  MIN_CANVAS_NOTE_WIDTH,
   RELATIONSHIP_HEIGHT,
   SPECIALIZATION_SIZE,
   SPEC_TOTAL_LINE_OFFSET,
   SPEC_TOTAL_LINE_STROKE_WIDTH,
   buildDiagramScene,
+  computeCanvasNoteHeight,
   diamondPoints,
   expandCascadedTargets,
   findNodesInBox,
   snapPosition,
   type ConceptualAttribute,
+  type CanvasNoteSceneItem,
   type ConceptualDiagram,
   type EntityKind,
   type EntitySceneItem,
@@ -48,6 +55,9 @@ export interface HeuserCanvasProps {
   readonly onSelectMany: (items: readonly Selection[], additive: boolean) => void;
   readonly onToggleSelect: (selection: Selection) => void;
   readonly onEditNode?: (target: Selection) => void;
+  readonly inlineEditRequest?: { readonly target: Selection; readonly nonce: number } | null;
+  readonly onCommitInlineEdit?: (target: Selection, value: string) => void;
+  readonly onResizeNote?: (noteId: string, width: number, position: Position) => void;
   readonly onTranslateNodes: (targets: readonly Selection[], dx: number, dy: number) => void;
   readonly onPanBy: (dx: number, dy: number) => void;
   readonly onZoomAt: (delta: number, anchorX: number, anchorY: number) => void;
@@ -75,6 +85,126 @@ interface PanState {
   readonly lastClientY: number;
   readonly moved: boolean;
   readonly clearSelectionOnTap?: boolean;
+}
+
+interface ResizeNoteState {
+  readonly pointerId: number;
+  readonly noteId: string;
+  readonly startClientX: number;
+  readonly originWidth: number;
+  readonly originLeft: number;
+  readonly originTop: number;
+  readonly currentWidth: number;
+}
+
+type InlineEditKind = 'entity' | 'relationship' | 'attribute' | 'note';
+
+interface InlineEditTarget {
+  readonly kind: InlineEditKind;
+  readonly id: string;
+}
+
+interface InlineEditorProps {
+  readonly initial: string;
+  readonly multiline: boolean;
+  readonly ariaLabel: string;
+  readonly screenX: number;
+  readonly screenY: number;
+  readonly width: number;
+  readonly height: number;
+  readonly align: 'center' | 'left' | 'right';
+  readonly maxLength: number;
+  readonly containerWidth: number;
+  readonly containerHeight: number;
+  readonly onCommit: (value: string) => void;
+  readonly onCancel: () => void;
+}
+
+function InlineEditor({
+  initial,
+  multiline,
+  ariaLabel,
+  screenX,
+  screenY,
+  width,
+  height,
+  align,
+  maxLength,
+  containerWidth,
+  containerHeight,
+  onCommit,
+  onCancel,
+}: InlineEditorProps) {
+  const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const draftRef = useRef(initial);
+  const doneRef = useRef(false);
+  const composingRef = useRef(false);
+  const [draft, setDraft] = useState(initial);
+
+  useLayoutEffect(() => {
+    const el = fieldRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.select();
+  }, []);
+
+  const finish = (commit: boolean) => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    if (commit) onCommit(draftRef.current);
+    else onCancel();
+  };
+
+  const rawLeft = align === 'center' ? screenX - width / 2 : align === 'left' ? screenX : screenX - width;
+  const maxLeft = Math.max(8, containerWidth - width - 8);
+  const left = Math.min(maxLeft, Math.max(8, rawLeft));
+  const rawTop = multiline ? screenY : screenY - height / 2;
+  const maxTop = Math.max(8, containerHeight - height - 8);
+  const top = Math.min(maxTop, Math.max(8, rawTop));
+
+  const commonProps = {
+    className: multiline ? `${styles.inlineEditor} ${styles.inlineEditorMulti}` : styles.inlineEditor,
+    style: {
+      left,
+      top,
+      width,
+      height,
+      textAlign: multiline ? ('left' as const) : align,
+    },
+    'aria-label': ariaLabel,
+    maxLength,
+    value: draft,
+    onChange: (e: { target: { value: string } }) => {
+      draftRef.current = e.target.value;
+      setDraft(e.target.value);
+    },
+    onCompositionStart: () => {
+      composingRef.current = true;
+    },
+    onCompositionEnd: () => {
+      composingRef.current = false;
+    },
+    onBlur: () => finish(true),
+    onPointerDown: (e: PointerEvent<HTMLElement>) => e.stopPropagation(),
+    onDoubleClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      e.stopPropagation();
+      if (composingRef.current || e.nativeEvent.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false);
+      } else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        finish(true);
+      }
+    },
+  };
+
+  return multiline ? (
+    <textarea ref={fieldRef} {...commonProps} />
+  ) : (
+    <input ref={fieldRef} type="text" {...commonProps} />
+  );
 }
 
 interface MarqueeState {
@@ -132,6 +262,9 @@ export function HeuserCanvas({
   onSelectMany,
   onToggleSelect,
   onEditNode,
+  inlineEditRequest,
+  onCommitInlineEdit,
+  onResizeNote,
   onTranslateNodes,
   onPanBy,
   onZoomAt,
@@ -146,6 +279,11 @@ export function HeuserCanvas({
   const [panState, setPanState] = useState<PanState | null>(null);
   const [marqueeState, setMarqueeState] = useState<MarqueeState | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
+  const [inlineEdit, setInlineEdit] = useState<InlineEditTarget | null>(null);
+  const [resizeNote, setResizeNote] = useState<ResizeNoteState | null>(null);
+
+  const resizeNoteRef = useRef<ResizeNoteState | null>(null);
+  resizeNoteRef.current = resizeNote;
 
   const dragNodeRef = useRef<DragNodeState | null>(null);
   const marqueeStateRef = useRef<MarqueeState | null>(null);
@@ -183,6 +321,7 @@ export function HeuserCanvas({
       const svgEl = svgRef.current;
       const activePointerId =
         dragNodeRef.current?.pointerId ??
+        resizeNoteRef.current?.pointerId ??
         marqueeStateRef.current?.pointerId ??
         panStateRef.current?.pointerId;
       if (activePointerId !== undefined && svgEl?.hasPointerCapture(activePointerId)) {
@@ -196,9 +335,11 @@ export function HeuserCanvas({
       touchPointsRef.current.clear();
       pinchRef.current = null;
       dragNodeRef.current = null;
+      resizeNoteRef.current = null;
       marqueeStateRef.current = null;
       panStateRef.current = null;
       setDragNode(null);
+      setResizeNote(null);
       setMarqueeState(null);
       setPanState(null);
     };
@@ -207,6 +348,7 @@ export function HeuserCanvas({
       if (
         event.key === 'Escape' &&
         (dragNodeRef.current !== null ||
+          resizeNoteRef.current !== null ||
           marqueeStateRef.current !== null ||
           panStateRef.current !== null)
       ) {
@@ -278,6 +420,14 @@ export function HeuserCanvas({
 
   const scene = useMemo(() => {
     const resolvePos = (kind: SelectionKind, id: string, fallback: Position): Position => {
+      if (kind === 'note' && resizeNote && resizeNote.noteId === id) {
+        const noteText = (diagram.canvasNotes ?? []).find((n) => n.id === id)?.text ?? '';
+        const h = computeCanvasNoteHeight(noteText, resizeNote.currentWidth);
+        return {
+          x: resizeNote.originLeft + resizeNote.currentWidth / 2,
+          y: resizeNote.originTop + h / 2,
+        };
+      }
       if (!dragNode) return fallback;
       if (kind === 'entity' && dragCascade.entityIds.has(id)) {
         return { x: fallback.x + dragCascade.dx, y: fallback.y + dragCascade.dy };
@@ -297,8 +447,11 @@ export function HeuserCanvas({
       return fallback;
     };
 
-    return buildDiagramScene(diagram, resolvePos);
-  }, [diagram, dragCascade, dragNode]);
+    const resolveNoteWidth = (noteId: string, fallbackWidth: number): number =>
+      resizeNote && resizeNote.noteId === noteId ? resizeNote.currentWidth : fallbackWidth;
+
+    return buildDiagramScene(diagram, resolvePos, resolveNoteWidth);
+  }, [diagram, dragCascade, dragNode, resizeNote]);
 
   const selectedKeySet = useMemo(() => {
     const set = new Set<string>();
@@ -324,6 +477,137 @@ export function HeuserCanvas({
   }, [connectMode, marqueeState, scene, selectedKeySet]);
 
   const visualSelectedKeySet = marqueePreviewKeySet ?? selectedKeySet;
+
+  const requestEdit = (target: Selection) => {
+    if (target.kind === 'specialization') {
+      onEditNode?.(target);
+      return;
+    }
+    onSelect(target);
+    setInlineEdit({ kind: target.kind, id: target.id });
+  };
+  const requestEditRef = useRef(requestEdit);
+  requestEditRef.current = requestEdit;
+
+  const inlineRequestNonce = inlineEditRequest?.nonce;
+  useEffect(() => {
+    if (!inlineEditRequest) return;
+    requestEditRef.current(inlineEditRequest.target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inlineRequestNonce]);
+
+  const isEditingNode = (kind: InlineEditKind, id: string) =>
+    inlineEdit !== null && inlineEdit.kind === kind && inlineEdit.id === id;
+
+  const closeInlineEdit = () => {
+    setInlineEdit(null);
+    window.requestAnimationFrame(() => svgRef.current?.focus({ preventScroll: true }));
+  };
+
+  const inlineEditInfo = (() => {
+    if (!inlineEdit) return null;
+    if (inlineEdit.kind === 'entity') {
+      const item = [...scene.linkedAssociativeEntities, ...scene.standaloneEntities].find(
+        (i) => i.entity.id === inlineEdit.id,
+      );
+      if (!item) return null;
+      return {
+        initial: item.entity.name,
+        multiline: false,
+        ariaLabel: `Editar nome da entidade ${item.entity.name}`,
+        wx: item.pos.x,
+        wy: item.isEncapsulated ? item.top + 16 : item.pos.y,
+        ww: Math.max(item.width, 140),
+        wh: 0,
+        align: 'center' as const,
+        maxLength: MAX_NAME_LENGTH,
+      };
+    }
+    if (inlineEdit.kind === 'relationship') {
+      const item = scene.relationships.find((i) => i.relationship.id === inlineEdit.id);
+      if (!item) return null;
+      return {
+        initial: item.relationship.name,
+        multiline: false,
+        ariaLabel: `Editar nome do relacionamento ${item.relationship.name}`,
+        wx: item.pos.x,
+        wy: item.pos.y,
+        ww: Math.max(item.width * 0.85, 120),
+        wh: 0,
+        align: 'center' as const,
+        maxLength: MAX_NAME_LENGTH,
+      };
+    }
+    if (inlineEdit.kind === 'attribute') {
+      const item = scene.attributes.find((i) => i.attribute.id === inlineEdit.id);
+      if (!item) return null;
+      return {
+        initial: item.attribute.name,
+        multiline: false,
+        ariaLabel: `Editar nome do atributo ${item.attribute.name}`,
+        wx: item.textX,
+        wy: item.textY - 4,
+        ww: 150,
+        wh: 0,
+        align: item.labelOnLeft ? ('right' as const) : ('left' as const),
+        maxLength: MAX_NAME_LENGTH,
+      };
+    }
+    const item = scene.notes.find((i) => i.note.id === inlineEdit.id);
+    if (!item) return null;
+    return {
+      initial: item.note.text,
+      multiline: true,
+      ariaLabel: 'Editar texto da nota (Ctrl+Enter confirma)',
+      wx: item.left + 8,
+      wy: item.top + 22,
+      ww: item.width - 16,
+      wh: Math.max(item.height - 30, 64),
+      align: 'left' as const,
+      maxLength: MAX_NOTES_LENGTH,
+    };
+  })();
+
+  useEffect(() => {
+    if (inlineEdit && !inlineEditInfo) setInlineEdit(null);
+  }, [inlineEdit, inlineEditInfo]);
+
+  const commitNoteWidth = (item: CanvasNoteSceneItem, nextWidth: number) => {
+    const width = Math.round(Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, nextWidth)));
+    if (width === item.width) return;
+    const h = computeCanvasNoteHeight(item.note.text, width);
+    onResizeNote?.(item.note.id, width, { x: item.left + width / 2, y: item.top + h / 2 });
+  };
+
+  const handleResizeNotePointerDown = (event: PointerEvent<SVGGElement>, item: CanvasNoteSceneItem) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    if (dragNodeRef.current || panStateRef.current || marqueeStateRef.current) return;
+    svgRef.current?.setPointerCapture(event.pointerId);
+    setResizeNote({
+      pointerId: event.pointerId,
+      noteId: item.note.id,
+      startClientX: event.clientX,
+      originWidth: item.width,
+      originLeft: item.left,
+      originTop: item.top,
+      currentWidth: item.width,
+    });
+  };
+
+  const handleResizeNoteKeyDown = (event: KeyboardEvent<SVGGElement>, item: CanvasNoteSceneItem) => {
+    const step = event.shiftKey ? 10 : 20;
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = item.width + step;
+    else if (event.key === 'ArrowLeft') next = item.width - step;
+    else if (event.key === 'Home') next = MIN_CANVAS_NOTE_WIDTH;
+    else if (event.key === 'End') next = MAX_CANVAS_NOTE_WIDTH;
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    commitNoteWidth(item, next);
+  };
 
   const startPan = (
     pointerId: number,
@@ -508,6 +792,18 @@ export function HeuserCanvas({
       }
     }
 
+    if (resizeNote && event.pointerId === resizeNote.pointerId) {
+      const rawWidth = resizeNote.originWidth + (event.clientX - resizeNote.startClientX) / viewport.zoom;
+      const stepped = snapEnabled && !event.altKey ? Math.round(rawWidth / 10) * 10 : rawWidth;
+      const nextWidth = Math.round(
+        Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, stepped)),
+      );
+      if (nextWidth !== resizeNote.currentWidth) {
+        setResizeNote({ ...resizeNote, currentWidth: nextWidth });
+      }
+      return;
+    }
+
     if (dragNode && event.pointerId === dragNode.pointerId) {
       const dist = Math.hypot(
         event.clientX - dragNode.startClientX,
@@ -580,6 +876,19 @@ export function HeuserCanvas({
       svgRef.current.releasePointerCapture(event.pointerId);
     }
 
+    if (resizeNote && event.pointerId === resizeNote.pointerId) {
+      if (resizeNote.currentWidth !== resizeNote.originWidth) {
+        const noteText = (diagram.canvasNotes ?? []).find((n) => n.id === resizeNote.noteId)?.text ?? '';
+        const h = computeCanvasNoteHeight(noteText, resizeNote.currentWidth);
+        onResizeNote?.(resizeNote.noteId, resizeNote.currentWidth, {
+          x: resizeNote.originLeft + resizeNote.currentWidth / 2,
+          y: resizeNote.originTop + h / 2,
+        });
+      }
+      setResizeNote(null);
+      return;
+    }
+
     if (dragNode && event.pointerId === dragNode.pointerId) {
       const dx = dragNode.currentPos.x - dragNode.originPos.x;
       const dy = dragNode.currentPos.y - dragNode.originPos.y;
@@ -631,6 +940,7 @@ export function HeuserCanvas({
       svgRef.current.releasePointerCapture(event.pointerId);
     }
     if (dragNode && event.pointerId === dragNode.pointerId) setDragNode(null);
+    if (resizeNote && event.pointerId === resizeNote.pointerId) setResizeNote(null);
     if (marqueeState && event.pointerId === marqueeState.pointerId) setMarqueeState(null);
     if (panState && event.pointerId === panState.pointerId) setPanState(null);
   };
@@ -642,7 +952,7 @@ export function HeuserCanvas({
   ) => {
     if (event.key === 'F2' && !connectMode && !isPanArmed) {
       event.preventDefault();
-      onEditNode?.({ kind, id });
+      requestEdit({ kind, id });
       return;
     }
 
@@ -662,7 +972,7 @@ export function HeuserCanvas({
         selectedItems.length === 1 &&
         selectedKeySet.has(selectionKey({ kind, id }))
       ) {
-        onEditNode?.({ kind, id });
+        requestEdit({ kind, id });
       } else {
         onSelect({ kind, id });
       }
@@ -720,7 +1030,7 @@ export function HeuserCanvas({
         onDoubleClick={(e) => {
           if (connectMode || isPanArmed) return;
           e.stopPropagation();
-          onEditNode?.({ kind: 'entity', id: entity.id });
+          requestEdit({ kind: 'entity', id: entity.id });
         }}
         onKeyDown={(e) => handleNodeKeyDown(e, 'entity', entity.id)}
       >
@@ -770,6 +1080,7 @@ export function HeuserCanvas({
           />
         )}
         <text
+          opacity={isEditingNode('entity', entity.id) ? 0 : 1}
           x={pos.x}
           y={isEncapsulated ? top + 16 : pos.y + 5}
           textAnchor="middle"
@@ -867,7 +1178,7 @@ export function HeuserCanvas({
                 onDoubleClick={(e) => {
                   if (connectMode || isPanArmed) return;
                   e.stopPropagation();
-                  onEditNode?.({ kind: 'note', id: note.id });
+                  requestEdit({ kind: 'note', id: note.id });
                 }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'note', note.id)}
               >
@@ -908,6 +1219,7 @@ export function HeuserCanvas({
                   lineText ? (
                     <text
                       key={idx}
+                      opacity={isEditingNode('note', note.id) ? 0 : 1}
                       x={left + 12}
                       y={top + 36 + idx * CANVAS_NOTE_LINE_HEIGHT}
                       fill="var(--text-primary)"
@@ -917,6 +1229,59 @@ export function HeuserCanvas({
                       {lineText}
                     </text>
                   ) : null,
+                )}
+              </g>
+            );
+          })}
+
+          {/* 0b. Alça de redimensionamento horizontal da nota selecionada */}
+          {scene.notes.map((noteItem) => {
+            const { note, left, top, width, height } = noteItem;
+            const canResize =
+              selectedItems.length === 1 &&
+              selectedKeySet.has(selectionKey({ kind: 'note', id: note.id })) &&
+              !connectMode &&
+              !isPanArmed &&
+              inlineEdit === null;
+            if (!canResize) return null;
+            const hit = Math.max(14, 18 / viewport.zoom);
+            const edgeX = left + width;
+            return (
+              <g
+                key={`resize_${note.id}`}
+                className={styles.noteResizeHandle}
+                role="slider"
+                tabIndex={0}
+                aria-label="Largura da nota"
+                aria-orientation="horizontal"
+                aria-valuemin={MIN_CANVAS_NOTE_WIDTH}
+                aria-valuemax={MAX_CANVAS_NOTE_WIDTH}
+                aria-valuenow={width}
+                aria-valuetext={`${width} pixels`}
+                onPointerDown={(e) => handleResizeNotePointerDown(e, noteItem)}
+                onKeyDown={(e) => handleResizeNoteKeyDown(e, noteItem)}
+              >
+                <rect x={edgeX - hit / 2} y={top} width={hit} height={height} fill="transparent" />
+                <rect
+                  x={edgeX - 3}
+                  y={top + height / 2 - 14}
+                  width={6}
+                  height={28}
+                  rx={3}
+                  className={styles.noteResizeGrip}
+                />
+                {resizeNote && resizeNote.noteId === note.id && (
+                  <text
+                    x={edgeX}
+                    y={top - 10}
+                    textAnchor="end"
+                    fill="var(--text-primary)"
+                    fontFamily="var(--font-mono)"
+                    fontSize="11"
+                    fontWeight="600"
+                  >
+                    {width} px
+                  </text>
                 )}
               </g>
             );
@@ -1084,7 +1449,7 @@ export function HeuserCanvas({
                 onDoubleClick={(e) => {
                   if (connectMode || isPanArmed) return;
                   e.stopPropagation();
-                  onEditNode?.({ kind: 'attribute', id: attr.id });
+                  requestEdit({ kind: 'attribute', id: attr.id });
                 }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
               >
@@ -1123,6 +1488,7 @@ export function HeuserCanvas({
                   />
                 )}
                 <text
+                  opacity={isEditingNode('attribute', attr.id) ? 0 : 1}
                   x={textX}
                   y={textY}
                   textAnchor={labelOnLeft ? 'end' : 'start'}
@@ -1172,7 +1538,7 @@ export function HeuserCanvas({
                 onDoubleClick={(e) => {
                   if (connectMode || isPanArmed) return;
                   e.stopPropagation();
-                  onEditNode?.({ kind: 'relationship', id: rel.id });
+                  requestEdit({ kind: 'relationship', id: rel.id });
                 }}
                 onKeyDown={(e) => handleNodeKeyDown(e, 'relationship', rel.id)}
               >
@@ -1215,6 +1581,7 @@ export function HeuserCanvas({
                   />
                 )}
                 <text
+                  opacity={isEditingNode('relationship', rel.id) ? 0 : 1}
                   x={pos.x}
                   y={pos.y + 5}
                   textAnchor="middle"
@@ -1296,6 +1663,35 @@ export function HeuserCanvas({
         </g>
       </svg>
 
+      {inlineEdit && inlineEditInfo && (
+        <InlineEditor
+          key={`${inlineEdit.kind}:${inlineEdit.id}`}
+          initial={inlineEditInfo.initial}
+          multiline={inlineEditInfo.multiline}
+          ariaLabel={inlineEditInfo.ariaLabel}
+          screenX={viewport.panX + inlineEditInfo.wx * viewport.zoom}
+          screenY={viewport.panY + inlineEditInfo.wy * viewport.zoom}
+          width={Math.max(inlineEditInfo.ww * viewport.zoom, inlineEditInfo.multiline ? 140 : 120)}
+          height={
+            inlineEditInfo.multiline
+              ? Math.max(inlineEditInfo.wh * viewport.zoom, 72)
+              : 34
+          }
+          align={inlineEditInfo.align}
+          maxLength={inlineEditInfo.maxLength}
+          containerWidth={svgRef.current?.clientWidth ?? 800}
+          containerHeight={svgRef.current?.clientHeight ?? 600}
+          onCommit={(value) => {
+            const original = inlineEditInfo.initial;
+            if (value.trim() !== original.trim()) {
+              onCommitInlineEdit?.({ kind: inlineEdit.kind, id: inlineEdit.id }, value);
+            }
+            closeInlineEdit();
+          }}
+          onCancel={closeInlineEdit}
+        />
+      )}
+
       <div
         className={`${styles.hintOverlay} ${connectWarning ? styles.hintWarning : ''}`}
         aria-live="polite"
@@ -1310,7 +1706,7 @@ export function HeuserCanvas({
               : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou Esc sai'
             : panMode
               ? 'Modo mover tela: arraste com o botão esquerdo · Clique em Mover tela ou Esc para voltar ao seletor'
-              : 'Duplo clique ou F2 edita · Arraste no fundo para selecionar área · Roda dá zoom · Espaço/meio move a tela'}
+              : 'Duplo clique ou F2 edita o nome aqui mesmo · Arraste no fundo para selecionar área · Roda dá zoom · Espaço/meio move a tela'}
       </div>
     </div>
   );
