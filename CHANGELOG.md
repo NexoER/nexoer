@@ -14,6 +14,15 @@ Primeiro lançamento estável do **NexoER** para **Modelagem de Dados Conceitual
 - **Card Open Graph (`public/og-image.png`, `1200×630`)** e meta tags sociais (`og:*` e `twitter:card`) em `index.html`, mais `SECURITY.md`, templates `.github/` e documentação `1.0.0` atualizada (`README.md`, `docs/arquitetura.md`, `CONTRIBUTING.md`).
 - **Novas regras didáticas EER no validador (`src/core/semantics/validator.ts`):** relacionamento identificador sem entidade fraca, detecção de ciclo fechado de entidades fracas sem proprietária forte raiz, atributo composto com apenas 1 sub-atributo e validações defensivas de entidade associativa.
 - **Trava automática de sincronia de versão (`src/app/pwa.test.ts`):** garante no CI que `package.json`, `public/sw.js` (`CACHE_NAME`) e `src/ui/App.tsx` permaneçam sempre na mesma versão.
+- **Edição do nome direto no canvas:** duplo clique ou `F2` abre um campo sobre a entidade, o relacionamento, o atributo ou a nota, sem abrir o painel lateral (bom para o projetor). `Enter` confirma, `Esc` cancela e a nota usa `Ctrl+Enter`. Cada edição gera um único passo no desfazer.
+- **Largura da nota ajustável pela borda:** alça na borda direita da nota selecionada (mouse, toque e teclado com `←` `→` `Home` `End`). A altura continua automática e o canto superior esquerdo fica parado durante o arraste.
+- **Cardinalidade explícita de atributos:** um seletor único com `(1,1)`, `(0,1)`, `(1,n)` e `(0,n)` no inspetor, mais um card novo no guia da Ajuda. O formato `.nexoer.json` não mudou.
+- **Aviso de chave parcial incompatível** (`CONFLICTING_PARTIAL_KEY_FLAGS`) e leitura rápida do relacionamento logo abaixo do nome no inspetor.
+- **Tema P&B Acadêmico ao vivo:** o botão de tema agora alterna entre Claro, Escuro e P&B (contorno preto sobre branco, como no livro do Heuser e em provas impressas).
+
+### Alterado
+- **Paleta revisada para daltonismo e projetor:** bordas mais escuras no tema claro, brilho das bordas reduzido no escuro, especialização em ameixa/magenta (antes confundia com o azul da entidade) e fundos dos nós mais marcados. A exportação SVG/PNG acompanha a mesma paleta.
+- **Anel de seleção e origem da conexão com cores próprias**, que não se confundem mais com a cor do elemento selecionado.
 
 ### Corrigido
 - **Invariantes unificados entre comandos e serializador (`src/core/`):** limites de tamanho de nome (`200`) e papel (`120`), sanitização de caracteres invisíveis/surrogates, clamp de coordenadas (`±1.000.000`), teto de `2000` elementos, contador monotônico em `createId`, unicidade de entidade associativa por relacionamento, bloqueio de auto-ligação associativa e exclusão mútua entre `isIdentifier` e `isMultivalued` em `updateAttribute`.
