@@ -1,4 +1,9 @@
-import type { AnchorSide, Position } from '../model/diagram.ts';
+import {
+  MAX_NAME_LENGTH,
+  sanitizeLabelText,
+  type AnchorSide,
+  type Position,
+} from '../model/diagram.ts';
 
 export const GRID_SIZE = 20;
 export const ENTITY_WIDTH = 140;
@@ -28,8 +33,9 @@ export interface SelfLoopOptions {
  * Alinha uma coordenada numérica ao múltiplo mais próximo da grade, evitando `-0`.
  */
 export function snapToGrid(value: number, gridSize = GRID_SIZE): number {
-  const safeGrid = gridSize > 0 ? gridSize : GRID_SIZE;
-  const snapped = Math.round(value / safeGrid) * safeGrid;
+  if (!Number.isFinite(value)) return 0;
+  if (!Number.isFinite(gridSize) || gridSize <= 0) return value === 0 ? 0 : value;
+  const snapped = Math.round(value / gridSize) * gridSize;
   return snapped === 0 ? 0 : snapped;
 }
 
@@ -52,6 +58,19 @@ export function getRectAnchor(
   height: number,
   target: Position,
 ): Position {
+  if (
+    !Number.isFinite(center.x) ||
+    !Number.isFinite(center.y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    !Number.isFinite(target.x) ||
+    !Number.isFinite(target.y)
+  ) {
+    return { x: Number.isFinite(center.x) ? center.x : 0, y: Number.isFinite(center.y) ? center.y : 0 };
+  }
+
   const dx = target.x - center.x;
   const dy = target.y - center.y;
   const halfW = width / 2;
@@ -105,6 +124,19 @@ export function getDiamondAnchor(
   height: number,
   target: Position,
 ): Position {
+  if (
+    !Number.isFinite(center.x) ||
+    !Number.isFinite(center.y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    !Number.isFinite(target.x) ||
+    !Number.isFinite(target.y)
+  ) {
+    return { x: Number.isFinite(center.x) ? center.x : 0, y: Number.isFinite(center.y) ? center.y : 0 };
+  }
+
   const dx = target.x - center.x;
   const dy = target.y - center.y;
   const halfW = width / 2;
@@ -265,11 +297,16 @@ export function getNextNodePosition(
   return snapPosition(origin);
 }
 
+function roundUpToEven(value: number): number {
+  const ceiled = Math.ceil(value);
+  return ceiled % 2 === 0 ? ceiled : ceiled + 1;
+}
+
 /**
  * Calcula a largura ideal do retângulo de uma entidade conforme o tamanho do nome.
  */
 export function getEntityWidth(name: string): number {
-  const estimated = Math.ceil(name.trim().length * 9 + 36);
+  const estimated = roundUpToEven(name.trim().length * 9 + 36);
   return Math.min(320, Math.max(ENTITY_WIDTH, estimated));
 }
 
@@ -277,20 +314,30 @@ export function getEntityWidth(name: string): number {
  * Calcula a largura ideal do losango de um relacionamento conforme o tamanho do nome.
  */
 export function getRelationshipWidth(name: string): number {
-  const estimated = Math.ceil(name.trim().length * 9 + 52);
+  const estimated = roundUpToEven(name.trim().length * 9 + 52);
   return Math.min(300, Math.max(RELATIONSHIP_WIDTH, estimated));
 }
 
 /**
- * Gera um nome sequencial único (`Prefixo_1`, `Prefixo_2`, ...) evitando colisão com nomes existentes.
+ * Gera um nome sequencial único (`Prefixo_1`, `Prefixo_2`, ...) evitando colisão com nomes existentes
+ * e garantindo que o comprimento nunca ultrapasse `maxLength`.
  */
-export function getNextUniqueName(prefix: string, existingNames: readonly string[]): string {
+export function getNextUniqueName(
+  prefix: string,
+  existingNames: readonly string[],
+  maxLength = MAX_NAME_LENGTH,
+): string {
+  const cleanPrefix = sanitizeLabelText(prefix, maxLength) || 'Item';
   const taken = new Set(existingNames.map((n) => n.trim().toLocaleLowerCase('pt-BR')));
   for (let i = 1; i < 10000; i++) {
-    const candidate = `${prefix}_${i}`;
+    const suffix = `_${i}`;
+    const trimmedBase = sanitizeLabelText(cleanPrefix, Math.max(1, maxLength - suffix.length)) || 'Item';
+    const candidate = `${trimmedBase}${suffix}`;
     if (!taken.has(candidate.toLocaleLowerCase('pt-BR'))) {
       return candidate;
     }
   }
-  return `${prefix}_${Date.now()}`;
+  const suffix = `_${Date.now()}`;
+  const trimmedBase = sanitizeLabelText(cleanPrefix, Math.max(1, maxLength - suffix.length)) || 'Item';
+  return `${trimmedBase}${suffix}`;
 }

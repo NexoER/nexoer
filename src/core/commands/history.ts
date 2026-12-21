@@ -12,7 +12,8 @@ export interface HistoryState<T> {
  * Cria um histórico inicial com limite configurável de estados passados.
  */
 export function createHistory<T>(initial: T, limit = 100): HistoryState<T> {
-  const normalizedLimit = Math.max(1, Math.floor(limit));
+  const normalizedLimit =
+    Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : 100;
   return {
     past: [],
     present: initial,
@@ -69,8 +70,13 @@ export function redoHistory<T>(history: HistoryState<T>): HistoryState<T> {
   }
 
   const [next, ...remainingFuture] = history.future;
+  const combinedPast = [...history.past, history.present];
+  const past =
+    combinedPast.length > history.limit
+      ? combinedPast.slice(combinedPast.length - history.limit)
+      : combinedPast;
   return {
-    past: [...history.past, history.present],
+    past,
     present: next!,
     future: remainingFuture,
     limit: history.limit,

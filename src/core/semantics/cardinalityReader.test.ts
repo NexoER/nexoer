@@ -128,4 +128,16 @@ describe('cardinalityReader', () => {
       'Para cada combinação de Caminhão, Rota e Carga, "Transporta" pode associar no máximo 1 ocorrência de Motorista.',
     );
   });
+
+  it('desambigua auto-relacionamento sem papéis preenchidos', () => {
+    let diagram = createEmptyDiagram('Auto');
+    diagram = addEntity(diagram, { id: 'e_p', name: 'Pessoa', position: { x: 0, y: 0 } });
+    diagram = addRelationship(diagram, { id: 'r_ind', name: 'Indica', position: { x: 100, y: 0 } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_ind', entityId: 'e_p', cardinality: { min: '0', max: '1' } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_ind', entityId: 'e_p', cardinality: { min: '0', max: 'n' } });
+
+    const reading = readRelationshipCardinalities(diagram, 'r_ind');
+    expect(reading?.sentences[0]).toContain('Pessoa (1ª participação)');
+    expect(reading?.sentences[0]).toContain('Pessoa (2ª participação)');
+  });
 });

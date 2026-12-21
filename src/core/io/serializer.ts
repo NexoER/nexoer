@@ -1,7 +1,11 @@
 import {
   CURRENT_SCHEMA_VERSION,
   MAX_CANVAS_NOTE_WIDTH,
+  MAX_COORDINATE_ABS,
+  MAX_NAME_LENGTH,
   MAX_NOTES_LENGTH,
+  MAX_ROLE_LENGTH,
+  MAX_TOTAL_ELEMENTS,
   MIN_CANVAS_NOTE_WIDTH,
   type AnchorSide,
   type AttributeOwnerKind,
@@ -52,11 +56,7 @@ const VALID_ANCHOR_SIDES: ReadonlySet<AnchorSide> = new Set([
 ]);
 
 const MAX_JSON_SIZE = 2 * 1024 * 1024;
-const MAX_COORDINATE_ABS = 1_000_000;
 const MAX_ID_LENGTH = 128;
-const MAX_NAME_LENGTH = 200;
-const MAX_ROLE_LENGTH = 120;
-const MAX_TOTAL_ELEMENTS = 2000;
 const INVISIBLE_OR_CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF\uFFFE\uFFFF]/g;
 
 function stripLoneSurrogates(value: string): string {
@@ -82,6 +82,7 @@ function isNonEmptyString(value: unknown, maxLength = MAX_NAME_LENGTH): value is
 function isValidId(value: unknown): value is string {
   if (!isNonEmptyString(value, MAX_ID_LENGTH)) return false;
   return (
+    value.trim() === value &&
     stripLoneSurrogates(value) === value &&
     value.replace(INVISIBLE_OR_CONTROL_PATTERN, '') === value
   );

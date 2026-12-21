@@ -356,6 +356,19 @@ describe('commands', () => {
     expect(attr.isPartialKey).toBe(true);
     expect(attr.isIdentifier).toBe(false);
 
+    // Chave parcial é sempre (1,1) e armazenada
+    diagram = updateAttribute(diagram, 'a_1', { isMultivalued: true, isOptional: true }, T1);
+    attr = diagram.attributes[0]!;
+    expect(attr.isPartialKey).toBe(false);
+    expect(attr.isMultivalued).toBe(true);
+    expect(attr.isOptional).toBe(true);
+    diagram = updateAttribute(diagram, 'a_1', { isPartialKey: true }, T1);
+    attr = diagram.attributes[0]!;
+    expect(attr.isPartialKey).toBe(true);
+    expect(attr.isMultivalued).toBe(false);
+    expect(attr.isOptional).toBe(false);
+    expect(attr.isDerived).toBe(false);
+
     // No-op ao mover para a mesma posição
     expect(moveEntity(diagram, 'e_1', { x: 0, y: 0 }, T1)).toBe(diagram);
   });
@@ -712,5 +725,40 @@ describe('commands', () => {
     const clonedEnd = compDup.diagram.attributes.find((a) => a.id !== 'a_end' && a.ownerId === 'e_pai')!;
     const clonedSub = compDup.diagram.attributes.find((a) => a.ownerId === clonedEnd.id);
     expect(clonedSub?.name).toBe('rua');
+  });
+
+  it('mantém invariantes alinhados ao serializador (limites de nome/coordenada, associativa única, flags e especialização)', () => {
+    let diagram = createEmptyDiagram('Invariantes', { id: 'diag_inv', now: T0 });
+    const hugeName = 'A'.repeat(260);
+    diagram = addEntity(diagram, { id: 'e1', name: hugeName, position: { x: Number.NaN, y: 2_000_000 } }, T1);
+    expect(diagram.entities[0]!.name.length).toBe(200);
+    expect(diagram.entities[0]!.position).toEqual({ x: 0, y: 1_000_000 });
+
+    // Rejeita colisão de ID
+    const sameId = addEntity(diagram, { id: 'e1', name: 'Outra', position: { x: 10, y: 10 } }, T1);
+    expect(sameId).toBe(diagram);
+
+    // updateAttribute: isIdentifier e isMultivalued são mutuamente exclusivos
+    diagram = addAttribute(diagram, { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'tel', isMultivalued: true, position: { x: 0, y: 0 } }, T1);
+    diagram = updateAttribute(diagram, 'a1', { isIdentifier: true }, T1);
+    expect(diagram.attributes[0]!.isIdentifier).toBe(true);
+    expect(diagram.attributes[0]!.isMultivalued).toBe(false);
+    diagram = updateAttribute(diagram, 'a1', { isMultivalued: true }, T1);
+    expect(diagram.attributes[0]!.isIdentifier).toBe(false);
+    expect(diagram.attributes[0]!.isMultivalued).toBe(true);
+
+    // Associativa não pode ser duplicada no mesmo relacionamento nem se conectar ao próprio relacionamento
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Atende', position: { x: 100, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'ea1', name: 'Consulta', kind: 'associative', associatedRelationshipId: 'r1', position: { x: 100, y: 100 } }, T1);
+    diagram = addEntity(diagram, { id: 'ea2', name: 'Duplicada', kind: 'associative', associatedRelationshipId: 'r1', position: { x: 140, y: 100 } }, T1);
+    expect(diagram.entities.find((e) => e.id === 'ea2')!.associatedRelationshipId).toBeUndefined();
+    const selfConn = connectEntityToRelationship(diagram, { relationshipId: 'r1', entityId: 'ea1' }, T1);
+    expect(selfConn).toBe(diagram);
+
+    // Especialização filtra auto-filho mesmo ao trocar parentEntityId
+    diagram = addSpecialization(diagram, { id: 's1', parentEntityId: 'e1', childEntityIds: ['ea1', 'e1'], position: { x: 50, y: 50 } }, T1);
+    expect(diagram.specializations[0]!.childEntityIds).toEqual(['ea1']);
+    diagram = updateSpecialization(diagram, 's1', { parentEntityId: 'ea1' }, T1);
+    expect(diagram.specializations[0]!.childEntityIds).toEqual([]);
   });
 });

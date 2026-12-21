@@ -120,8 +120,16 @@ export function readRelationshipCardinalities(
 
   if (resolved.length === 2) {
     const [first, second] = resolved as [ResolvedConnection, ResolvedConnection];
-    const labelFirst = formatParticipantLabel(first);
-    const labelSecond = formatParticipantLabel(second);
+    const isUnroledSelfRel =
+      first.entity.id === second.entity.id &&
+      !first.connection.role?.trim() &&
+      !second.connection.role?.trim();
+    const labelFirst = isUnroledSelfRel
+      ? `${first.entity.name} (1ª participação)`
+      : formatParticipantLabel(first);
+    const labelSecond = isUnroledSelfRel
+      ? `${second.entity.name} (2ª participação)`
+      : formatParticipantLabel(second);
 
     return {
       relationshipId: relationship.id,

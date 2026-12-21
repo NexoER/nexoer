@@ -135,19 +135,27 @@ describe('validateDiagram', () => {
       cardinality: { min: '0', max: 'n' },
     });
 
-    // Especialização sem filhas e auto-filha
+    // Especialização sem filhas e auto-filha (injetada como JSON legado para testar defesa do validador)
     diagram = addSpecialization(diagram, {
       id: 's_vazia',
       parentEntityId: 'e_func',
       childEntityIds: [],
       position: { x: 0, y: 80 },
     });
-    diagram = addSpecialization(diagram, {
-      id: 's_ciclo',
-      parentEntityId: 'e_func',
-      childEntityIds: ['e_func'],
-      position: { x: 20, y: 80 },
-    });
+    diagram = {
+      ...diagram,
+      specializations: [
+        ...diagram.specializations,
+        {
+          id: 's_ciclo',
+          parentEntityId: 'e_func',
+          childEntityIds: ['e_func'],
+          total: false,
+          disjoint: true,
+          position: { x: 20, y: 80 },
+        },
+      ],
+    };
 
     const issues = validateDiagram(diagram);
     const codes = issues.map((i) => i.code);
@@ -284,5 +292,77 @@ describe('validateDiagram', () => {
     const codes = validateDiagram(diagram).map((i) => i.code);
     expect(codes).not.toContain('WEAK_ENTITY_OWNER_CARDINALITY');
     expect(codes).toContain('INVALID_PARTIAL_KEY_OWNER');
+  });
+
+  it('detecta relacionamento identificador sem fraca, ciclo fechado de fracas e composto com 1 filho', () => {
+    let diagram = createEmptyDiagram('Regras 1.0');
+    diagram = addEntity(diagram, { id: 'e_f1', name: 'Forte1', position: { x: 0, y: 0 } });
+    diagram = addEntity(diagram, { id: 'e_f2', name: 'Forte2', position: { x: 200, y: 0 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_f1_id',
+      ownerId: 'e_f1',
+      ownerKind: 'entity',
+      name: 'id1',
+      isIdentifier: true,
+      position: { x: 0, y: -40 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_f2_id',
+      ownerId: 'e_f2',
+      ownerKind: 'entity',
+      name: 'id2',
+      isIdentifier: true,
+      position: { x: 200, y: -40 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_comp',
+      ownerId: 'e_f1',
+      ownerKind: 'entity',
+      name: 'endereco',
+      position: { x: 20, y: -60 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_sub1',
+      ownerId: 'a_comp',
+      ownerKind: 'attribute',
+      name: 'rua',
+      position: { x: 20, y: -90 },
+    });
+
+    diagram = addRelationship(diagram, { id: 'r_ident_err', name: 'IdentErrado', identifying: true, position: { x: 100, y: 0 } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_ident_err', entityId: 'e_f1', cardinality: { min: '1', max: '1' } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_ident_err', entityId: 'e_f2', cardinality: { min: '1', max: 'n' } });
+
+    diagram = addEntity(diagram, { id: 'e_w1', name: 'FracaA', kind: 'weak', position: { x: 0, y: 200 } });
+    diagram = addEntity(diagram, { id: 'e_w2', name: 'FracaB', kind: 'weak', position: { x: 200, y: 200 } });
+    diagram = addAttribute(diagram, { id: 'a_w1', ownerId: 'e_w1', ownerKind: 'entity', name: 'codA', isPartialKey: true, position: { x: 0, y: 160 } });
+    diagram = addAttribute(diagram, { id: 'a_w2', ownerId: 'e_w2', ownerKind: 'entity', name: 'codB', isPartialKey: true, position: { x: 200, y: 160 } });
+    diagram = addRelationship(diagram, { id: 'r_wcycle', name: 'CicloFraca', identifying: true, position: { x: 100, y: 200 } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_wcycle', entityId: 'e_w1', cardinality: { min: '1', max: '1' } });
+    diagram = connectEntityToRelationship(diagram, { relationshipId: 'r_wcycle', entityId: 'e_w2', cardinality: { min: '1', max: '1' } });
+
+    const codes = validateDiagram(diagram).map((i) => i.code);
+    expect(codes).toContain('IDENTIFYING_RELATIONSHIP_WITHOUT_WEAK_ENTITY');
+    expect(codes).toContain('COMPOSITE_ATTRIBUTE_SINGLE_CHILD');
+    expect(codes).toContain('WEAK_ENTITY_NO_IDENTIFYING_REL');
+  });
+
+  it('avisa quando chave parcial acumula opcional, multivalorado ou derivado', () => {
+    let diagram = createEmptyDiagram('Fraca');
+    diagram = addEntity(diagram, { id: 'e_dep', name: 'Dependente', kind: 'weak', position: { x: 0, y: 0 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_seq',
+      ownerId: 'e_dep',
+      ownerKind: 'entity',
+      name: 'seq',
+      position: { x: 0, y: -30 },
+    });
+    const corrupted = {
+      ...diagram,
+      attributes: diagram.attributes.map((a) => ({ ...a, isPartialKey: true, isMultivalued: true })),
+    };
+
+    const codes = validateDiagram(corrupted).map((issue) => issue.code);
+    expect(codes).toContain('CONFLICTING_PARTIAL_KEY_FLAGS');
   });
 });

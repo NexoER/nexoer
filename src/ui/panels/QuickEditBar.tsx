@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   DEFAULT_CANVAS_NOTE_WIDTH,
+  MAX_NAME_LENGTH,
   MAX_NOTES_LENGTH,
+  MAX_ROLE_LENGTH,
   countAlignableRoots,
   formatCardinality,
   getAttributesOf,
@@ -77,6 +79,25 @@ export interface QuickEditBarProps {
   readonly onUpdateCanvasNote: (noteId: string, patch: UpdateCanvasNotePatch) => void;
 }
 
+const ATTRIBUTE_CARDINALITY_OPTIONS: readonly {
+  readonly value: string;
+  readonly label: string;
+  readonly isOptional: boolean;
+  readonly isMultivalued: boolean;
+}[] = [
+  { value: '1,1', label: 'Obrigatório (1,1) — padrão', isOptional: false, isMultivalued: false },
+  { value: '0,1', label: 'Opcional (0,1)', isOptional: true, isMultivalued: false },
+  { value: '1,n', label: 'Multivalorado obrigatório (1,n)', isOptional: false, isMultivalued: true },
+  { value: '0,n', label: 'Multivalorado opcional (0,n)', isOptional: true, isMultivalued: true },
+];
+
+function attributeCardinalityValue(attr: {
+  readonly isOptional: boolean;
+  readonly isMultivalued: boolean;
+}): string {
+  return `${attr.isOptional ? '0' : '1'},${attr.isMultivalued ? 'n' : '1'}`;
+}
+
 function isSelectableKind(kind: ValidationTargetKind): kind is Exclude<SelectionKind, 'note'> {
   return (
     kind === 'entity' ||
@@ -109,6 +130,7 @@ export function QuickEditBar({
   onUpdateSpecialization,
   onUpdateCanvasNote,
 }: QuickEditBarProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
   const selectedCount = selectedItems.length;
   const alignableCount = useMemo(
     () => (selectedCount > 1 ? countAlignableRoots(diagram, selectedItems) : 0),
@@ -145,6 +167,9 @@ export function QuickEditBar({
     : [];
 
   const readings = useMemo(() => readDiagramCardinalities(diagram), [diagram]);
+  const selectedRelationshipReading = selectedRelationship
+    ? readings.find((reading) => reading.relationshipId === selectedRelationship.id)
+    : undefined;
   const issues = useMemo(() => validateDiagram(diagram), [diagram]);
 
   const attrOwnerEntity =
@@ -168,9 +193,13 @@ export function QuickEditBar({
     : null;
   const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
+  const attributeIsKey = selectedAttribute
+    ? (selectedAttribute.isIdentifier && canUseIdentifier) || selectedAttribute.isPartialKey
+    : false;
 
   return (
     <aside
+      ref={panelRef}
       id="nexoer-inspector-panel"
       hidden={hidden}
       className={styles.panel}
@@ -230,7 +259,7 @@ export function QuickEditBar({
                     className={styles.neutralBtn}
                     onClick={() => onAlignSelected('center-x')}
                     title="Centralizar horizontalmente"
-                    aria-label="Centralizar horizontalmente"
+                    aria-label="Centro H — centralizar horizontalmente"
                   >
                     Centro H
                   </button>
@@ -255,7 +284,7 @@ export function QuickEditBar({
                     className={styles.neutralBtn}
                     onClick={() => onAlignSelected('center-y')}
                     title="Centralizar verticalmente"
-                    aria-label="Centralizar verticalmente"
+                    aria-label="Centro V — centralizar verticalmente"
                   >
                     Centro V
                   </button>
@@ -285,7 +314,7 @@ export function QuickEditBar({
                     type="button"
                     className={styles.neutralBtn}
                     onClick={() => onDistributeSelected('horizontal')}
-                    aria-label="Distribuir horizontalmente"
+                    aria-label="Horizontal — distribuir horizontalmente"
                   >
                     Horizontal
                   </button>
@@ -293,7 +322,7 @@ export function QuickEditBar({
                     type="button"
                     className={styles.neutralBtn}
                     onClick={() => onDistributeSelected('vertical')}
-                    aria-label="Distribuir verticalmente"
+                    aria-label="Vertical — distribuir verticalmente"
                   >
                     Vertical
                   </button>
@@ -338,6 +367,7 @@ export function QuickEditBar({
                 key={selectedEntity.id}
                 className={styles.input}
                 data-primary-editor="true"
+                maxLength={MAX_NAME_LENGTH}
                 resetKey={`${selectedEntity.id}:${diagram.updatedAt}`}
                 value={selectedEntity.name}
                 onCommit={(name) => onUpdateEntity(selectedEntity.id, { name })}
@@ -450,6 +480,7 @@ export function QuickEditBar({
                 key={selectedAttribute.id}
                 className={styles.input}
                 data-primary-editor="true"
+                maxLength={MAX_NAME_LENGTH}
                 resetKey={`${selectedAttribute.id}:${diagram.updatedAt}`}
                 value={selectedAttribute.name}
                 onCommit={(name) => onUpdateAttribute(selectedAttribute.id, { name })}
@@ -490,38 +521,42 @@ export function QuickEditBar({
               </>
             )}
 
-            <label className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                checked={selectedAttribute.isMultivalued}
-                onChange={(e) =>
-                  onUpdateAttribute(selectedAttribute.id, { isMultivalued: e.target.checked })
-                }
-              />
-              <span>Multivalorado (1,n)</span>
+            <label className={styles.field}>
+              <span className={styles.label}>Cardinalidade do atributo</span>
+              <select
+                className={styles.select}
+                value={attributeCardinalityValue(selectedAttribute)}
+                disabled={attributeIsKey}
+                onChange={(e) => {
+                  const choice = ATTRIBUTE_CARDINALITY_OPTIONS.find((o) => o.value === e.target.value);
+                  if (choice) {
+                    onUpdateAttribute(selectedAttribute.id, {
+                      isOptional: choice.isOptional,
+                      isMultivalued: choice.isMultivalued,
+                    });
+                  }
+                }}
+              >
+                {ATTRIBUTE_CARDINALITY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {attributeIsKey && (
+                <span className={styles.emptyNote}>
+                  Identificador e chave parcial são sempre (1,1).
+                </span>
+              )}
             </label>
 
             <label
-              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
-            >
-              <input
-                type="checkbox"
-                checked={selectedAttribute.isOptional}
-                disabled={selectedAttribute.isIdentifier && canUseIdentifier}
-                onChange={(e) =>
-                  onUpdateAttribute(selectedAttribute.id, { isOptional: e.target.checked })
-                }
-              />
-              <span>Opcional (0,1)</span>
-            </label>
-
-            <label
-              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
+              className={`${styles.checkboxRow} ${attributeIsKey ? styles.checkboxRowDisabled : ''}`}
             >
               <input
                 type="checkbox"
                 checked={selectedAttribute.isDerived}
-                disabled={selectedAttribute.isIdentifier && canUseIdentifier}
+                disabled={attributeIsKey}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isDerived: e.target.checked })
                 }
@@ -567,6 +602,7 @@ export function QuickEditBar({
                 key={selectedRelationship.id}
                 className={styles.input}
                 data-primary-editor="true"
+                maxLength={MAX_NAME_LENGTH}
                 resetKey={`${selectedRelationship.id}:${diagram.updatedAt}`}
                 value={selectedRelationship.name}
                 onCommit={(name) => onUpdateRelationship(selectedRelationship.id, { name })}
@@ -583,6 +619,14 @@ export function QuickEditBar({
               />
               <span>Relacionamento identificador (entidade fraca)</span>
             </label>
+
+            {selectedRelationshipReading && selectedRelationshipReading.sentences.length > 0 && (
+              <ul className={styles.readingList} aria-label="Leitura rápida do relacionamento">
+                {selectedRelationshipReading.sentences.map((sentence, idx) => (
+                  <li key={idx}>{sentence}</li>
+                ))}
+              </ul>
+            )}
 
             <AttributeListEditor
               diagram={diagram}
@@ -647,6 +691,7 @@ export function QuickEditBar({
                       <span className={styles.label}>Papel (opcional)</span>
                       <DraftTextInput
                         className={styles.input}
+                        maxLength={MAX_ROLE_LENGTH}
                         resetKey={`${conn.id}:${diagram.updatedAt}`}
                         allowEmpty
                         placeholder="ex.: gestor"
@@ -832,6 +877,19 @@ export function QuickEditBar({
             </label>
           </>
         )}
+
+        {selection && selection.kind !== 'specialization' && onDuplicateSelected && (
+          <div className={styles.multiSelectActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onDuplicateSelected}
+              title="Duplicar elemento selecionado (Ctrl+D)"
+            >
+              Duplicar (Ctrl+D)
+            </button>
+          </div>
+        )}
       </section>
 
       <section className={styles.section}>
@@ -854,8 +912,10 @@ export function QuickEditBar({
         )}
       </section>
 
-      <section className={styles.section} aria-live="polite">
-        <h2 className={styles.heading}>Validador didático ({issues.length})</h2>
+      <section className={styles.section}>
+        <h2 className={styles.heading} aria-live="polite" aria-atomic="true">
+          Validador didático ({issues.length})
+        </h2>
         {issues.length === 0 ? (
           <span className={styles.okBadge}>Nenhum problema encontrado</span>
         ) : (
@@ -885,6 +945,7 @@ export function QuickEditBar({
                     onClick={() => {
                       if (selectable) {
                         onSelectNode({ kind: targetKind, id: issue.targetId });
+                        panelRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                       }
                     }}
                   >

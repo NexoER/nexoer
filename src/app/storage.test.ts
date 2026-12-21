@@ -73,6 +73,10 @@ describe('storage (safeStorage e auto-save)', () => {
 
     expect(readStoredTheme(blockedStorage)).toBeNull();
     expect(writeStoredTheme('dark', blockedStorage)).toBe(false);
+
+    const memory = createMemoryStorage();
+    expect(writeStoredTheme('academic', memory)).toBe(true);
+    expect(readStoredTheme(memory)).toBe('academic');
     expect(loadAutosavedDiagram(blockedStorage)).toEqual({ status: 'unavailable' });
 
     const fullStorage: StorageLike = {

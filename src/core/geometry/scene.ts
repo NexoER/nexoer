@@ -52,6 +52,7 @@ export interface CanvasNoteSceneItem {
 
 export interface EntitySceneItem {
   readonly entity: ConceptualEntity;
+  readonly displayName: string;
   readonly pos: Position;
   readonly width: number;
   readonly height: number;
@@ -62,6 +63,7 @@ export interface EntitySceneItem {
 
 export interface RelationshipSceneItem {
   readonly relationship: ConceptualRelationship;
+  readonly displayName: string;
   readonly pos: Position;
   readonly width: number;
   readonly height: number;
@@ -108,6 +110,7 @@ export interface SpecializationSceneItem {
   readonly parentName: string;
   readonly pos: Position;
   readonly parentAnchor: Position;
+  readonly parentLineEnd: Position;
   readonly topApex: Position;
   readonly bottomMid: Position;
   readonly normalX: number;
@@ -156,34 +159,86 @@ export function buildAttributeSuffix(attr: ConceptualAttribute): string {
   return '';
 }
 
+function fmtCoord(value: number): string {
+  const rounded = Number(value.toFixed(2));
+  return String(rounded === 0 ? 0 : rounded);
+}
+
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
+    : null;
+
+function splitGraphemes(text: string): string[] {
+  if (!text) return [];
+  if (GRAPHEME_SEGMENTER) {
+    return Array.from(GRAPHEME_SEGMENTER.segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+function graphemeVisualUnits(grapheme: string): number {
+  if (/\p{Extended_Pictographic}/u.test(grapheme)) return 1.75;
+  if (/^[MW@#%&]$/.test(grapheme)) return 1.35;
+  if (/^[A-ZÀ-ÖØ-Þ]$/.test(grapheme)) return 1.15;
+  return 1;
+}
+
+function measureVisualUnits(text: string): number {
+  let units = 0;
+  for (const g of splitGraphemes(text)) {
+    units += graphemeVisualUnits(g);
+  }
+  return units;
+}
+
+function truncateDisplayLabel(text: string, maxVisualUnits: number): string {
+  const graphemes = splitGraphemes(text);
+  let total = 0;
+  for (const g of graphemes) total += graphemeVisualUnits(g);
+  if (total <= maxVisualUnits) return text;
+
+  let acc = 0;
+  let out = '';
+  const target = Math.max(4, maxVisualUnits - 1);
+  for (const g of graphemes) {
+    const u = graphemeVisualUnits(g);
+    if (acc + u > target) break;
+    out += g;
+    acc += u;
+  }
+  return `${out.trimEnd()}…`;
+}
+
 export function diamondPoints(cx: number, cy: number, width: number, height: number): string {
   const hw = width / 2;
   const hh = height / 2;
-  return `${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}`;
+  return `${fmtCoord(cx)},${fmtCoord(cy - hh)} ${fmtCoord(cx + hw)},${fmtCoord(cy)} ${fmtCoord(cx)},${fmtCoord(cy + hh)} ${fmtCoord(cx - hw)},${fmtCoord(cy)}`;
 }
 
 export function specializationTrianglePoints(cx: number, cy: number, size: number): string {
   const half = size / 2;
-  return `${cx},${cy - half} ${cx - half},${cy + half} ${cx + half},${cy + half}`;
+  return `${fmtCoord(cx)},${fmtCoord(cy - half)} ${fmtCoord(cx - half)},${fmtCoord(cy + half)} ${fmtCoord(cx + half)},${fmtCoord(cy + half)}`;
 }
 
 /**
- * Quebra texto de uma nota livre em linhas respeitando quebras manuais e largura máxima por linha.
+ * Quebra texto de uma nota livre em linhas respeitando quebras manuais, grafemas compostos e largura visual.
  */
 export function wrapCanvasNoteLines(
   text: string,
   maxCharsPerLine: number,
   maxLines = MAX_CANVAS_NOTE_VISIBLE_LINES,
 ): readonly string[] {
-  const safeMaxChars = Number.isFinite(maxCharsPerLine)
+  const safeMaxUnits = Number.isFinite(maxCharsPerLine)
     ? Math.max(12, Math.floor(maxCharsPerLine))
     : 24;
+  const safeMaxLines = Number.isFinite(maxLines) ? Math.max(1, Math.floor(maxLines)) : MAX_CANVAS_NOTE_VISIBLE_LINES;
   if (text.trim().length === 0) return ['Nota'];
   const paragraphs = text.replace(/\r\n?/g, '\n').split('\n');
   const wrapped: string[] = [];
 
   for (const paragraph of paragraphs) {
-    if (wrapped.length > maxLines) break;
+    if (wrapped.length > safeMaxLines) break;
     const trimmed = paragraph.trim();
     if (!trimmed) {
       wrapped.push('');
@@ -192,37 +247,52 @@ export function wrapCanvasNoteLines(
 
     const words = trimmed.split(/\s+/);
     let currentLine = '';
-    let currentLineLen = 0;
+    let currentLineUnits = 0;
 
     for (const word of words) {
-      if (wrapped.length > maxLines) break;
-      const wordChars = Array.from(word);
-      if (wordChars.length > safeMaxChars) {
+      if (wrapped.length > safeMaxLines) break;
+      const wordGraphemes = splitGraphemes(word);
+      const wordUnits = wordGraphemes.reduce((sum, g) => sum + graphemeVisualUnits(g), 0);
+      if (wordUnits > safeMaxUnits) {
         if (currentLine) {
           wrapped.push(currentLine);
           currentLine = '';
-          currentLineLen = 0;
+          currentLineUnits = 0;
         }
-        for (let i = 0; i < wordChars.length && wrapped.length <= maxLines; i += safeMaxChars) {
-          wrapped.push(wordChars.slice(i, i + safeMaxChars).join(''));
+        let chunk = '';
+        let chunkUnits = 0;
+        for (const g of wordGraphemes) {
+          const u = graphemeVisualUnits(g);
+          if (chunk && chunkUnits + u > safeMaxUnits) {
+            wrapped.push(chunk);
+            if (wrapped.length > safeMaxLines) break;
+            chunk = g;
+            chunkUnits = u;
+          } else {
+            chunk += g;
+            chunkUnits += u;
+          }
+        }
+        if (chunk && wrapped.length <= safeMaxLines) {
+          wrapped.push(chunk);
         }
         continue;
       }
 
       if (!currentLine) {
         currentLine = word;
-        currentLineLen = wordChars.length;
-      } else if (currentLineLen + 1 + wordChars.length <= safeMaxChars) {
+        currentLineUnits = wordUnits;
+      } else if (currentLineUnits + 1 + wordUnits <= safeMaxUnits) {
         currentLine = `${currentLine} ${word}`;
-        currentLineLen += 1 + wordChars.length;
+        currentLineUnits += 1 + wordUnits;
       } else {
         wrapped.push(currentLine);
         currentLine = word;
-        currentLineLen = wordChars.length;
+        currentLineUnits = wordUnits;
       }
     }
 
-    if (currentLine && wrapped.length <= maxLines) {
+    if (currentLine && wrapped.length <= safeMaxLines) {
       wrapped.push(currentLine);
     }
   }
@@ -231,13 +301,14 @@ export function wrapCanvasNoteLines(
     return ['Nota'];
   }
 
-  if (wrapped.length > maxLines) {
-    const sliced = wrapped.slice(0, maxLines);
-    const last = Array.from(sliced[maxLines - 1] ?? '');
-    sliced[maxLines - 1] =
-      last.length >= safeMaxChars
-        ? `${last.slice(0, Math.max(1, safeMaxChars - 1)).join('')}…`
-        : `${last.join('')}…`;
+  if (wrapped.length > safeMaxLines) {
+    const sliced = wrapped.slice(0, safeMaxLines);
+    const lastLine = sliced[safeMaxLines - 1] ?? '';
+    const lastUnits = measureVisualUnits(lastLine);
+    sliced[safeMaxLines - 1] =
+      lastUnits >= safeMaxUnits
+        ? truncateDisplayLabel(lastLine, safeMaxUnits)
+        : `${lastLine}…`;
     return sliced;
   }
 
@@ -308,6 +379,26 @@ class BoundsAccumulator {
 
 const defaultResolvePos: NodePositionResolver = (_kind, _id, fallback) => fallback;
 
+export type NoteWidthResolver = (noteId: string, fallbackWidth: number) => number;
+
+/**
+ * Normaliza a largura de uma nota para o intervalo permitido (inteiro).
+ */
+export function clampCanvasNoteWidth(width: number | undefined): number {
+  if (width === undefined || !Number.isFinite(width)) return DEFAULT_CANVAS_NOTE_WIDTH;
+  return Math.round(Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, width)));
+}
+
+/**
+ * Altura (em unidades do mundo) que uma nota ocupa para um texto e largura dados.
+ */
+export function computeCanvasNoteHeight(text: string, width: number): number {
+  const safeWidth = clampCanvasNoteWidth(width);
+  const maxCharsPerLine = Math.max(16, Math.floor((safeWidth - 24) / 7.2));
+  const lines = wrapCanvasNoteLines(text, maxCharsPerLine);
+  return Math.max(64, 36 + lines.length * CANVAS_NOTE_LINE_HEIGHT);
+}
+
 /**
  * Constrói a cena geométrica completa de um diagrama conceitual Heuser/brModelo,
  * compartilhada entre o canvas interativo e o exportador puro SVG/PNG.
@@ -315,6 +406,7 @@ const defaultResolvePos: NodePositionResolver = (_kind, _id, fallback) => fallba
 export function buildDiagramScene(
   diagram: ConceptualDiagram,
   resolvePos: NodePositionResolver = defaultResolvePos,
+  resolveNoteWidth?: NoteWidthResolver,
 ): DiagramScene {
   const entityMap = new Map<string, ConceptualEntity>();
   for (const entity of diagram.entities) entityMap.set(entity.id, entity);
@@ -330,10 +422,10 @@ export function buildDiagramScene(
   const notes: CanvasNoteSceneItem[] = [];
   for (const note of getCanvasNotes(diagram)) {
     const pos = resolvePos('note', note.id, note.position);
-    const width =
-      note.width !== undefined && Number.isFinite(note.width)
-        ? Math.round(Math.min(MAX_CANVAS_NOTE_WIDTH, Math.max(MIN_CANVAS_NOTE_WIDTH, note.width)))
-        : DEFAULT_CANVAS_NOTE_WIDTH;
+    const baseWidth = clampCanvasNoteWidth(note.width);
+    const width = resolveNoteWidth
+      ? clampCanvasNoteWidth(resolveNoteWidth(note.id, baseWidth))
+      : baseWidth;
     const maxCharsPerLine = Math.max(16, Math.floor((width - 24) / 7.2));
     const lines = wrapCanvasNoteLines(note.text, maxCharsPerLine);
     const height = Math.max(64, 36 + lines.length * CANVAS_NOTE_LINE_HEIGHT);
@@ -372,6 +464,7 @@ export function buildDiagramScene(
       const height = RELATIONSHIP_HEIGHT + 46;
       item = {
         entity,
+        displayName: truncateDisplayLabel(entity.name, Math.max(32, Math.floor((width - 24) / 8.2))),
         pos: relPos,
         width,
         height,
@@ -387,6 +480,7 @@ export function buildDiagramScene(
       const height = ENTITY_HEIGHT;
       item = {
         entity,
+        displayName: truncateDisplayLabel(entity.name, 32),
         pos,
         width,
         height,
@@ -399,7 +493,7 @@ export function buildDiagramScene(
 
     entityItemMap.set(entity.id, item);
 
-    const estimatedTextHalfW = Math.ceil(entity.name.length * 8.6) / 2 + 8;
+    const estimatedTextHalfW = Math.ceil(measureVisualUnits(item.displayName) * 9.2) / 2 + 10;
     const halfW = Math.max(item.width / 2 + 2, estimatedTextHalfW);
     bounds.includeRect(
       item.pos.x - halfW,
@@ -414,8 +508,10 @@ export function buildDiagramScene(
     const pos = resolvePos('relationship', rel.id, rel.position);
     const width = getRelationshipWidth(rel.name);
     const height = RELATIONSHIP_HEIGHT;
+    const displayName = truncateDisplayLabel(rel.name, rel.identifying ? 24 : 26);
     const item: RelationshipSceneItem = {
       relationship: rel,
+      displayName,
       pos,
       width,
       height,
@@ -426,7 +522,7 @@ export function buildDiagramScene(
     };
     relationships.push(item);
 
-    const estimatedTextHalfW = Math.ceil(rel.name.length * 8.4) / 2 + 8;
+    const estimatedTextHalfW = Math.ceil(measureVisualUnits(displayName) * 9) / 2 + 10;
     const halfW = Math.max(width / 2 + 2, estimatedTextHalfW);
     bounds.includeRect(
       pos.x - halfW,
@@ -446,9 +542,11 @@ export function buildDiagramScene(
     const topApex: Position = { x: specPos.x, y: specPos.y - half };
     const bottomMid: Position = { x: specPos.x, y: specPos.y + half };
     const parentAnchor = getRectAnchor(parentBox.pos, parentBox.width, parentBox.height, topApex);
+    // Termina levemente sob o vértice superior do triângulo (opaco) para que a linha dupla encoste limpa sem vazar nem desalinhar
+    const parentLineEnd: Position = { x: topApex.x, y: topApex.y + 4 };
 
-    const pvx = topApex.x - parentAnchor.x;
-    const pvy = topApex.y - parentAnchor.y;
+    const pvx = parentLineEnd.x - parentAnchor.x;
+    const pvy = parentLineEnd.y - parentAnchor.y;
     const plen = Math.hypot(pvx, pvy);
     const normalX = plen === 0 ? 1 : -pvy / plen;
     const normalY = plen === 0 ? 0 : pvx / plen;
@@ -476,6 +574,7 @@ export function buildDiagramScene(
       parentName: parentBox.entity.name,
       pos: specPos,
       parentAnchor,
+      parentLineEnd,
       topApex,
       bottomMid,
       normalX,
@@ -511,7 +610,9 @@ export function buildDiagramScene(
       if (!entityBox) continue;
       const siblings = grouped.get(conn.entityId) ?? [conn];
       const cardText = formatCardinality(conn.cardinality);
-      const roleBadgeWidth = conn.role ? Math.max(48, conn.role.length * 8) : undefined;
+      const roleBadgeWidth = conn.role
+        ? Math.max(48, Math.ceil(measureVisualUnits(conn.role) * 7.8 + 16))
+        : undefined;
 
       if (siblings.length > 1) {
         const index = siblings.findIndex((item) => item.id === conn.id);
@@ -524,7 +625,7 @@ export function buildDiagramScene(
         });
         connections.push({
           id: conn.id,
-          pathD: `M ${loop.start.x} ${loop.start.y} Q ${loop.control.x} ${loop.control.y} ${loop.end.x} ${loop.end.y}`,
+          pathD: `M ${fmtCoord(loop.start.x)} ${fmtCoord(loop.start.y)} Q ${fmtCoord(loop.control.x)} ${fmtCoord(loop.control.y)} ${fmtCoord(loop.end.x)} ${fmtCoord(loop.end.y)}`,
           labelPos: loop.labelPos,
           cardText,
           ...(conn.role ? { role: conn.role, roleBadgeWidth } : {}),
@@ -589,7 +690,6 @@ export function buildDiagramScene(
 
   const ELBOW_ARM = 14;
   const EDGE_INSET = 8;
-  const fmtCoord = (value: number): number => Number(value.toFixed(2));
 
   // Identifica atributos compostos (que possuem sub-atributos) e guarda as posições dos filhos
   const childAttrPositionsByOwner = new Map<string, Position[]>();

@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
+  MAX_NAME_LENGTH,
   addAttribute,
   addCanvasNote,
   addEntity,
@@ -67,6 +68,7 @@ import {
 import { HeuserCanvas } from './canvas/HeuserCanvas.tsx';
 import { DraftTextInput } from './components/DraftTextInput.tsx';
 import { ExamplesModal } from './components/ExamplesModal.tsx';
+import { HelpModal } from './components/HelpModal.tsx';
 import { NexoLogo } from './components/NexoLogo.tsx';
 import { QuickEditBar } from './panels/QuickEditBar.tsx';
 import { Toolbar } from './panels/Toolbar.tsx';
@@ -128,7 +130,6 @@ export function App() {
     viewport,
     setViewport,
     panBy,
-    zoomBy,
     zoomAt,
     resetViewport,
     snapEnabled,
@@ -152,7 +153,10 @@ export function App() {
 
   const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
   const [isExamplesOpen, setIsExamplesOpen] = useState(false);
-  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 900,
+  );
   const [isExporting, setIsExporting] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -164,6 +168,7 @@ export function App() {
   const fileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const exportMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const exportMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const helpButtonRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastPausedRef = useRef(false);
   const dragDepthRef = useRef(0);
@@ -174,7 +179,9 @@ export function App() {
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
 
-  const isDark = theme === 'dark';
+  const nextThemeLabel = theme === 'light' ? 'Escuro' : theme === 'dark' ? 'P&B' : 'Claro';
+  const nextThemeIcon = theme === 'light' ? '☾' : theme === 'dark' ? '◐' : '☀';
+  const isModalOpen = isExamplesOpen || isHelpOpen;
   const issueCount = useMemo(() => validateDiagram(diagram).length, [diagram]);
   const isDiagramEmpty =
     diagram.entities.length === 0 &&
@@ -278,6 +285,83 @@ export function App() {
       setViewport(computeFitToScreenViewport(bounds, rect.width, rect.height));
     },
     [getLatestDiagram, setViewport],
+  );
+
+  // Enquadra o diagrama inicial na primeira pintura (evita diagrama fora da tela no mobile)
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      fitDiagramToScreen();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [fitDiagramToScreen]);
+
+  const handleZoomStep = useCallback(
+    (delta: number) => {
+      const rect = canvasWrapperRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        zoomAt(delta, rect.width / 2, rect.height / 2);
+      } else {
+        zoomAt(delta, 400, 300);
+      }
+    },
+    [zoomAt],
+  );
+
+  const handleResetView = useCallback(() => {
+    const rect = canvasWrapperRef.current?.getBoundingClientRect();
+    const { bounds } = buildDiagramScene(getLatestDiagram());
+    if (!rect || rect.width <= 0 || rect.height <= 0 || bounds.isEmpty) {
+      resetViewport();
+      return;
+    }
+    const centerWorldX = bounds.minX + bounds.width / 2;
+    const centerWorldY = bounds.minY + bounds.height / 2;
+    setViewport({
+      panX: Math.round(rect.width / 2 - centerWorldX),
+      panY: Math.round(rect.height / 2 - centerWorldY),
+      zoom: 1,
+    });
+  }, [getLatestDiagram, resetViewport, setViewport]);
+
+  const handleSelectAndRevealNode = useCallback(
+    (target: Selection) => {
+      setSelection(target);
+      const rect = canvasWrapperRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const current = getLatestDiagram();
+      let pos: Position | undefined;
+      if (target.kind === 'entity') {
+        pos = current.entities.find((e) => e.id === target.id)?.position;
+      } else if (target.kind === 'relationship') {
+        pos = current.relationships.find((r) => r.id === target.id)?.position;
+      } else if (target.kind === 'attribute') {
+        pos = current.attributes.find((a) => a.id === target.id)?.position;
+      } else if (target.kind === 'specialization') {
+        pos = current.specializations.find((s) => s.id === target.id)?.position;
+      } else if (target.kind === 'note') {
+        pos = getCanvasNotes(current).find((n) => n.id === target.id)?.position;
+      }
+      if (!pos) return;
+      setViewport((prev) => {
+        const screenX = prev.panX + pos.x * prev.zoom;
+        const screenY = prev.panY + pos.y * prev.zoom;
+        const margin = 48;
+        if (
+          screenX >= margin &&
+          screenX <= rect.width - margin &&
+          screenY >= margin &&
+          screenY <= rect.height - margin
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          panX: Math.round(rect.width / 2 - pos.x * prev.zoom),
+          panY: Math.round(rect.height / 2 - pos.y * prev.zoom),
+        };
+      });
+    },
+    [getLatestDiagram, setSelection, setViewport],
   );
 
   const applyLoadedDiagram = useCallback(
@@ -386,6 +470,7 @@ export function App() {
   const handleTriggerOpenFile = useCallback(() => {
     commitActiveInputIfNeeded();
     setOpenMenu(null);
+    fileMenuButtonRef.current?.focus();
     fileInputRef.current?.click();
   }, [commitActiveInputIfNeeded]);
 
@@ -450,10 +535,26 @@ export function App() {
     fileMenuButtonRef.current?.focus();
   }, [applyLoadedDiagram, commitActiveInputIfNeeded]);
 
+  const handleUndo = useCallback(() => {
+    commitActiveInputIfNeeded();
+    undo();
+  }, [commitActiveInputIfNeeded, undo]);
+
+  const handleRedo = useCallback(() => {
+    commitActiveInputIfNeeded();
+    redo();
+  }, [commitActiveInputIfNeeded, redo]);
+
   const handleDeleteSelected = useCallback(() => {
     if (selectedItems.length === 0) return;
+    const activeWasSvgNode = document.activeElement instanceof SVGElement;
     dispatch((current) => removeNodes(current, selectedItems));
     clearSelection();
+    if (activeWasSvgNode) {
+      window.requestAnimationFrame(() => {
+        canvasWrapperRef.current?.querySelector<SVGSVGElement>('[data-nexoer-canvas="true"]')?.focus();
+      });
+    }
   }, [clearSelection, dispatch, selectedItems]);
 
   const handleDuplicateSelected = useCallback(() => {
@@ -465,6 +566,38 @@ export function App() {
     selectedItemsRef.current = result.createdRefs;
     setSelectedItems(result.createdRefs);
   }, [dispatch, getLatestDiagram, setSelectedItems]);
+
+  const [inlineEditRequest, setInlineEditRequest] = useState<{
+    target: Selection;
+    nonce: number;
+  } | null>(null);
+
+  const handleCommitInlineEdit = useCallback(
+    (target: Selection, value: string) => {
+      dispatch((current) => {
+        switch (target.kind) {
+          case 'entity':
+            return updateEntity(current, target.id, { name: value });
+          case 'relationship':
+            return updateRelationship(current, target.id, { name: value });
+          case 'attribute':
+            return updateAttribute(current, target.id, { name: value });
+          case 'note':
+            return updateCanvasNote(current, target.id, { text: value });
+          default:
+            return current;
+        }
+      });
+    },
+    [dispatch],
+  );
+
+  const handleResizeNote = useCallback(
+    (noteId: string, width: number, position: Position) => {
+      dispatch((current) => updateCanvasNote(current, noteId, { width, position }));
+    },
+    [dispatch],
+  );
 
   const handleEditNode = useCallback(
     (target: Selection) => {
@@ -488,6 +621,13 @@ export function App() {
     setIsExamplesOpen(false);
     window.requestAnimationFrame(() => {
       fileMenuButtonRef.current?.focus();
+    });
+  }, []);
+
+  const handleCloseHelpModal = useCallback(() => {
+    setIsHelpOpen(false);
+    window.requestAnimationFrame(() => {
+      helpButtonRef.current?.focus();
     });
   }, []);
 
@@ -523,7 +663,7 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (isExamplesOpen) return;
+      if (isModalOpen) return;
 
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -581,6 +721,24 @@ export function App() {
         return;
       }
 
+      if (!mod && !event.altKey && event.key === '?') {
+        event.preventDefault();
+        setOpenMenu(null);
+        setIsHelpOpen(true);
+        return;
+      }
+
+      if (event.key === 'F2' && !mod && !event.altKey && selectedItems.length === 1) {
+        const only = selectedItems[0]!;
+        event.preventDefault();
+        if (only.kind === 'specialization') {
+          handleEditNode(only);
+        } else {
+          setInlineEditRequest((prev) => ({ target: only, nonce: (prev?.nonce ?? 0) + 1 }));
+        }
+        return;
+      }
+
       if (
         event.key === 'Delete' ||
         (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
@@ -608,12 +766,14 @@ export function App() {
     handleDuplicateSelected,
     handleSaveFile,
     handleTriggerOpenFile,
-    isExamplesOpen,
+    isModalOpen,
     openMenu,
     redo,
     resetConnectState,
     selectAll,
     selectedItems.length,
+    selectedItems,
+    handleEditNode,
     undo,
   ]);
 
@@ -634,7 +794,10 @@ export function App() {
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Tab') {
+      event.preventDefault();
+      const trigger = openMenu === 'file' ? fileMenuButtonRef.current : exportMenuButtonRef.current;
       setOpenMenu(null);
+      trigger?.focus();
       return;
     }
 
@@ -662,7 +825,7 @@ export function App() {
   const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
     if (!hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (isExamplesOpen) return;
+    if (isModalOpen) return;
     dragDepthRef.current += 1;
     setIsDraggingFile(true);
   };
@@ -670,7 +833,7 @@ export function App() {
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
     if (!hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (isExamplesOpen) {
+    if (isModalOpen) {
       event.dataTransfer.dropEffect = 'none';
       return;
     }
@@ -696,16 +859,19 @@ export function App() {
     event.preventDefault();
     dragDepthRef.current = 0;
     setIsDraggingFile(false);
-    if (isExamplesOpen) return;
+    if (isModalOpen) return;
     commitActiveInputIfNeeded();
     const files = Array.from(event.dataTransfer.files);
     void handleOpenFileList(files);
   };
 
   const getViewportSpawnOrigin = (): Position => {
+    const rect = canvasWrapperRef.current?.getBoundingClientRect();
+    const centerX = rect && rect.width > 0 ? rect.width / 2 : 340;
+    const centerY = rect && rect.height > 0 ? rect.height / 2 : 220;
     return snapPosition({
-      x: (340 - viewport.panX) / viewport.zoom,
-      y: (220 - viewport.panY) / viewport.zoom,
+      x: (centerX - viewport.panX) / viewport.zoom,
+      y: (centerY - viewport.panY) / viewport.zoom,
     });
   };
 
@@ -723,6 +889,7 @@ export function App() {
     dispatch((current) => addEntity(current, { id, name, position: pos }));
     setSelection({ kind: 'entity', id });
     resetConnectState();
+    setPanMode(false);
   };
 
   const handleAddRelationship = () => {
@@ -732,7 +899,7 @@ export function App() {
       ...diagram.relationships.map((r) => r.position),
     ];
     const origin = getViewportSpawnOrigin();
-    const pos = getNextNodePosition(existingPositions, { x: origin.x + 180, y: origin.y });
+    const pos = getNextNodePosition(existingPositions, { x: origin.x + 120, y: origin.y });
     const name = getNextUniqueName(
       'Relacao',
       diagram.relationships.map((r) => r.name),
@@ -740,6 +907,7 @@ export function App() {
     dispatch((current) => addRelationship(current, { id, name, position: pos }));
     setSelection({ kind: 'relationship', id });
     resetConnectState();
+    setPanMode(false);
   };
 
   const handleAddAttributeForOwner = useCallback(
@@ -793,7 +961,11 @@ export function App() {
     if (!parent) return;
 
     const id = createId('spec');
-    const pos: Position = { x: parent.position.x, y: parent.position.y + 100 };
+    const existingSpecPositions = diagram.specializations.map((s) => s.position);
+    const pos = getNextNodePosition(existingSpecPositions, {
+      x: parent.position.x,
+      y: parent.position.y + 100,
+    });
     dispatch((current) =>
       addSpecialization(current, {
         id,
@@ -805,6 +977,8 @@ export function App() {
       }),
     );
     setSelection({ kind: 'specialization', id });
+    resetConnectState();
+    setPanMode(false);
   };
 
   const handleAddNote = () => {
@@ -972,10 +1146,11 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v0.6.0</span>
+          <span className={styles.badge}>v1.0.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
+            maxLength={MAX_NAME_LENGTH}
             resetKey={`${diagram.id}:${diagram.updatedAt}`}
             value={diagram.name}
             onCommit={(name) => dispatch((current) => renameDiagram(current, name))}
@@ -1164,6 +1339,14 @@ export function App() {
                 >
                   <span>SVG — Vetorial Preto e Branco</span>
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => handleExportSvg('dark')}
+                >
+                  <span>SVG — Vetorial Tema Escuro</span>
+                </button>
                 <div className={styles.menuDivider} role="separator" />
                 <button
                   type="button"
@@ -1203,15 +1386,29 @@ export function App() {
           </button>
 
           <button
+            ref={helpButtonRef}
+            type="button"
+            className={styles.topbarButton}
+            onClick={() => {
+              setOpenMenu(null);
+              setIsHelpOpen(true);
+            }}
+            aria-label="Ajuda — atalhos e guia rápido Heuser"
+            title="Atalhos de teclado e guia rápido Heuser (?)"
+          >
+            <span aria-hidden="true">?</span>
+            <span>Ajuda</span>
+          </button>
+
+          <button
             type="button"
             className={styles.topbarButton}
             onClick={toggleTheme}
-            aria-pressed={isDark}
-            aria-label="Tema escuro"
-            title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+            aria-label={`${nextThemeLabel} — alternar para tema ${nextThemeLabel === 'P&B' ? 'acadêmico preto e branco' : nextThemeLabel.toLowerCase()}`}
+            title={`Alternar para tema ${nextThemeLabel === 'P&B' ? 'acadêmico preto e branco' : nextThemeLabel.toLowerCase()}`}
           >
-            <span aria-hidden="true">{isDark ? '☀' : '☾'}</span>
-            <span>{isDark ? 'Claro' : 'Escuro'}</span>
+            <span aria-hidden="true">{nextThemeIcon}</span>
+            <span>{nextThemeLabel}</span>
           </button>
         </div>
       </header>
@@ -1290,14 +1487,14 @@ export function App() {
         onAddNote={handleAddNote}
         onToggleConnectMode={handleToggleConnectMode}
         onTogglePanMode={handleTogglePanMode}
-        onUndo={undo}
-        onRedo={redo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
         onDeleteSelected={handleDeleteSelected}
         onToggleSnap={toggleSnap}
-        onZoomOut={() => zoomBy(-0.1)}
-        onZoomIn={() => zoomBy(0.1)}
+        onZoomOut={() => handleZoomStep(-0.1)}
+        onZoomIn={() => handleZoomStep(0.1)}
         onFitToScreen={() => fitDiagramToScreen()}
-        onResetView={resetViewport}
+        onResetView={handleResetView}
       />
 
       <main className={styles.studioMain}>
@@ -1315,6 +1512,9 @@ export function App() {
           onSelectMany={setSelectedItems}
           onToggleSelect={toggleSelectionItem}
           onEditNode={handleEditNode}
+          inlineEditRequest={inlineEditRequest}
+          onCommitInlineEdit={handleCommitInlineEdit}
+          onResizeNote={handleResizeNote}
           onTranslateNodes={handleTranslateNodes}
           onPanBy={panBy}
           onZoomAt={zoomAt}
@@ -1327,7 +1527,7 @@ export function App() {
           hidden={isInspectorCollapsed}
           selection={selection}
           selectedItems={selectedItems}
-          onSelectNode={setSelection}
+          onSelectNode={handleSelectAndRevealNode}
           onClearSelection={clearSelection}
           onDuplicateSelected={handleDuplicateSelected}
           onDeleteSelected={handleDeleteSelected}
@@ -1418,6 +1618,8 @@ export function App() {
           );
         }}
       />
+
+      <HelpModal open={isHelpOpen} onClose={handleCloseHelpModal} />
     </div>
   );
 }

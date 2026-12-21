@@ -38,13 +38,66 @@ function normalizeName(name: string): string {
 }
 
 function collectSubtypeEntityIds(diagram: ConceptualDiagram): ReadonlySet<string> {
-  const subtypes = new Set<string>();
+  const parentsByChild = new Map<string, string[]>();
+  const allSubtypes = new Set<string>();
   for (const spec of diagram.specializations) {
     for (const childId of spec.childEntityIds) {
-      subtypes.add(childId);
+      if (childId === spec.parentEntityId) continue;
+      allSubtypes.add(childId);
+      const list = parentsByChild.get(childId) ?? [];
+      list.push(spec.parentEntityId);
+      parentsByChild.set(childId, list);
     }
   }
-  return subtypes;
+
+  // Só considera herança válida se houver caminho acíclico até uma superentidade raiz (não-subtipo) ou com identificador próprio
+  const inherits = new Set<string>();
+  for (const childId of allSubtypes) {
+    const visited = new Set<string>([childId]);
+    const queue = [...(parentsByChild.get(childId) ?? [])];
+    while (queue.length > 0) {
+      const parentId = queue.shift()!;
+      if (visited.has(parentId)) continue;
+      visited.add(parentId);
+      if (!allSubtypes.has(parentId) || getIdentifierAttributes(diagram, parentId).length > 0) {
+        inherits.add(childId);
+        break;
+      }
+      for (const grandParentId of parentsByChild.get(parentId) ?? []) {
+        if (!visited.has(grandParentId)) queue.push(grandParentId);
+      }
+    }
+  }
+  return inherits;
+}
+
+function hasAcyclicStrongOwner(diagram: ConceptualDiagram, weakEntityId: string): boolean {
+  const visited = new Set<string>([weakEntityId]);
+  const queue: string[] = [weakEntityId];
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    const identifyingRefs = getConnectionsOfEntity(diagram, currentId).filter(
+      (ref) => ref.relationship.identifying,
+    );
+    for (const ref of identifyingRefs) {
+      for (const conn of ref.relationship.connections) {
+        if (conn.entityId === currentId) continue;
+        if (conn.cardinality.min !== '1' || conn.cardinality.max !== '1') continue;
+        const owner = getEntityById(diagram, conn.entityId);
+        if (!owner) continue;
+        if (owner.kind === 'strong' || owner.kind === 'associative') {
+          return true;
+        }
+        if (owner.kind === 'weak' && !visited.has(owner.id)) {
+          visited.add(owner.id);
+          queue.push(owner.id);
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[]): void {
@@ -93,7 +146,7 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
           suggestion: `Conecte "${entity.name}" a um relacionamento e marque o relacionamento como identificador.`,
         });
       } else {
-        const hasValidOwner = identifyingRefs.some((ref) =>
+        const hasDirectOwner = identifyingRefs.some((ref) =>
           ref.relationship.connections.some((conn) => {
             if (conn.entityId === entity.id) return false;
             const owner = getEntityById(diagram, conn.entityId);
@@ -104,7 +157,7 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
             );
           }),
         );
-        if (!hasValidOwner) {
+        if (!hasDirectOwner) {
           issues.push({
             id: `WEAK_ENTITY_OWNER_CARDINALITY:${entity.id}`,
             code: 'WEAK_ENTITY_OWNER_CARDINALITY',
@@ -115,6 +168,18 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
             explanation:
               'Na notação Heuser, cada ocorrência da entidade fraca pertence a exatamente uma entidade proprietária, indicada por cardinalidade (1,1) na ponta da proprietária.',
             suggestion: `Conecte o relacionamento identificador de "${entity.name}" a uma entidade proprietária com cardinalidade (1,1).`,
+          });
+        } else if (!hasAcyclicStrongOwner(diagram, entity.id)) {
+          issues.push({
+            id: `WEAK_ENTITY_NO_IDENTIFYING_REL:${entity.id}`,
+            code: 'WEAK_ENTITY_NO_IDENTIFYING_REL',
+            severity: 'error',
+            targetKind: 'entity',
+            targetId: entity.id,
+            title: `Entidade fraca "${entity.name}" em ciclo sem entidade forte proprietária`,
+            explanation:
+              'Uma cadeia de entidades fracas precisa terminar em uma entidade forte ou associativa que forneça a chave primária raiz — entidades fracas não podem depender apenas umas das outras em ciclo.',
+            suggestion: `Torne uma das entidades proprietárias forte ou conecte "${entity.name}" a uma entidade forte com cardinalidade (1,1).`,
           });
         }
       }
@@ -153,6 +218,38 @@ function validateEntities(diagram: ConceptualDiagram, issues: ValidationIssue[])
             'Uma entidade associativa encapsula um relacionamento existente para que ele possa participar de outros relacionamentos.',
           suggestion: `Associe "${entity.name}" a um relacionamento válido do diagrama.`,
         });
+      } else {
+        const duplicateOwners = diagram.entities.filter(
+          (other) =>
+            other.kind === 'associative' &&
+            other.associatedRelationshipId === linked.id,
+        );
+        if (duplicateOwners.length > 1) {
+          issues.push({
+            id: `DUPLICATE_ASSOCIATIVE_RELATIONSHIP:${entity.id}`,
+            code: 'DUPLICATE_ASSOCIATIVE_RELATIONSHIP',
+            severity: 'error',
+            targetKind: 'entity',
+            targetId: entity.id,
+            title: `Relacionamento "${linked.name}" encapsulado por múltiplas associativas`,
+            explanation:
+              'Na notação Heuser, cada relacionamento pode ser encapsulado por no máximo uma entidade associativa.',
+            suggestion: `Remova a associação duplicada em "${entity.name}" ou vincule-a a outro relacionamento.`,
+          });
+        }
+        if (linked.connections.some((conn) => conn.entityId === entity.id)) {
+          issues.push({
+            id: `ASSOCIATIVE_SELF_CONNECTION:${entity.id}`,
+            code: 'ASSOCIATIVE_SELF_CONNECTION',
+            severity: 'error',
+            targetKind: 'entity',
+            targetId: entity.id,
+            title: `Associativa "${entity.name}" ligada ao próprio relacionamento "${linked.name}"`,
+            explanation:
+              'Uma entidade associativa representa o próprio relacionamento que encapsula e deve conectar-se apenas a outros relacionamentos.',
+            suggestion: `Desconecte "${entity.name}" das ligações diretas de "${linked.name}".`,
+          });
+        }
       }
     }
   }
@@ -190,6 +287,25 @@ function validateRelationships(diagram: ConceptualDiagram, issues: ValidationIss
           'Um relacionamento liga pelo menos duas pontas de entidade (mesmo em auto-relacionamentos, são duas ligações com a mesma entidade).',
         suggestion: `Conecte pelo menos duas pontas de entidade ao relacionamento "${rel.name}".`,
       });
+    }
+
+    if (rel.identifying && rel.connections.length >= 2) {
+      const hasWeakParticipant = rel.connections.some(
+        (conn) => getEntityById(diagram, conn.entityId)?.kind === 'weak',
+      );
+      if (!hasWeakParticipant) {
+        issues.push({
+          id: `IDENTIFYING_RELATIONSHIP_WITHOUT_WEAK_ENTITY:${rel.id}`,
+          code: 'IDENTIFYING_RELATIONSHIP_WITHOUT_WEAK_ENTITY',
+          severity: 'warning',
+          targetKind: 'relationship',
+          targetId: rel.id,
+          title: `Relacionamento identificador "${rel.name}" sem entidade fraca`,
+          explanation:
+            'O losango duplo (relacionamento identificador) existe para fornecer a chave primária de uma entidade proprietária a uma entidade fraca.',
+          suggestion: `Desmarque "Relacionamento identificador" em "${rel.name}" ou marque a entidade dependente como fraca.`,
+        });
+      }
     }
 
     const countsByEntity = new Map<string, number>();
@@ -262,6 +378,20 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
       }
     }
 
+    if (!attr.isIdentifier && attr.isPartialKey && (attr.isOptional || attr.isMultivalued || attr.isDerived)) {
+      issues.push({
+        id: `CONFLICTING_PARTIAL_KEY_FLAGS:${attr.id}`,
+        code: 'CONFLICTING_PARTIAL_KEY_FLAGS',
+        severity: 'warning',
+        targetKind: 'attribute',
+        targetId: attr.id,
+        title: `Chave parcial "${attr.name}" com propriedade incompatível`,
+        explanation:
+          'A chave parcial de uma entidade fraca ajuda a identificá-la: ela é sempre obrigatória e monovalorada (1,1), e não pode ser derivada.',
+        suggestion: `Deixe "${attr.name}" apenas como chave parcial, sem opcional, multivalorado ou derivado.`,
+      });
+    }
+
     if (attr.isPartialKey && (attr.ownerKind !== 'entity' || ownerEntity?.kind !== 'weak')) {
       issues.push({
         id: `INVALID_PARTIAL_KEY_OWNER:${attr.id}`,
@@ -276,6 +406,21 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
           attr.ownerKind === 'entity'
             ? `Marque "${attr.name}" como identificador ou altere a entidade para fraca.`
             : `Desmarque "Chave parcial" em "${attr.name}".`,
+      });
+    }
+
+    const subAttributes = getAttributesOf(diagram, attr.id, 'attribute');
+    if (subAttributes.length === 1) {
+      issues.push({
+        id: `COMPOSITE_ATTRIBUTE_SINGLE_CHILD:${attr.id}`,
+        code: 'COMPOSITE_ATTRIBUTE_SINGLE_CHILD',
+        severity: 'warning',
+        targetKind: 'attribute',
+        targetId: attr.id,
+        title: `Atributo composto "${attr.name}" com apenas 1 sub-atributo`,
+        explanation:
+          'Na notação Heuser/brModelo, um atributo composto serve para decompor uma informação em duas ou mais partes (ex.: rua, número, cep).',
+        suggestion: `Adicione outros sub-atributos em "${attr.name}" ou mantenha-o como atributo simples.`,
       });
     }
 
