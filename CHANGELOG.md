@@ -4,6 +4,11 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.0.1] - 2026-12-21
+
+### Adicionado
+- **Métricas de acesso sem cookies (Umami Cloud):** adicionado script `defer` restrito ao domínio de produção (`data-domains="nexoer.github.io"`) com CSP liberada apenas para `https://cloud.umami.is` e `https://api-gateway.umami.dev`, mantendo o estúdio 100% funcional offline e sem rastreamento por cookies.
+
 ## [1.0.0] - 2026-12-14
 
 Primeiro lançamento estável do **NexoER** para **Modelagem de Dados Conceitual (EER)** na notação **Heuser / brModelo** — 100% web, open-source (MIT) e offline (PWA).
