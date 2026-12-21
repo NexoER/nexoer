@@ -526,8 +526,12 @@ export function updateAttribute(
     isDerived = false;
   } else if (patch.isPartialKey === true) {
     isIdentifier = false;
+    isMultivalued = false;
+    isOptional = false;
+    isDerived = false;
   } else if (patch.isMultivalued === true || patch.isOptional === true || patch.isDerived === true) {
     isIdentifier = false;
+    isPartialKey = false;
   }
 
   const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);

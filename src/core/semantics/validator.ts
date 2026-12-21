@@ -378,6 +378,20 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
       }
     }
 
+    if (!attr.isIdentifier && attr.isPartialKey && (attr.isOptional || attr.isMultivalued || attr.isDerived)) {
+      issues.push({
+        id: `CONFLICTING_PARTIAL_KEY_FLAGS:${attr.id}`,
+        code: 'CONFLICTING_PARTIAL_KEY_FLAGS',
+        severity: 'warning',
+        targetKind: 'attribute',
+        targetId: attr.id,
+        title: `Chave parcial "${attr.name}" com propriedade incompatível`,
+        explanation:
+          'A chave parcial de uma entidade fraca ajuda a identificá-la: ela é sempre obrigatória e monovalorada (1,1), e não pode ser derivada.',
+        suggestion: `Deixe "${attr.name}" apenas como chave parcial, sem opcional, multivalorado ou derivado.`,
+      });
+    }
+
     if (attr.isPartialKey && (attr.ownerKind !== 'entity' || ownerEntity?.kind !== 'weak')) {
       issues.push({
         id: `INVALID_PARTIAL_KEY_OWNER:${attr.id}`,

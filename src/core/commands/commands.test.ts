@@ -356,6 +356,19 @@ describe('commands', () => {
     expect(attr.isPartialKey).toBe(true);
     expect(attr.isIdentifier).toBe(false);
 
+    // Chave parcial é sempre (1,1) e armazenada
+    diagram = updateAttribute(diagram, 'a_1', { isMultivalued: true, isOptional: true }, T1);
+    attr = diagram.attributes[0]!;
+    expect(attr.isPartialKey).toBe(false);
+    expect(attr.isMultivalued).toBe(true);
+    expect(attr.isOptional).toBe(true);
+    diagram = updateAttribute(diagram, 'a_1', { isPartialKey: true }, T1);
+    attr = diagram.attributes[0]!;
+    expect(attr.isPartialKey).toBe(true);
+    expect(attr.isMultivalued).toBe(false);
+    expect(attr.isOptional).toBe(false);
+    expect(attr.isDerived).toBe(false);
+
     // No-op ao mover para a mesma posição
     expect(moveEntity(diagram, 'e_1', { x: 0, y: 0 }, T1)).toBe(diagram);
   });

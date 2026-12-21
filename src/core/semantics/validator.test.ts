@@ -346,4 +346,23 @@ describe('validateDiagram', () => {
     expect(codes).toContain('COMPOSITE_ATTRIBUTE_SINGLE_CHILD');
     expect(codes).toContain('WEAK_ENTITY_NO_IDENTIFYING_REL');
   });
+
+  it('avisa quando chave parcial acumula opcional, multivalorado ou derivado', () => {
+    let diagram = createEmptyDiagram('Fraca');
+    diagram = addEntity(diagram, { id: 'e_dep', name: 'Dependente', kind: 'weak', position: { x: 0, y: 0 } });
+    diagram = addAttribute(diagram, {
+      id: 'a_seq',
+      ownerId: 'e_dep',
+      ownerKind: 'entity',
+      name: 'seq',
+      position: { x: 0, y: -30 },
+    });
+    const corrupted = {
+      ...diagram,
+      attributes: diagram.attributes.map((a) => ({ ...a, isPartialKey: true, isMultivalued: true })),
+    };
+
+    const codes = validateDiagram(corrupted).map((issue) => issue.code);
+    expect(codes).toContain('CONFLICTING_PARTIAL_KEY_FLAGS');
+  });
 });

@@ -41,6 +41,11 @@ const HEUSER_GUIDE: readonly { readonly symbol: string; readonly title: string; 
     detail: 'Linha dupla indica total (t) e linha simples parcial (p); exclusiva (e) ou sobreposta (s). Subtipos herdam o identificador.',
   },
   {
+    symbol: '(0,n)',
+    title: 'Cardinalidade de atributos',
+    detail: 'Sem marca = (1,1), obrigatório. (0,1) opcional; (1,n) multivalorado obrigatório; (0,n) multivalorado opcional. Linha tracejada = derivado; sub-atributos ligados a um atributo formam um composto.',
+  },
+  {
     symbol: '(min,max)',
     title: 'Leitura look-across (Heuser / brModelo)',
     detail: 'Leia a cardinalidade na ponta oposta: Cliente — (1,1) — Realiza — (0,n) — Pedido significa que cada Cliente pode ter 0 ou vários Pedidos.',

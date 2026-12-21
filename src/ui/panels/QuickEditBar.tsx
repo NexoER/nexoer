@@ -79,6 +79,25 @@ export interface QuickEditBarProps {
   readonly onUpdateCanvasNote: (noteId: string, patch: UpdateCanvasNotePatch) => void;
 }
 
+const ATTRIBUTE_CARDINALITY_OPTIONS: readonly {
+  readonly value: string;
+  readonly label: string;
+  readonly isOptional: boolean;
+  readonly isMultivalued: boolean;
+}[] = [
+  { value: '1,1', label: 'Obrigatório (1,1) — padrão', isOptional: false, isMultivalued: false },
+  { value: '0,1', label: 'Opcional (0,1)', isOptional: true, isMultivalued: false },
+  { value: '1,n', label: 'Multivalorado obrigatório (1,n)', isOptional: false, isMultivalued: true },
+  { value: '0,n', label: 'Multivalorado opcional (0,n)', isOptional: true, isMultivalued: true },
+];
+
+function attributeCardinalityValue(attr: {
+  readonly isOptional: boolean;
+  readonly isMultivalued: boolean;
+}): string {
+  return `${attr.isOptional ? '0' : '1'},${attr.isMultivalued ? 'n' : '1'}`;
+}
+
 function isSelectableKind(kind: ValidationTargetKind): kind is Exclude<SelectionKind, 'note'> {
   return (
     kind === 'entity' ||
@@ -148,6 +167,9 @@ export function QuickEditBar({
     : [];
 
   const readings = useMemo(() => readDiagramCardinalities(diagram), [diagram]);
+  const selectedRelationshipReading = selectedRelationship
+    ? readings.find((reading) => reading.relationshipId === selectedRelationship.id)
+    : undefined;
   const issues = useMemo(() => validateDiagram(diagram), [diagram]);
 
   const attrOwnerEntity =
@@ -171,6 +193,9 @@ export function QuickEditBar({
     : null;
   const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
+  const attributeIsKey = selectedAttribute
+    ? (selectedAttribute.isIdentifier && canUseIdentifier) || selectedAttribute.isPartialKey
+    : false;
 
   return (
     <aside
@@ -496,38 +521,42 @@ export function QuickEditBar({
               </>
             )}
 
-            <label className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                checked={selectedAttribute.isMultivalued}
-                onChange={(e) =>
-                  onUpdateAttribute(selectedAttribute.id, { isMultivalued: e.target.checked })
-                }
-              />
-              <span>Multivalorado (1,n)</span>
+            <label className={styles.field}>
+              <span className={styles.label}>Cardinalidade do atributo</span>
+              <select
+                className={styles.select}
+                value={attributeCardinalityValue(selectedAttribute)}
+                disabled={attributeIsKey}
+                onChange={(e) => {
+                  const choice = ATTRIBUTE_CARDINALITY_OPTIONS.find((o) => o.value === e.target.value);
+                  if (choice) {
+                    onUpdateAttribute(selectedAttribute.id, {
+                      isOptional: choice.isOptional,
+                      isMultivalued: choice.isMultivalued,
+                    });
+                  }
+                }}
+              >
+                {ATTRIBUTE_CARDINALITY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {attributeIsKey && (
+                <span className={styles.emptyNote}>
+                  Identificador e chave parcial são sempre (1,1).
+                </span>
+              )}
             </label>
 
             <label
-              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
-            >
-              <input
-                type="checkbox"
-                checked={selectedAttribute.isOptional}
-                disabled={selectedAttribute.isIdentifier && canUseIdentifier}
-                onChange={(e) =>
-                  onUpdateAttribute(selectedAttribute.id, { isOptional: e.target.checked })
-                }
-              />
-              <span>Opcional (0,1)</span>
-            </label>
-
-            <label
-              className={`${styles.checkboxRow} ${selectedAttribute.isIdentifier && canUseIdentifier ? styles.checkboxRowDisabled : ''}`}
+              className={`${styles.checkboxRow} ${attributeIsKey ? styles.checkboxRowDisabled : ''}`}
             >
               <input
                 type="checkbox"
                 checked={selectedAttribute.isDerived}
-                disabled={selectedAttribute.isIdentifier && canUseIdentifier}
+                disabled={attributeIsKey}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isDerived: e.target.checked })
                 }
@@ -590,6 +619,14 @@ export function QuickEditBar({
               />
               <span>Relacionamento identificador (entidade fraca)</span>
             </label>
+
+            {selectedRelationshipReading && selectedRelationshipReading.sentences.length > 0 && (
+              <ul className={styles.readingList} aria-label="Leitura rápida do relacionamento">
+                {selectedRelationshipReading.sentences.map((sentence, idx) => (
+                  <li key={idx}>{sentence}</li>
+                ))}
+              </ul>
+            )}
 
             <AttributeListEditor
               diagram={diagram}
