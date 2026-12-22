@@ -4,6 +4,16 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.1.0] - 2026-12-22
+
+### Adicionado
+- **Importação de arquivos `.brM3` (brModelo 3.x conceitual):** agora é possível abrir modelos conceituais (`tpConceitual`) criados no brModelo desktop diretamente pelo menu **Arquivo → Abrir (`Ctrl+O`)** ou arrastando o arquivo para o canvas.
+  - **Parser XML puro e endurecido (`src/core/io/xmlParser.ts`):** zero dependências externas e zero uso de `DOMParser`, com rejeição de `<!DOCTYPE>`/`<!ENTITY>` e limites de tamanho (2 MB), profundidade e elementos.
+  - **Conversor semântico completo (`src/core/io/brm3Importer.ts`):** mapeia entidades (fortes, fracas via linha dupla e associativas com relacionamento interno), relacionamentos (binários, n-ários, auto-relacionamento com papéis e identificadores), as 4 cardinalidades `(1,1)`/`(0,1)`/`(1,n)`/`(0,n)`, atributos (identificador, chave parcial em entidade fraca, opcional, multivalorado, composto com proteção contra ciclos e tipo preservado em observações), especializações (total/parcial, exclusiva/sobreposta) e blocos de texto (`<Texto>`).
+  - **Decodificação UTF-8 e Windows-1252 (`src/app/fileIo.ts`):** preserva acentos em arquivos salvos por versões antigas do brModelo no Windows.
+  - **Transparência na importação (`src/ui/App.tsx`):** exibe avisos dispensáveis quando o `.brM3` contém elementos legados sem equivalente direto (`Uniao`, `Legenda`, atributos ocultos ou ligações soltas), mantendo `Desfazer (Ctrl+Z)` e *Fit to screen* automáticos; arquivos não conceituais (ex.: `tpLogico`) recebem mensagem clara explicando o motivo.
+- **Trava automática de pureza arquitetural (`src/core/architecture.test.ts`):** teste de CI garantindo que nenhum módulo em `src/core/` importe React nem acesse APIs de navegador (`window`, `document`, `localStorage`, `DOMParser`).
+
 ## [1.0.3] - 2026-12-21
 
 ### Corrigido

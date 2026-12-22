@@ -1,18 +1,59 @@
 import {
   deserializeDiagram,
+  importBrm3Diagram,
   renderDataDictionaryMarkdown,
   serializeDiagram,
   toSafeFilename,
   type ConceptualDiagram,
-  type DeserializeResult,
 } from '../core/index.ts';
 
 export const MAX_DIAGRAM_FILE_BYTES = 2 * 1024 * 1024;
 const BLOB_REVOKE_DELAY_MS = 10_000;
 
+export type DiagramFileFormat = 'nexoer' | 'brm3';
+
+export type ReadDiagramResult =
+  | {
+      readonly ok: true;
+      readonly diagram: ConceptualDiagram;
+      readonly sourceFormat: DiagramFileFormat;
+      readonly warnings: readonly string[];
+    }
+  | { readonly ok: false; readonly error: string };
+
 export interface IncomingFileMeta {
   readonly name: string;
   readonly size: number;
+}
+
+/**
+ * Identifica o formato suportado a partir do nome do arquivo.
+ */
+export function detectDiagramFileFormat(filename: string): DiagramFileFormat | null {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.json')) return 'nexoer';
+  if (lower.endsWith('.brm3')) return 'brm3';
+  return null;
+}
+
+/**
+ * Decodifica bytes de XML `.brM3` respeitando a declaração `encoding` (UTF-8 ou Windows-1252/ISO-8859-1).
+ */
+export function decodeXmlBytes(bytes: Uint8Array): string {
+  const headerSlice = bytes.subarray(0, Math.min(bytes.length, 256));
+  const asciiHeader = new TextDecoder('ascii', { fatal: false }).decode(headerSlice);
+  const encodingMatch = /<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i.exec(asciiHeader);
+  const declared = encodingMatch?.[1]?.trim().toLowerCase();
+
+  if (declared === 'iso-8859-1' || declared === 'latin1' || declared === 'windows-1252' || declared === 'cp1252') {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
 }
 
 /**
@@ -23,11 +64,11 @@ export function validateIncomingFiles(files: readonly IncomingFileMeta[]): strin
     return 'Nenhum arquivo selecionado.';
   }
   if (files.length > 1) {
-    return 'Selecione ou solte apenas um arquivo .nexoer.json por vez.';
+    return 'Selecione ou solte apenas um arquivo (.nexoer.json ou .brM3) por vez.';
   }
   const file = files[0]!;
-  if (!file.name.toLowerCase().endsWith('.json')) {
-    return 'Formato não suportado. Escolha um arquivo .nexoer.json ou .json.';
+  if (!detectDiagramFileFormat(file.name)) {
+    return 'Formato não suportado. Escolha um arquivo .nexoer.json, .json ou .brM3 (brModelo).';
   }
   if (file.size > MAX_DIAGRAM_FILE_BYTES) {
     return 'O arquivo excede o tamanho máximo suportado (2 MB).';
@@ -36,12 +77,33 @@ export function validateIncomingFiles(files: readonly IncomingFileMeta[]): strin
 }
 
 /**
- * Lê e valida um arquivo .nexoer.json selecionado pelo usuário ou arrastado para o canvas.
+ * Lê e valida um arquivo `.nexoer.json` ou `.brM3` selecionado pelo usuário ou arrastado para o canvas.
  */
-export async function readDiagramFromFile(file: File): Promise<DeserializeResult> {
+export async function readDiagramFromFile(file: File): Promise<ReadDiagramResult> {
   const precheckError = validateIncomingFiles([file]);
   if (precheckError) {
     return { ok: false, error: precheckError };
+  }
+
+  const format = detectDiagramFileFormat(file.name);
+  if (format === 'brm3') {
+    let xmlText: string;
+    try {
+      const buffer = await file.arrayBuffer();
+      xmlText = decodeXmlBytes(new Uint8Array(buffer));
+    } catch {
+      return { ok: false, error: 'Não foi possível ler o arquivo .brM3 selecionado.' };
+    }
+    const imported = importBrm3Diagram(xmlText, { fallbackName: file.name });
+    if (!imported.ok) {
+      return imported;
+    }
+    return {
+      ok: true,
+      diagram: imported.diagram,
+      sourceFormat: 'brm3',
+      warnings: imported.warnings,
+    };
   }
 
   let text: string;
@@ -51,7 +113,16 @@ export async function readDiagramFromFile(file: File): Promise<DeserializeResult
     return { ok: false, error: 'Não foi possível ler o arquivo selecionado.' };
   }
 
-  return deserializeDiagram(text);
+  const parsed = deserializeDiagram(text);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return {
+    ok: true,
+    diagram: parsed.diagram,
+    sourceFormat: 'nexoer',
+    warnings: [],
+  };
 }
 
 /**

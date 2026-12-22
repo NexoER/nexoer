@@ -14,7 +14,7 @@
   <a href="https://nexoer.github.io/nexoer/"><img src="https://img.shields.io/badge/est%C3%BAdio-PWA%20offline-0D9488.svg" alt="Abrir estúdio online" /></a>
 </p>
 
-**Versão atual:** `v1.0.3` (Modelo Conceitual EER completo) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
+**Versão atual:** `v1.1.0` (Modelo Conceitual EER completo + importação `.brM3`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
 
 ---
 
@@ -38,7 +38,7 @@ O **NexoER** roda direto no navegador (inclusive offline como **PWA**), sem cont
 - **Exportação acadêmica e profissional:**
   - **PNG 2x** e **SVG vetorial autocontido** em **Colorido Claro**, **Tema Escuro** e **Preto e Branco (ABNT / Prova)** em `#000000`/`#FFFFFF` puros.
   - **Dicionário de Dados em Markdown (`.md`)** com entidades, atributos, propriedades, observações, relacionamentos, especializações e notas.
-  - **Arquivo local `.nexoer.json`** com auto-save no navegador, proteção multi-aba e drag-and-drop.
+  - **Arquivo local `.nexoer.json` e importação `.brM3` (brModelo 3.x):** abra modelos conceituais legados do brModelo pelo menu **Arquivo** (`Ctrl+O`) ou arrastando para a tela, com auto-save no navegador e proteção multi-aba.
 - **Produtividade em laboratório, projetor e celular:** *Ajustar à tela* (`Ctrl+0`), duplicação rápida (`Ctrl+D`), edição inline por duplo clique ou `F2` direto no canvas (sem abrir o painel), alça de largura nas notas, alinhar/distribuir nós, `Organizar atributos`, painel recolhível (modo projetor), modal de ajuda (`?`), gestos de toque com 1 dedo e pinça (zoom), paleta revisada para daltonismo e projetores com **temas Claro, Escuro e P&B Acadêmico ao vivo**, e suporte a Alto Contraste (`forced-colors`).
 
 ## Atalhos principais
@@ -79,7 +79,7 @@ npm run icons       # Regenera ícones PNG/maskable e card Open Graph (zero deps
 
 ## Próximos passos pós-1.0.0
 
-- **1.x:** Notação clássica de Peter Chen (elipses) alternável sobre o mesmo modelo semântico; importação de `.brM3` do brModelo; modo exercício/gabarito para professores.
+- **1.x:** Notação clássica de Peter Chen (elipses) alternável sobre o mesmo modelo semântico; modo exercício/gabarito para professores.
 - **2.0.0:** Modelo Lógico Relacional com derivação passo a passo explicada (Conceitual → Lógico).
 - **3.0.0:** Modelo Físico e geração de DDL SQL (PostgreSQL, MySQL, SQLite).
 

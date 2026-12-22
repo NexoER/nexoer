@@ -131,6 +131,13 @@ export {
   type SerializeOptions,
 } from './io/serializer.ts';
 
+export {
+  importBrm3Diagram,
+  type Brm3ImportOptions,
+  type Brm3ImportResult,
+  type Brm3ImportStats,
+} from './io/brm3Importer.ts';
+
 export { toSafeFilename } from './io/filename.ts';
 
 export { escapeMarkdownCell, renderDataDictionaryMarkdown } from './io/dataDictionary.ts';

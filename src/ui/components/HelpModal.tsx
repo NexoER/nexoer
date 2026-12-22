@@ -12,7 +12,7 @@ const SHORTCUTS: readonly { readonly keys: string; readonly label: string }[] = 
   { keys: 'Ctrl+D', label: 'Duplicar elementos selecionados (preserva atributos e ligações internas)' },
   { keys: 'Ctrl+0', label: 'Ajustar diagrama inteiro à tela (Fit to screen)' },
   { keys: 'Ctrl+Z / Ctrl+Y', label: 'Desfazer / Refazer alterações' },
-  { keys: 'Ctrl+S / Ctrl+O', label: 'Salvar (.nexoer.json) / Abrir arquivo local' },
+  { keys: 'Ctrl+S / Ctrl+O', label: 'Salvar (.nexoer.json) / Abrir arquivo (.nexoer.json ou .brM3)' },
   { keys: 'Ctrl+A', label: 'Selecionar todos os elementos do diagrama' },
   { keys: 'Setas / Shift+Setas', label: 'Mover nó focado na grade (20 px) ou ajuste fino (5 px)' },
   { keys: 'Delete', label: 'Remover elemento(s) selecionado(s)' },
