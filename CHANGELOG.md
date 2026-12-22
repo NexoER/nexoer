@@ -4,6 +4,13 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.1.2] - 2026-12-22
+
+### Corrigido
+- **Revisão ortográfica (Acordo Ortográfico da Língua Portuguesa):** padronizados `subatributo`, `autorrelacionamento`, `multiaba`, `CEP`, `Muito larga (400 px)` e nomes padrão acentuados (`Relação`, `atributo`, `subatributo`, `Nova nota do diagrama`) na interface, no validador, no serializador, nos exemplos e na documentação.
+- **Concordância, regência e pontuação:** corrigida a pluralização de subatributos no editor de atributos, a concordância de gênero nos avisos de elementos legados não suportados da importação `.brM3`, a regência em tooltips da barra de ferramentas, vírgulas ausentes e a uniformidade de pontuação nos toasts.
+- **Consistência terminológica e clareza em PT-BR (UX Writing):** substituídos anglicismos e misturas de termos na interface (`auto-save` → `salvamento automático`, `canvas` → `tela`, `Grade ON/OFF` → `Grade ativa/inativa`, `resetar` → `restaurar`, remoção de `(Fit to screen)`), alinhados os rótulos do menu Exportar e do Dicionário de Dados, e atualizados metadados de `index.html`, `README.md`, `SECURITY.md` e `docs/arquitetura.md`.
+
 ## [1.1.1] - 2026-12-22
 
 ### Adicionado

@@ -90,7 +90,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
               Exemplos didáticos brasileiros
             </h2>
             <p id={subtitleId} className={styles.subtitle}>
-              Casos reais de comércio, indústria, saúde, serviços e agro com minimundo e observações
+              Casos reais de comércio, indústria, saúde, serviços e agronegócio com minimundo e observações
               para o Dicionário de Dados. Você pode desfazer com Ctrl+Z após abrir.
             </p>
           </div>

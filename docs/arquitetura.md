@@ -17,14 +17,14 @@ src/
 │   │   ├── layoutCommands.ts     # Alinhamento, distribuição e autoArrangeAttributes (escadinha L)
 │   │   └── history.ts            # Pilha imutável de undo/redo com limite configurável
 │   ├── geometry/
-│   │   ├── layout.ts             # Grade, âncoras em retângulos/losangos e curvas de auto-relacionamento
+│   │   ├── layout.ts             # Grade, âncoras em retângulos/losangos e curvas de autorrelacionamento
 │   │   └── scene.ts              # Cena geométrica compartilhada (canvas + SVG/PNG + bounds + grafemas)
 │   ├── semantics/
 │   │   ├── cardinalityReader.ts  # Leitura em frase natural Heuser (look-across)
 │   │   └── validator.ts          # Validador didático EER em tempo real
 │   └── io/
 │       ├── serializer.ts         # Validação e migração estrita de .nexoer.json
-│       ├── javaObjectStream.ts   # Leitor binário Java Object Serialization puro (somente-dados)
+│       ├── javaObjectStream.ts   # Leitor binário Java Object Serialization puro (somente de dados)
 │       ├── brm3BinaryImporter.ts # Conversor de .brM3 binário (brModelo 3.x) -> árvore XML interna
 │       ├── xmlParser.ts          # Parser XML puro e endurecido (sem DOM, proteção contra XXE)
 │       ├── brm3Importer.ts       # Conversor de modelos conceituais .brM3 / .xml (brModelo 3.x) -> v1
@@ -32,8 +32,8 @@ src/
 │       ├── dataDictionary.ts     # Gerador de Dicionário de Dados em Markdown (.md)
 │       └── filename.ts           # Sanitizador multiplataforma de nomes de arquivo
 ├── app/                          # Camada de aplicação (estado, sessão e adaptadores web)
-│   ├── store.ts                  # Hook de sessão, histórico, viewport, tema e conflito multi-aba
-│   ├── storage.ts                # Auto-save resiliente em localStorage (safeStorage)
+│   ├── store.ts                  # Hook de sessão, histórico, viewport, tema e conflito multiaba
+│   ├── storage.ts                # Salvamento automático resiliente em localStorage (safeStorage)
 │   ├── fileIo.ts                 # Abertura/download seguro de arquivos locais
 │   ├── exportImage.ts            # Rasterizador SVG -> PNG 2x (teto 8192px / 16 MP iOS-safe)
 │   ├── pwa.ts                    # Registro resiliente do Service Worker offline
@@ -41,7 +41,7 @@ src/
 │   └── brazilianExamples.ts      # Catálogo didático com 5 estudos de caso brasileiros
 └── ui/                           # Camada visual (React + SVG interativo + CSS Modules)
     ├── tokens/                   # Design Tokens (claro/escuro/opacos) e base.css (forced-colors)
-    ├── canvas/                   # HeuserCanvas SVG (mouse, teclado, 1-dedo pan e 2-dedos pinch)
+    ├── canvas/                   # HeuserCanvas SVG (mouse, teclado, deslize com 1 dedo e pinça com 2 dedos)
     ├── panels/                   # Toolbar e QuickEditBar (inspetor, leitura e validador)
     └── components/               # NexoLogo, ExamplesModal, HelpModal, AttributeListEditor, DraftInputs
 public/

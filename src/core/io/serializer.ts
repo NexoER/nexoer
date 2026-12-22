@@ -529,14 +529,14 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
     }
     if (attr.ownerKind === 'attribute') {
       if (!attributeById.has(attr.ownerId)) {
-        return `Sub-atributo "${attr.name}" referencia atributo inexistente ("${attr.ownerId}").`;
+        return `Subatributo "${attr.name}" referencia atributo inexistente ("${attr.ownerId}").`;
       }
       if (verifiedAcyclic.has(attr.id)) continue;
       const visited = new Set<string>([attr.id]);
       let cursor: ConceptualAttribute | undefined = attributeById.get(attr.ownerId);
       while (cursor && !verifiedAcyclic.has(cursor.id)) {
         if (visited.has(cursor.id)) {
-          return `Ciclo detectado na hierarquia do sub-atributo "${attr.name}".`;
+          return `Ciclo detectado na hierarquia do subatributo "${attr.name}".`;
         }
         visited.add(cursor.id);
         cursor =

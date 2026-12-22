@@ -104,7 +104,7 @@ function formatAutosaveLabel(status: AutosaveStatus): string {
     case 'saved':
       return 'Salvo no navegador';
     case 'unavailable':
-      return 'Auto-save indisponível';
+      return 'Salvamento automático indisponível';
     case 'paused-conflict':
       return 'Outra aba editou';
     case 'idle':
@@ -398,7 +398,7 @@ export function App() {
       const latest = getLatestDiagram();
       const filename = downloadDiagramJson(latest);
       setFileError(null);
-      showToast(`Arquivo salvo: ${filename}`);
+      showToast(`Arquivo salvo: ${filename}.`);
     } catch (error) {
       setFileError(
         error instanceof Error
@@ -417,7 +417,7 @@ export function App() {
         const latest = getLatestDiagram();
         const filename = exportDiagramSvgFile(latest, exportTheme);
         setFileError(null);
-        showToast(`SVG exportado: ${filename}`);
+        showToast(`SVG exportado: ${filename}.`);
       } catch (error) {
         setFileError(
           error instanceof Error
@@ -437,7 +437,7 @@ export function App() {
       const latest = getLatestDiagram();
       const filename = downloadDataDictionaryMarkdown(latest);
       setFileError(null);
-      showToast(`Dicionário exportado: ${filename}`);
+      showToast(`Dicionário exportado: ${filename}.`);
     } catch (error) {
       setFileError(
         error instanceof Error
@@ -459,7 +459,7 @@ export function App() {
       setIsExporting(true);
       try {
         const filename = await exportDiagramPngFile(latest, exportTheme);
-        showToast(`PNG exportado: ${filename}`);
+        showToast(`PNG exportado: ${filename}.`);
       } catch (error) {
         setFileError(
           error instanceof Error
@@ -931,7 +931,7 @@ export function App() {
     const origin = getViewportSpawnOrigin();
     const pos = getNextNodePosition(existingPositions, { x: origin.x + 120, y: origin.y });
     const name = getNextUniqueName(
-      'Relacao',
+      'Relação',
       diagram.relationships.map((r) => r.name),
     );
     dispatch((current) => addRelationship(current, { id, name, position: pos }));
@@ -952,7 +952,7 @@ export function App() {
           trimmed.length > 0
             ? trimmed
             : getNextUniqueName(
-                ownerKind === 'attribute' ? 'sub' : 'attr',
+                ownerKind === 'attribute' ? 'subatributo' : 'atributo',
                 ownerAttrs.map((a) => a.name),
               );
         return addAttribute(current, {
@@ -1023,7 +1023,7 @@ export function App() {
     dispatch((current) =>
       addCanvasNote(current, {
         id,
-        text: 'Nova anotação do diagrama',
+        text: 'Nova nota do diagrama',
         position: pos,
       }),
     );
@@ -1093,7 +1093,7 @@ export function App() {
       const relPos = getNextNodePosition(existingPositions, desiredOrigin);
       const relId = createId('rel');
       const relName = getNextUniqueName(
-        'Relacao',
+        'Relação',
         diagram.relationships.map((r) => r.name),
       );
 
@@ -1191,7 +1191,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.1.1</span>
+          <span className={styles.badge}>v1.1.2</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1354,7 +1354,7 @@ export function App() {
                     void handleExportPng('bw');
                   }}
                 >
-                  <span>PNG — Preto e Branco (ABNT / Prova)</span>
+                  <span>PNG — Preto e Branco (ABNT / Prova, 2x)</span>
                 </button>
                 <button
                   type="button"
@@ -1374,7 +1374,7 @@ export function App() {
                   className={styles.menuItem}
                   onClick={() => handleExportSvg('light')}
                 >
-                  <span>SVG — Vetorial Colorido</span>
+                  <span>SVG — Vetorial Colorido Claro</span>
                 </button>
                 <button
                   type="button"
@@ -1419,7 +1419,7 @@ export function App() {
             title={
               isInspectorCollapsed
                 ? 'Mostrar painel lateral de propriedades e validação'
-                : 'Recolher painel lateral para ampliar o canvas (modo projetor)'
+                : 'Recolher painel lateral para ampliar a tela (modo projetor)'
             }
           >
             <span>Painel</span>
@@ -1450,7 +1450,7 @@ export function App() {
             className={styles.topbarButton}
             onClick={toggleTheme}
             aria-label={`${nextThemeLabel} — tema atual: ${currentThemeLabel}; ativar ${nextThemeFullLabel}`}
-            title={`Tema atual: ${currentThemeLabel}. Clique para ativar ${nextThemeFullLabel}`}
+            title={`Tema atual: ${currentThemeLabel} — clique para ativar ${nextThemeFullLabel}`}
           >
             <span aria-hidden="true">{nextThemeIcon}</span>
             <span>{nextThemeLabel}</span>
@@ -1461,8 +1461,8 @@ export function App() {
       {externalConflict && (
         <div className={`${styles.banner} ${styles.bannerWarning}`} role="alert">
           <span>
-            Este diagrama foi alterado em outra aba do navegador. O auto-save desta aba foi pausado
-            para evitar sobrescrever o trabalho.
+            Este diagrama foi alterado em outra aba do navegador. O salvamento automático desta aba
+            foi pausado para evitar sobrescrever alterações.
           </span>
           <div className={styles.bannerActions}>
             <button
@@ -1486,7 +1486,7 @@ export function App() {
                 showToast(
                   persisted
                     ? 'Versão desta aba mantida e salva no navegador.'
-                    : 'Versão desta aba mantida (armazenamento indisponível — use Salvar).',
+                    : 'Versão desta aba mantida (armazenamento indisponível — use "Salvar").',
                 );
               }}
             >

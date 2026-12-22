@@ -75,10 +75,10 @@ export function Toolbar({
           disabled={!canAddAttribute}
           title={
             selection?.kind === 'attribute'
-              ? 'Adicionar atributo irmão na entidade ou relacionamento raiz'
+              ? 'Adicionar atributo irmão à entidade ou ao relacionamento raiz'
               : canAddAttribute
-                ? 'Adicionar atributo na entidade ou relacionamento selecionado'
-                : 'Selecione uma entidade, relacionamento ou atributo primeiro'
+                ? 'Adicionar atributo à entidade ou ao relacionamento selecionado'
+                : 'Selecione uma entidade, um relacionamento ou um atributo primeiro'
           }
         >
           + Atributo
@@ -100,7 +100,7 @@ export function Toolbar({
           type="button"
           className={styles.btn}
           onClick={onAddNote}
-          title="Adicionar bloco de nota livre no canvas (ex.: enunciado de exercício)"
+          title="Adicionar bloco de nota livre na tela (ex.: enunciado de exercício)"
         >
           + Nota
         </button>
@@ -141,7 +141,7 @@ export function Toolbar({
           onMouseDown={(e) => e.preventDefault()}
           onClick={onDeleteSelected}
           disabled={selectedCount === 0}
-          title="Remover selecionado(s) (Delete)"
+          title="Remover seleção (Delete)"
         >
           {selectedCount > 1 ? `Remover (${selectedCount})` : 'Remover'}
         </button>
@@ -166,7 +166,7 @@ export function Toolbar({
           aria-pressed={snapEnabled}
           title="Alinhar nós automaticamente à grade"
         >
-          Grade {snapEnabled ? 'ON' : 'OFF'}
+          Grade {snapEnabled ? 'ativa' : 'inativa'}
         </button>
         <button type="button" className={styles.btn} onClick={onZoomOut} aria-label="Reduzir zoom">
           −
@@ -175,8 +175,8 @@ export function Toolbar({
           type="button"
           className={`${styles.btn} ${styles.zoomBtn}`}
           onClick={onResetView}
-          aria-label={`Zoom atual ${Math.round(zoom * 100)}%, clique para resetar visualização`}
-          title="Resetar zoom para 100% e centralizar"
+          aria-label={`Zoom atual ${Math.round(zoom * 100)}%, clique para restaurar a visualização`}
+          title="Restaurar zoom para 100% e centralizar"
         >
           {Math.round(zoom * 100)}%
         </button>

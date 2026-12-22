@@ -188,10 +188,10 @@ export function QuickEditBar({
       : undefined;
   const attrOwnerBackLabel = selectedAttribute
     ? selectedAttribute.ownerKind === 'entity'
-      ? `Entidade: ${attrOwnerEntity?.name ?? selectedAttribute.ownerId}`
+      ? `a entidade ${attrOwnerEntity?.name ?? selectedAttribute.ownerId}`
       : selectedAttribute.ownerKind === 'relationship'
-        ? `Relacionamento: ${attrOwnerRelationship?.name ?? selectedAttribute.ownerId}`
-        : `Atributo: ${attrOwnerParentAttr?.name ?? selectedAttribute.ownerId}`
+        ? `o relacionamento ${attrOwnerRelationship?.name ?? selectedAttribute.ownerId}`
+        : `o atributo ${attrOwnerParentAttr?.name ?? selectedAttribute.ownerId}`
     : null;
   const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
@@ -214,7 +214,7 @@ export function QuickEditBar({
         {!selection && selectedCount === 0 && (
           <>
             <p className={styles.emptyNote}>
-              Selecione um elemento no canvas para editar, ou registre observações gerais do modelo
+              Selecione um elemento na tela para editar ou registre observações gerais do modelo
               para o Dicionário de Dados.
             </p>
             <label className={styles.field}>
@@ -450,7 +450,9 @@ export function QuickEditBar({
                     })
                   }
                 >
-                  Ver {encapsulatedRelAttrCount} atributo(s) no relacionamento encapsulado →
+                  Ver {encapsulatedRelAttrCount}{' '}
+                  {encapsulatedRelAttrCount === 1 ? 'atributo' : 'atributos'} no relacionamento
+                  encapsulado →
                 </button>
               )}
 
@@ -582,9 +584,9 @@ export function QuickEditBar({
               diagram={diagram}
               ownerKind="attribute"
               ownerId={selectedAttribute.id}
-              heading="Sub-atributos (composto)"
-              emptyHint="Decomponha em partes menores (ex.: rua, número, cep) para torná-lo composto."
-              inputPlaceholder="+ Novo sub-atributo (Enter)..."
+              heading="Subatributos (composto)"
+              emptyHint="Decomponha em partes menores (ex.: rua, número, CEP) para torná-lo composto."
+              inputPlaceholder="+ Novo subatributo (Enter)..."
               onAddAttribute={onAddAttribute}
               onUpdateAttribute={onUpdateAttribute}
               onRemoveAttribute={onRemoveAttribute}
@@ -797,7 +799,7 @@ export function QuickEditBar({
                   onUpdateSpecialization(selectedSpecialization.id, { total: e.target.checked })
                 }
               />
-              <span>Total (t) — caso contrário parcial (p)</span>
+              <span>Total (t) — caso contrário, parcial (p)</span>
             </label>
 
             <label className={styles.checkboxRow}>
@@ -808,14 +810,14 @@ export function QuickEditBar({
                   onUpdateSpecialization(selectedSpecialization.id, { disjoint: e.target.checked })
                 }
               />
-              <span>Exclusiva (e) — caso contrário sobreposta (s)</span>
+              <span>Exclusiva (e) — caso contrário, sobreposta (s)</span>
             </label>
 
             <div className={styles.field}>
               <span className={styles.label}>Entidades filhas</span>
               {otherEntitiesForSpec.length === 0 ? (
                 <p className={styles.emptyNote}>
-                  Crie outras entidades no canvas para marcá-las como subtipos aqui.
+                  Crie outras entidades na tela para marcá-las como subtipos aqui.
                 </p>
               ) : (
                 otherEntitiesForSpec.map((entity) => {
@@ -890,7 +892,7 @@ export function QuickEditBar({
                 <option value="180">Estreita (180 px)</option>
                 <option value="240">Média (240 px)</option>
                 <option value="320">Larga (320 px)</option>
-                <option value="400">Extra larga (400 px)</option>
+                <option value="400">Muito larga (400 px)</option>
                 {![180, 240, 320, 400].includes(selectedNote.width ?? DEFAULT_CANVAS_NOTE_WIDTH) && (
                   <option value={String(selectedNote.width)}>
                     Personalizada ({selectedNote.width} px)
