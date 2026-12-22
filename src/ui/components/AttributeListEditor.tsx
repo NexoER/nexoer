@@ -26,7 +26,7 @@ export interface AttributeListEditorProps {
 }
 
 /**
- * Lista compacta e criador rápido de atributos (Entidade, Relacionamento ou Sub-atributos compostos)
+ * Lista compacta e criador rápido de atributos (Entidade, Relacionamento ou Subatributos compostos)
  * com edição inline, toggle rápido de chave fiel a Heuser e resgate de foco ao excluir.
  */
 export function AttributeListEditor({
@@ -67,8 +67,8 @@ export function AttributeListEditor({
     setQuickName('');
     setAnnouncement(
       trimmed
-        ? `${isSubAttribute ? 'Sub-atributo' : 'Atributo'} ${trimmed} adicionado`
-        : `${isSubAttribute ? 'Novo sub-atributo' : 'Novo atributo'} adicionado`,
+        ? `${isSubAttribute ? 'Subatributo' : 'Atributo'} ${trimmed} adicionado`
+        : `${isSubAttribute ? 'Novo subatributo' : 'Novo atributo'} adicionado`,
     );
     requestAnimationFrame(() => {
       if (listRef.current) {
@@ -94,7 +94,7 @@ export function AttributeListEditor({
   const handleRemove = (index: number, attrId: string, attrName: string) => {
     const nextFocusIndex = attributes.length > 1 ? Math.min(index, attributes.length - 2) : -1;
     onRemoveAttribute(attrId);
-    setAnnouncement(`${isSubAttribute ? 'Sub-atributo' : 'Atributo'} ${attrName} removido`);
+    setAnnouncement(`${isSubAttribute ? 'Subatributo' : 'Atributo'} ${attrName} removido`);
     requestAnimationFrame(() => {
       if (nextFocusIndex >= 0) {
         const target = removeBtnRefs.current.get(nextFocusIndex);
@@ -118,7 +118,7 @@ export function AttributeListEditor({
             type="button"
             className={styles.arrangeBtn}
             onClick={onAutoArrange}
-            title="Organizar atributos em escadinha L no canvas"
+            title="Organizar atributos em escadinha L na tela"
           >
             Organizar
           </button>
@@ -136,7 +136,7 @@ export function AttributeListEditor({
             const suffixText = buildAttributeSuffix(attr).trim();
             const badgeParts: string[] = [];
             if (suffixText) badgeParts.push(suffixText);
-            if (attr.isDerived) badgeParts.push('deriv');
+            if (attr.isDerived) badgeParts.push('deriv.');
             if (subCount > 0) badgeParts.push(`↳${subCount}`);
 
             const isKeyActive = isWeakEntity ? attr.isPartialKey : attr.isIdentifier;
@@ -196,7 +196,7 @@ export function AttributeListEditor({
                   className={styles.nameInput}
                   resetKey={`${attr.id}:${diagram.updatedAt}`}
                   value={attr.name}
-                  aria-label={`Nome do ${isSubAttribute ? 'sub-atributo' : 'atributo'} ${attr.name}`}
+                  aria-label={`Nome do ${isSubAttribute ? 'subatributo' : 'atributo'} ${attr.name}`}
                   onCommit={(name) => onUpdateAttribute(attr.id, { name })}
                 />
 
@@ -205,7 +205,7 @@ export function AttributeListEditor({
                     className={styles.badges}
                     title={
                       subCount > 0
-                        ? `Atributo composto com ${subCount} sub-atributo(s)`
+                        ? `Atributo composto com ${subCount} ${subCount === 1 ? 'subatributo' : 'subatributos'}`
                         : undefined
                     }
                   >
@@ -217,7 +217,7 @@ export function AttributeListEditor({
                   type="button"
                   className={styles.iconBtn}
                   aria-label={`Editar detalhes de ${attr.name}`}
-                  title="Propriedades avançadas e sub-atributos"
+                  title="Propriedades avançadas e subatributos"
                   onClick={() => onInspectAttribute(attr.id)}
                 >
                   →
@@ -235,13 +235,15 @@ export function AttributeListEditor({
                   className={`${styles.iconBtn} ${styles.removeBtn}`}
                   aria-label={
                     subCount > 0
-                      ? `Remover ${isSubAttribute ? 'sub-atributo' : 'atributo'} ${attr.name} e ${subCount} sub-atributos`
-                      : `Remover ${isSubAttribute ? 'sub-atributo' : 'atributo'} ${attr.name}`
+                      ? `Remover ${isSubAttribute ? 'subatributo' : 'atributo'} ${attr.name} e ${subCount} ${subCount === 1 ? 'subatributo' : 'subatributos'}`
+                      : `Remover ${isSubAttribute ? 'subatributo' : 'atributo'} ${attr.name}`
                   }
                   title={
                     subCount > 0
-                      ? `Remover e apagar ${subCount} sub-atributo(s)`
-                      : 'Remover atributo'
+                      ? `Remover e apagar ${subCount} ${subCount === 1 ? 'subatributo' : 'subatributos'}`
+                      : isSubAttribute
+                        ? 'Remover subatributo'
+                        : 'Remover atributo'
                   }
                   onClick={() => handleRemove(index, attr.id, attr.name)}
                 >
@@ -259,7 +261,7 @@ export function AttributeListEditor({
           type="text"
           className={styles.quickAddInput}
           value={quickName}
-          aria-label={isSubAttribute ? 'Novo sub-atributo' : 'Novo atributo'}
+          aria-label={isSubAttribute ? 'Novo subatributo' : 'Novo atributo'}
           placeholder={inputPlaceholder}
           onChange={(e) => setQuickName(e.target.value)}
           onKeyDown={handleQuickKeyDown}
@@ -267,10 +269,10 @@ export function AttributeListEditor({
         <button
           type="button"
           className={styles.quickAddBtn}
-          aria-label={isSubAttribute ? 'Adicionar sub-atributo' : 'Adicionar atributo'}
+          aria-label={isSubAttribute ? 'Adicionar subatributo' : 'Adicionar atributo'}
           title={
             isSubAttribute
-              ? 'Adicionar sub-atributo (ou pressione Enter no campo)'
+              ? 'Adicionar subatributo (ou pressione Enter no campo)'
               : 'Adicionar atributo (ou pressione Enter no campo)'
           }
           onClick={() => handleQuickAdd(true)}

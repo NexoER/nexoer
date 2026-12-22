@@ -1189,7 +1189,7 @@ export function HeuserCanvas({
           if (e.button === 1) e.preventDefault();
         }}
         role="region"
-        aria-label={`Canvas do diagrama ${diagram.name}`}
+        aria-label={`Tela do diagrama ${diagram.name}`}
       >
         <defs>
           <pattern
@@ -1757,12 +1757,12 @@ export function HeuserCanvas({
           : connectMode
             ? connectSource
               ? connectSource.kind === 'entity'
-                ? 'Clique em outra Entidade (losango automático), na mesma (auto-relacionamento) ou em um Relacionamento · Ao concluir volta ao seletor (Shift mantém ativo) · Esc sai'
-                : 'Clique em uma Entidade para concluir a ligação · Ao concluir volta ao seletor (Shift mantém ativo) · Esc sai'
-              : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou Esc sai'
+                ? 'Clique em outra entidade (losango automático), na mesma (autorrelacionamento) ou em um relacionamento · Ao concluir, volta ao seletor (Shift mantém ativo) · Esc para sair'
+                : 'Clique em uma entidade para concluir a ligação · Ao concluir, volta ao seletor (Shift mantém ativo) · Esc para sair'
+              : 'Modo conectar ativo: clique em Entidade → Entidade ou Entidade ↔ Relacionamento · Clique fora ou pressione Esc para sair'
             : panMode
               ? 'Modo mover tela: arraste com o botão esquerdo · Clique em Mover tela ou Esc para voltar ao seletor'
-              : 'Duplo clique ou F2 edita o nome aqui mesmo · Arraste no fundo para selecionar área · Roda dá zoom · Espaço/meio move a tela'}
+              : 'Duplo clique ou F2 edita o nome na tela · Arraste no fundo para selecionar área · Roda do mouse ajusta o zoom · Espaço ou botão do meio move a tela'}
       </div>
     </div>
   );

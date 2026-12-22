@@ -135,9 +135,9 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
   lines.push(`- **Entidades:** ${diagram.entities.length}`);
   lines.push(`- **Relacionamentos:** ${diagram.relationships.length}`);
   lines.push(`- **Atributos:** ${diagram.attributes.length}`);
-  lines.push(`- **Especializações / Generalizações:** ${diagram.specializations.length}`);
+  lines.push(`- **Especializações e Generalizações:** ${diagram.specializations.length}`);
   if (canvasNotes.length > 0) {
-    lines.push(`- **Notas no diagrama:** ${canvasNotes.length}`);
+    lines.push(`- **Notas do Diagrama:** ${canvasNotes.length}`);
   }
   lines.push('');
 

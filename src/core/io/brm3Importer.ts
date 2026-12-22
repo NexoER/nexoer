@@ -335,7 +335,7 @@ export function importBrm3XmlRoot(
     const label = DIAGRAM_TYPE_LABELS.get(tipo) ?? formatSafeDisplayToken(tipo);
     return {
       ok: false,
-      error: `Este arquivo .brM3 é do tipo ${label}. O NexoER importa apenas modelos Conceituais (tpConceitual).`,
+      error: `Este arquivo .brM3 é do tipo ${label}. O NexoER importa apenas modelos conceituais (tpConceitual).`,
     };
   }
 
@@ -798,8 +798,8 @@ export function importBrm3XmlRoot(
   if (hiddenAttrsEntityCount > 0) {
     warnings.push(
       hiddenAttrsEntityCount === 1
-        ? '1 entidade continha lista de atributos ocultos do brModelo (não exibida no canvas).'
-        : `${hiddenAttrsEntityCount} entidades continham listas de atributos ocultos do brModelo.`,
+        ? '1 entidade continha lista de atributos ocultos do brModelo (não exibida na tela).'
+        : `${hiddenAttrsEntityCount} entidades continham listas de atributos ocultos do brModelo (não exibidas na tela).`,
     );
   }
 
@@ -830,12 +830,21 @@ export function importBrm3XmlRoot(
   const unsupportedEntries = Array.from(unsupportedCounts.entries());
   const visibleUnsupported = unsupportedEntries.slice(0, MAX_UNSUPPORTED_TAG_WARNINGS);
   for (const [tag, count] of visibleUnsupported) {
-    const label = UNSUPPORTED_TAG_LABELS.get(tag) ?? `elemento <${formatSafeDisplayToken(tag)}>`;
-    warnings.push(
-      count === 1
-        ? `1 ${label} não suportado no NexoER foi ignorado.`
-        : `${count} itens de ${label} não suportados no NexoER foram ignorados.`,
-    );
+    const knownLabel = UNSUPPORTED_TAG_LABELS.get(tag);
+    if (knownLabel) {
+      warnings.push(
+        count === 1
+          ? `1 item de ${knownLabel} não suportado no NexoER foi ignorado.`
+          : `${count} itens de ${knownLabel} não suportados no NexoER foram ignorados.`,
+      );
+    } else {
+      const safeTag = formatSafeDisplayToken(tag);
+      warnings.push(
+        count === 1
+          ? `1 elemento <${safeTag}> não suportado no NexoER foi ignorado.`
+          : `${count} elementos <${safeTag}> não suportados no NexoER foram ignorados.`,
+      );
+    }
   }
   if (unsupportedEntries.length > MAX_UNSUPPORTED_TAG_WARNINGS) {
     const remainingTypes = unsupportedEntries.length - MAX_UNSUPPORTED_TAG_WARNINGS;

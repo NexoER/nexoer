@@ -151,7 +151,7 @@ function createIndustriaPcp(): ConceptualDiagram {
   });
   d = updateDiagramNotes(
     d,
-    'Caso industrial brasileiro (estilo SENAI/PCP): controle de estrutura de produto (Bill of Materials / BOM em auto-relacionamento), ordens de produção, máquinas e operadores.',
+    'Caso industrial brasileiro (estilo SENAI/PCP): controle de estrutura de produto (Bill of Materials / BOM em autorrelacionamento), ordens de produção, máquinas e operadores.',
     FIXED_NOW,
   );
 
@@ -175,7 +175,7 @@ function createIndustriaPcp(): ConceptualDiagram {
       id: 'r_bom',
       name: 'Compoe_BOM',
       position: { x: 200, y: 500 },
-      notes: 'Auto-relacionamento clássico de Lista de Materiais (Bill of Materials).',
+      notes: 'Autorrelacionamento clássico de Lista de Materiais (Bill of Materials).',
     },
     FIXED_NOW,
   );
@@ -248,7 +248,7 @@ function createIndustriaPcp(): ConceptualDiagram {
     d,
     {
       id: 'n_industria',
-      text: 'Minimundo (Indústria Metalúrgica / PCP):\nPeças podem compor conjuntos maiores (auto-relacionamento BOM com papéis item_pai e componente). Cada Ordem de Produção fabrica uma peça em uma ou mais máquinas operadas por técnicos.',
+      text: 'Minimundo (Indústria Metalúrgica / PCP):\nPeças podem compor conjuntos maiores (autorrelacionamento BOM com papéis item_pai e componente). Cada Ordem de Produção fabrica uma peça em uma ou mais máquinas operadas por técnicos.',
       position: { x: 660, y: 500 },
       width: 340,
     },
@@ -346,7 +346,7 @@ function createClinicaUbs(): ConceptualDiagram {
     d,
     {
       id: 'n_clinica',
-      text: 'Minimundo (Clínica / UBS):\nPacientes (CPF, Cartão SUS opcional) passam em atendimentos com Médicos (CRM, especialidades). Como cada Consulta pode solicitar exames, encapsulamos Atendimento como Entidade Associativa.',
+      text: 'Minimundo (Clínica / UBS):\nPacientes (CPF, Cartão SUS opcional) passam por atendimento com Médicos (CRM, especialidades). Como cada Consulta pode solicitar exames, encapsulamos Atendimento como Entidade Associativa.',
       position: { x: 180, y: 520 },
       width: 320,
     },
@@ -575,7 +575,7 @@ export const BRAZILIAN_EXAMPLES: readonly DidacticExample[] = [
     title: 'Indústria Metalúrgica — PCP & BOM',
     sector: 'Indústria',
     level: 'Intermediário',
-    concepts: ['Auto-relacionamento (BOM)', 'Papéis', 'N:N operacional'],
+    concepts: ['Autorrelacionamento (BOM)', 'Papéis', 'N:N operacional'],
     summary: 'Chão de fábrica estilo SENAI com explosão de materiais (peça pai × componente), ordens de produção e máquinas.',
     create: createIndustriaPcp,
   },
@@ -584,7 +584,7 @@ export const BRAZILIAN_EXAMPLES: readonly DidacticExample[] = [
     title: 'Clínica Médica / UBS',
     sector: 'Saúde',
     level: 'Intermediário',
-    concepts: ['Entidade Associativa', 'Opcional', 'Multivalorado'],
+    concepts: ['Entidade associativa', 'Opcional', 'Multivalorado'],
     summary: 'Paciente e Médico em Atendimento encapsulado pela Entidade Associativa Consulta para solicitação de Exames.',
     create: createClinicaUbs,
   },
@@ -593,8 +593,8 @@ export const BRAZILIAN_EXAMPLES: readonly DidacticExample[] = [
     title: 'Condomínio Residencial',
     sector: 'Serviços',
     level: 'Intermediário',
-    concepts: ['Entidade Fraca', 'Chave Parcial (◉)', 'Relacionamento Identificador'],
-    summary: 'Bloco e Apartamento (entidade fraca dependente do bloco com chave parcial) mais moradores residentes.',
+    concepts: ['Entidade fraca', 'Chave parcial (◉)', 'Relacionamento identificador'],
+    summary: 'Bloco e Apartamento (entidade fraca dependente do bloco com chave parcial) e moradores residentes.',
     create: createCondominioResidencial,
   },
   {
@@ -602,7 +602,7 @@ export const BRAZILIAN_EXAMPLES: readonly DidacticExample[] = [
     title: 'Cooperativa Agroindustrial',
     sector: 'Agronegócio',
     level: 'Avançado',
-    concepts: ['Especialização (t,e)', 'Herança de chave', 'Relacionamento Ternário'],
+    concepts: ['Especialização (t,e)', 'Herança de chave', 'Relacionamento ternário'],
     summary: 'Cooperado especializado em PF e PJ (total e exclusiva) + entrega de safra ternária entre Cooperado, Grão e Silo.',
     create: createCooperativaAgro,
   },

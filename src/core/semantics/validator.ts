@@ -284,7 +284,7 @@ function validateRelationships(diagram: ConceptualDiagram, issues: ValidationIss
         targetId: rel.id,
         title: `Relacionamento "${rel.name}" com menos de duas ligações`,
         explanation:
-          'Um relacionamento liga pelo menos duas pontas de entidade (mesmo em auto-relacionamentos, são duas ligações com a mesma entidade).',
+          'Um relacionamento liga pelo menos duas pontas de entidade (mesmo em autorrelacionamentos, são duas ligações com a mesma entidade).',
         suggestion: `Conecte pelo menos duas pontas de entidade ao relacionamento "${rel.name}".`,
       });
     }
@@ -328,7 +328,7 @@ function validateRelationships(diagram: ConceptualDiagram, issues: ValidationIss
           severity: 'info',
           targetKind: 'relationship',
           targetId: rel.id,
-          title: `Auto-relacionamento "${rel.name}" sem papéis`,
+          title: `Autorrelacionamento "${rel.name}" sem papéis`,
           explanation:
             'Quando uma entidade se relaciona com ela mesma, definir papéis em cada ponta evita confusão ao ler as cardinalidades.',
           suggestion: `Informe o papel (ex.: "gerente" e "subordinado") em todas as pontas repetidas de "${rel.name}".`,
@@ -355,7 +355,7 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
           targetId: attr.id,
           title: `Identificador "${attr.name}" em elemento não adequado`,
           explanation:
-            'Atributos identificadores completos (●) pertencem a entidades fortes ou associativas. Entidades fracas usam chave parcial, e relacionamentos/sub-atributos não possuem chave própria.',
+            'Atributos identificadores completos (●) pertencem a entidades fortes ou associativas. Entidades fracas usam chave parcial, e relacionamentos/subatributos não possuem chave própria.',
           suggestion:
             ownerEntity?.kind === 'weak'
               ? `Troque "${attr.name}" para chave parcial ou torne "${ownerEntity.name}" uma entidade forte.`
@@ -417,10 +417,10 @@ function validateAttributes(diagram: ConceptualDiagram, issues: ValidationIssue[
         severity: 'warning',
         targetKind: 'attribute',
         targetId: attr.id,
-        title: `Atributo composto "${attr.name}" com apenas 1 sub-atributo`,
+        title: `Atributo composto "${attr.name}" com apenas 1 subatributo`,
         explanation:
-          'Na notação Heuser/brModelo, um atributo composto serve para decompor uma informação em duas ou mais partes (ex.: rua, número, cep).',
-        suggestion: `Adicione outros sub-atributos em "${attr.name}" ou mantenha-o como atributo simples.`,
+          'Na notação Heuser/brModelo, um atributo composto serve para decompor uma informação em duas ou mais partes (ex.: rua, número, CEP).',
+        suggestion: `Adicione outros subatributos em "${attr.name}" ou mantenha-o como atributo simples.`,
       });
     }
 

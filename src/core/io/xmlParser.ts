@@ -242,7 +242,7 @@ export function parseXmlDocument(rawInput: string): XmlParseResult {
         if (pos >= len || input[pos] !== '=') {
           return {
             ok: false,
-            error: `Esperado "=" após o atributo "${formatTokenForError(attrName)}" em <${formatTokenForError(tag)}>.`,
+            error: `Era esperado "=" após o atributo "${formatTokenForError(attrName)}" em <${formatTokenForError(tag)}>.`,
           };
         }
         pos += 1;

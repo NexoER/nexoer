@@ -20,4 +20,4 @@ Se você encontrar qualquer problema de segurança (XSS em importação/exporta�
 2. Utilize o canal privado **Security → Advisories → Report a vulnerability** no repositório `https://github.com/NexoER/nexoer`.
 3. Inclua passos para reprodução e, se possível, um arquivo `.nexoer.json` mínimo que demonstre o problema.
 
-Responderemos o quanto antes com a análise e a correção em uma release de patch (`1.0.x`).
+Responderemos o quanto antes com a análise e a correção em uma release de patch (`1.x`).
