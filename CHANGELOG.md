@@ -4,6 +4,11 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.1.1] - 2026-12-22
+
+### Adicionado
+- **Botão "Organizar todos os atributos" (`layoutCommands.ts`, `QuickEditBar.tsx`, `App.tsx`):** reorganiza todos os pirulitos de atributos do diagrama (entidades, relacionamentos, associativas e compostos) na escadinha `L` limpa em **1 único passo de desfazer (`Ctrl+Z`)**, disponível no painel lateral quando nenhum elemento está selecionado.
+
 ## [1.1.0] - 2026-12-22
 
 ### Adicionado

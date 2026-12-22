@@ -90,6 +90,7 @@ export {
 
 export {
   alignNodes,
+  autoArrangeAllAttributes,
   autoArrangeAttributes,
   countAlignableRoots,
   distributeNodes,
