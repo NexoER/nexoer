@@ -369,6 +369,28 @@ describe('commands', () => {
     expect(attr.isOptional).toBe(false);
     expect(attr.isDerived).toBe(false);
 
+    // addAttribute também normaliza flags conflitantes (simetria com updateAttribute)
+    diagram = addAttribute(
+      diagram,
+      {
+        id: 'a_2',
+        ownerId: 'e_1',
+        ownerKind: 'entity',
+        name: 'id_conflito',
+        isIdentifier: true,
+        isPartialKey: true,
+        isMultivalued: true,
+        isOptional: true,
+        position: { x: 20, y: -40 },
+      },
+      T1,
+    );
+    const addedConflict = diagram.attributes.find((a) => a.id === 'a_2')!;
+    expect(addedConflict.isIdentifier).toBe(true);
+    expect(addedConflict.isPartialKey).toBe(false);
+    expect(addedConflict.isMultivalued).toBe(false);
+    expect(addedConflict.isOptional).toBe(false);
+
     // No-op ao mover para a mesma posição
     expect(moveEntity(diagram, 'e_1', { x: 0, y: 0 }, T1)).toBe(diagram);
   });

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import {
   DEFAULT_CANVAS_NOTE_WIDTH,
   MAX_NAME_LENGTH,
@@ -193,8 +193,9 @@ export function QuickEditBar({
     : null;
   const isEntityAttribute = selectedAttribute?.ownerKind === 'entity';
   const canUseIdentifier = isEntityAttribute && attrOwnerEntity?.kind !== 'weak';
+  const attrKeyHintId = useId();
   const attributeIsKey = selectedAttribute
-    ? (selectedAttribute.isIdentifier && canUseIdentifier) || selectedAttribute.isPartialKey
+    ? selectedAttribute.isIdentifier || selectedAttribute.isPartialKey
     : false;
 
   return (
@@ -527,6 +528,7 @@ export function QuickEditBar({
                 className={styles.select}
                 value={attributeCardinalityValue(selectedAttribute)}
                 disabled={attributeIsKey}
+                aria-describedby={attributeIsKey ? attrKeyHintId : undefined}
                 onChange={(e) => {
                   const choice = ATTRIBUTE_CARDINALITY_OPTIONS.find((o) => o.value === e.target.value);
                   if (choice) {
@@ -543,12 +545,12 @@ export function QuickEditBar({
                   </option>
                 ))}
               </select>
-              {attributeIsKey && (
-                <span className={styles.emptyNote}>
-                  Identificador e chave parcial são sempre (1,1).
-                </span>
-              )}
             </label>
+            {attributeIsKey && (
+              <p id={attrKeyHintId} className={styles.emptyNote}>
+                Identificador e chave parcial são sempre (1,1).
+              </p>
+            )}
 
             <label
               className={`${styles.checkboxRow} ${attributeIsKey ? styles.checkboxRowDisabled : ''}`}
@@ -557,6 +559,7 @@ export function QuickEditBar({
                 type="checkbox"
                 checked={selectedAttribute.isDerived}
                 disabled={attributeIsKey}
+                aria-describedby={attributeIsKey ? attrKeyHintId : undefined}
                 onChange={(e) =>
                   onUpdateAttribute(selectedAttribute.id, { isDerived: e.target.checked })
                 }
@@ -621,7 +624,11 @@ export function QuickEditBar({
             </label>
 
             {selectedRelationshipReading && selectedRelationshipReading.sentences.length > 0 && (
-              <ul className={styles.readingList} aria-label="Leitura rápida do relacionamento">
+              <ul
+                className={styles.readingList}
+                aria-label="Leitura rápida do relacionamento"
+                aria-live="polite"
+              >
                 {selectedRelationshipReading.sentences.map((sentence, idx) => (
                   <li key={idx}>{sentence}</li>
                 ))}
@@ -651,7 +658,12 @@ export function QuickEditBar({
                 const entity = getEntityById(diagram, conn.entityId);
                 const currentCard = `${conn.cardinality.min},${conn.cardinality.max}`;
                 return (
-                  <div key={conn.id} className={styles.connectionCard}>
+                  <div
+                    key={conn.id}
+                    className={styles.connectionCard}
+                    role="group"
+                    aria-label={`Conexão com ${entity?.name ?? conn.entityId}`}
+                  >
                     <div className={styles.connectionTop}>
                       <span>{entity?.name ?? conn.entityId}</span>
                       <button

@@ -26,6 +26,10 @@ import {
 
 export type ThemeMode = 'light' | 'dark' | 'academic';
 
+export function getNextThemeMode(current: ThemeMode): ThemeMode {
+  return current === 'light' ? 'dark' : current === 'dark' ? 'academic' : 'light';
+}
+
 export type SelectionKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
 
 export interface Selection {
@@ -267,6 +271,8 @@ export function useAppSession(): AppSessionState {
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
   const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
   const [theme, setTheme] = useState<ThemeMode>(resolveInitialTheme);
+  const themeRef = useRef<ThemeMode>(theme);
+  themeRef.current = theme;
 
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>(bootstrap.autosaveStatus);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(bootstrap.lastSavedAt);
@@ -522,11 +528,10 @@ export function useAppSession(): AppSessionState {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next: ThemeMode = prev === 'light' ? 'dark' : prev === 'dark' ? 'academic' : 'light';
-      writeStoredTheme(next);
-      return next;
-    });
+    const next = getNextThemeMode(themeRef.current);
+    themeRef.current = next;
+    writeStoredTheme(next);
+    setTheme(next);
   }, []);
 
   const dismissStorageWarning = useCallback(() => {

@@ -66,6 +66,11 @@
   font-size: 0.86rem;
 }
 
+.select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .textarea {
   resize: vertical;
   min-height: 68px;

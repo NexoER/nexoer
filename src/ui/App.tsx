@@ -179,7 +179,11 @@ export function App() {
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
 
+  const currentThemeLabel =
+    theme === 'light' ? 'Claro' : theme === 'dark' ? 'Escuro' : 'P&B Acadêmico';
   const nextThemeLabel = theme === 'light' ? 'Escuro' : theme === 'dark' ? 'P&B' : 'Claro';
+  const nextThemeFullLabel =
+    theme === 'light' ? 'tema escuro' : theme === 'dark' ? 'tema P&B acadêmico' : 'tema claro';
   const nextThemeIcon = theme === 'light' ? '☾' : theme === 'dark' ? '◐' : '☀';
   const isModalOpen = isExamplesOpen || isHelpOpen;
   const issueCount = useMemo(() => validateDiagram(diagram).length, [diagram]);
@@ -728,7 +732,15 @@ export function App() {
         return;
       }
 
-      if (event.key === 'F2' && !mod && !event.altKey && selectedItems.length === 1) {
+      if (
+        event.key === 'F2' &&
+        !mod &&
+        !event.altKey &&
+        !connectMode &&
+        !panMode &&
+        openMenu === null &&
+        selectedItems.length === 1
+      ) {
         const only = selectedItems[0]!;
         event.preventDefault();
         if (only.kind === 'specialization') {
@@ -761,6 +773,7 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     clearSelection,
+    connectMode,
     fitDiagramToScreen,
     handleDeleteSelected,
     handleDuplicateSelected,
@@ -768,6 +781,7 @@ export function App() {
     handleTriggerOpenFile,
     isModalOpen,
     openMenu,
+    panMode,
     redo,
     resetConnectState,
     selectAll,
@@ -1146,7 +1160,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.0.2</span>
+          <span className={styles.badge}>v1.0.3</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1404,8 +1418,8 @@ export function App() {
             type="button"
             className={styles.topbarButton}
             onClick={toggleTheme}
-            aria-label={`${nextThemeLabel} — alternar para tema ${nextThemeLabel === 'P&B' ? 'acadêmico preto e branco' : nextThemeLabel.toLowerCase()}`}
-            title={`Alternar para tema ${nextThemeLabel === 'P&B' ? 'acadêmico preto e branco' : nextThemeLabel.toLowerCase()}`}
+            aria-label={`${nextThemeLabel} — tema atual: ${currentThemeLabel}; ativar ${nextThemeFullLabel}`}
+            title={`Tema atual: ${currentThemeLabel}. Clique para ativar ${nextThemeFullLabel}`}
           >
             <span aria-hidden="true">{nextThemeIcon}</span>
             <span>{nextThemeLabel}</span>

@@ -8,6 +8,7 @@ import {
   computeFitToScreenViewport,
   dedupeSelections,
   filterValidSelections,
+  getNextThemeMode,
   selectionExists,
   zoomViewportAt,
 } from './store.ts';
@@ -122,5 +123,11 @@ describe('store helpers', () => {
     };
     const fittedTiny = computeFitToScreenViewport(tinyBounds, 1200, 800);
     expect(fittedTiny.zoom).toBe(1.25);
+  });
+
+  it('cicla ThemeMode em light → dark → academic → light', () => {
+    expect(getNextThemeMode('light')).toBe('dark');
+    expect(getNextThemeMode('dark')).toBe('academic');
+    expect(getNextThemeMode('academic')).toBe('light');
   });
 });
