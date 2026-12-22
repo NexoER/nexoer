@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'nexoer-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v1.0.2`;
+const CACHE_NAME = `${CACHE_PREFIX}v1.0.3`;
 
 const CORE_ASSETS = [
   './',
@@ -147,7 +147,7 @@ self.addEventListener('fetch', (event) => {
             );
           }
           return response;
-        });
+        }).catch(() => new Response('Offline', { status: 503, statusText: 'Offline' }));
       }),
     );
   }

@@ -467,6 +467,43 @@ function ownerExists(
   return diagram.attributes.some((a) => a.id === ownerId);
 }
 
+function normalizeAttributeFlags(flags: {
+  isIdentifier: boolean;
+  isPartialKey: boolean;
+  isMultivalued: boolean;
+  isDerived: boolean;
+  isOptional: boolean;
+}, priority?: {
+  isIdentifier?: boolean;
+  isPartialKey?: boolean;
+  isMultivalued?: boolean;
+  isDerived?: boolean;
+  isOptional?: boolean;
+}) {
+  let { isIdentifier, isPartialKey, isMultivalued, isDerived, isOptional } = flags;
+  if (priority?.isIdentifier === true || (!priority && isIdentifier)) {
+    isIdentifier = true;
+    isPartialKey = false;
+    isMultivalued = false;
+    isOptional = false;
+    isDerived = false;
+  } else if (priority?.isPartialKey === true || (!priority && isPartialKey)) {
+    isIdentifier = false;
+    isPartialKey = true;
+    isMultivalued = false;
+    isOptional = false;
+    isDerived = false;
+  } else if (
+    priority?.isMultivalued === true ||
+    priority?.isOptional === true ||
+    priority?.isDerived === true
+  ) {
+    isIdentifier = false;
+    isPartialKey = false;
+  }
+  return { isIdentifier, isPartialKey, isMultivalued, isDerived, isOptional };
+}
+
 export function addAttribute(
   diagram: ConceptualDiagram,
   input: AddAttributeInput,
@@ -482,16 +519,19 @@ export function addAttribute(
   }
 
   const notes = normalizeOptionalNotes(input.notes);
-  const attribute: ConceptualAttribute = {
-    id,
-    ownerId: input.ownerId,
-    ownerKind: input.ownerKind,
-    name: sanitizeLabelText(input.name, MAX_NAME_LENGTH) || 'atributo',
+  const flags = normalizeAttributeFlags({
     isIdentifier: input.isIdentifier ?? false,
     isPartialKey: input.isPartialKey ?? false,
     isMultivalued: input.isMultivalued ?? false,
     isDerived: input.isDerived ?? false,
     isOptional: input.isOptional ?? false,
+  });
+  const attribute: ConceptualAttribute = {
+    id,
+    ownerId: input.ownerId,
+    ownerKind: input.ownerKind,
+    name: sanitizeLabelText(input.name, MAX_NAME_LENGTH) || 'atributo',
+    ...flags,
     position: clampPosition(input.position),
     ...(notes !== undefined ? { notes } : {}),
   };
@@ -513,26 +553,17 @@ export function updateAttribute(
   if (index === -1) return diagram;
 
   const current = diagram.attributes[index]!;
-  let isIdentifier = patch.isIdentifier ?? current.isIdentifier;
-  let isPartialKey = patch.isPartialKey ?? current.isPartialKey;
-  let isMultivalued = patch.isMultivalued ?? current.isMultivalued;
-  let isDerived = patch.isDerived ?? current.isDerived;
-  let isOptional = patch.isOptional ?? current.isOptional;
-
-  if (patch.isIdentifier === true) {
-    isPartialKey = false;
-    isMultivalued = false;
-    isOptional = false;
-    isDerived = false;
-  } else if (patch.isPartialKey === true) {
-    isIdentifier = false;
-    isMultivalued = false;
-    isOptional = false;
-    isDerived = false;
-  } else if (patch.isMultivalued === true || patch.isOptional === true || patch.isDerived === true) {
-    isIdentifier = false;
-    isPartialKey = false;
-  }
+  const { isIdentifier, isPartialKey, isMultivalued, isDerived, isOptional } =
+    normalizeAttributeFlags(
+      {
+        isIdentifier: patch.isIdentifier ?? current.isIdentifier,
+        isPartialKey: patch.isPartialKey ?? current.isPartialKey,
+        isMultivalued: patch.isMultivalued ?? current.isMultivalued,
+        isDerived: patch.isDerived ?? current.isDerived,
+        isOptional: patch.isOptional ?? current.isOptional,
+      },
+      patch,
+    );
 
   const nextNotes = normalizeOptionalNotes(patch.notes, current.notes);
   const { notes: _ignoredAttrNotes, ...attrRest } = current;

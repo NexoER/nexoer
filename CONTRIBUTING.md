@@ -35,5 +35,5 @@ O projeto segue **SemVer (`major.minor.patch`)**. Mudanças visíveis para quem 
 
 Ao subir a versão do projeto:
 1. Atualize `"version"` em `package.json` e `package-lock.json`.
-2. Atualize o selo de versão em `src/ui/App.tsx` e `CACHE_NAME` em `public/sw.js` (o teste em `src/app/pwa.test.ts` valida essa sincronia automaticamente).
+2. Atualize o selo de versão em `src/ui/App.tsx`, `CACHE_NAME` em `public/sw.js` e o destaque de versão em `README.md` (o teste em `src/app/pwa.test.ts` valida a sincronia de `package.json`, `App.tsx` e `sw.js` automaticamente).
 3. Se alterar a marca visual, regenere os ícones PNG e o card Open Graph rodando `npm run icons`.

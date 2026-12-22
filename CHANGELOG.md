@@ -4,6 +4,16 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.0.3] - 2026-12-21
+
+### Corrigido
+- **Foco e bordas da edição inline (`HeuserCanvas.tsx`):** `onBlur` não rouba mais o foco do controle clicado fora; `Enter` e `Esc` devolvem o foco ao nó `<g>` editado; e a caixa do editor agora respeita a largura/altura do canvas em mobile e zoom alto.
+- **Gestos e acessibilidade da alça de nota (`HeuserCanvas.tsx` / `HeuserCanvas.module.css`):** guarda contra pan/pinch simultâneo durante o redimensionamento por toque, `blur()` do campo ativo, área de toque ampliada (`>= 24px`), suporte a `ArrowUp`/`ArrowDown` no `role="slider"` e anel de foco visível (WCAG 2.4.7).
+- **Atalho `F2` global (`App.tsx`):** respeita `connectMode`, `panMode` e menus abertos, e evita disparo duplo com o nó SVG focado.
+- **Paridade total do tema P&B Acadêmico (`tokens.css` / `HeuserCanvas.module.css`):** rótulo `NOTA` em `#000000` (`--node-tag-note`), borda tracejada (`6 3`) na nota e contorno `1px` nos badges de cardinalidade, espelhando 1:1 o exportador `PALETTES.bw`.
+- **Acessibilidade e domínio (`QuickEditBar.tsx`, `HelpModal.tsx`, `commands.ts`, `store.ts`, `sw.js`):** `aria-describedby` e `.select:disabled` na cardinalidade do atributo, `aria-live="polite"` na leitura rápida, `role="group"` nas conexões, `role="region"` na ajuda, rótulo completo do tema atual, normalização simétrica de flags em `addAttribute`, `getNextThemeMode` puro, fallback offline no Cache-First do Service Worker e `theme_color` `#1D4ED8` no manifest.
+- **Transparência e documentação (`SECURITY.md`, `README.md`, `docs/arquitetura.md`, `CONTRIBUTING.md`, `index.html`):** alinhada a política de privacidade descrevendo a contagem agregada sem cookies do Umami Cloud, atualizados os recursos e tabela de tokens `1.x`, e enxugada a CSP para os hosts exatos necessários.
+
 ## [1.0.2] - 2026-12-21
 
 ### Corrigido

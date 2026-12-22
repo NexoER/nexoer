@@ -116,8 +116,8 @@ interface InlineEditorProps {
   readonly maxLength: number;
   readonly containerWidth: number;
   readonly containerHeight: number;
-  readonly onCommit: (value: string) => void;
-  readonly onCancel: () => void;
+  readonly onCommit: (value: string, restoreFocus: boolean) => void;
+  readonly onCancel: (restoreFocus: boolean) => void;
 }
 
 function InlineEditor({
@@ -148,18 +148,27 @@ function InlineEditor({
     el.select();
   }, []);
 
-  const finish = (commit: boolean) => {
+  const finish = (commit: boolean, restoreFocus: boolean) => {
     if (doneRef.current) return;
     doneRef.current = true;
-    if (commit) onCommit(draftRef.current);
-    else onCancel();
+    if (commit) onCommit(draftRef.current, restoreFocus);
+    else onCancel(restoreFocus);
   };
 
-  const rawLeft = align === 'center' ? screenX - width / 2 : align === 'left' ? screenX : screenX - width;
-  const maxLeft = Math.max(8, containerWidth - width - 8);
+  const clampedWidth = Math.min(width, Math.max(120, containerWidth - 16));
+  const clampedHeight = multiline
+    ? Math.min(height, Math.max(72, containerHeight - 16))
+    : Math.min(height, Math.max(34, containerHeight - 16));
+  const rawLeft =
+    align === 'center'
+      ? screenX - clampedWidth / 2
+      : align === 'left'
+        ? screenX
+        : screenX - clampedWidth;
+  const maxLeft = Math.max(8, containerWidth - clampedWidth - 8);
   const left = Math.min(maxLeft, Math.max(8, rawLeft));
-  const rawTop = multiline ? screenY : screenY - height / 2;
-  const maxTop = Math.max(8, containerHeight - height - 8);
+  const rawTop = multiline ? screenY : screenY - clampedHeight / 2;
+  const maxTop = Math.max(8, containerHeight - clampedHeight - 8);
   const top = Math.min(maxTop, Math.max(8, rawTop));
 
   const commonProps = {
@@ -167,8 +176,8 @@ function InlineEditor({
     style: {
       left,
       top,
-      width,
-      height,
+      width: clampedWidth,
+      height: clampedHeight,
       textAlign: multiline ? ('left' as const) : align,
     },
     'aria-label': ariaLabel,
@@ -184,7 +193,7 @@ function InlineEditor({
     onCompositionEnd: () => {
       composingRef.current = false;
     },
-    onBlur: () => finish(true),
+    onBlur: () => finish(true, false),
     onPointerDown: (e: PointerEvent<HTMLElement>) => e.stopPropagation(),
     onDoubleClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
@@ -192,10 +201,10 @@ function InlineEditor({
       if (composingRef.current || e.nativeEvent.isComposing) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        finish(false);
+        finish(false, true);
       } else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        finish(true);
+        finish(true, true);
       }
     },
   };
@@ -499,9 +508,21 @@ export function HeuserCanvas({
   const isEditingNode = (kind: InlineEditKind, id: string) =>
     inlineEdit !== null && inlineEdit.kind === kind && inlineEdit.id === id;
 
-  const closeInlineEdit = () => {
+  const closeInlineEdit = (restoreFocus: boolean, target?: InlineEditTarget | null) => {
     setInlineEdit(null);
-    window.requestAnimationFrame(() => svgRef.current?.focus({ preventScroll: true }));
+    if (!restoreFocus) return;
+    window.requestAnimationFrame(() => {
+      if (target && svgRef.current) {
+        const nodeEl = svgRef.current.querySelector<SVGGElement>(
+          `[data-node-key="${CSS.escape(`${target.kind}:${target.id}`)}"]`,
+        );
+        if (nodeEl) {
+          nodeEl.focus({ preventScroll: true });
+          return;
+        }
+      }
+      svgRef.current?.focus({ preventScroll: true });
+    });
   };
 
   const inlineEditInfo = (() => {
@@ -582,10 +603,25 @@ export function HeuserCanvas({
   const handleResizeNotePointerDown = (event: PointerEvent<SVGGElement>, item: CanvasNoteSceneItem) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+    if (event.pointerType === 'touch') {
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      svgRef.current?.setPointerCapture(event.pointerId);
+      if (beginPinchIfReady()) return;
+    }
+    if (
+      dragNodeRef.current ||
+      resizeNoteRef.current ||
+      panStateRef.current ||
+      marqueeStateRef.current
+    ) {
+      return;
+    }
+    if (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement) {
+      document.activeElement.blur();
+    }
     event.preventDefault();
-    if (dragNodeRef.current || panStateRef.current || marqueeStateRef.current) return;
     svgRef.current?.setPointerCapture(event.pointerId);
-    setResizeNote({
+    const nextResize: ResizeNoteState = {
       pointerId: event.pointerId,
       noteId: item.note.id,
       startClientX: event.clientX,
@@ -593,14 +629,16 @@ export function HeuserCanvas({
       originLeft: item.left,
       originTop: item.top,
       currentWidth: item.width,
-    });
+    };
+    resizeNoteRef.current = nextResize;
+    setResizeNote(nextResize);
   };
 
   const handleResizeNoteKeyDown = (event: KeyboardEvent<SVGGElement>, item: CanvasNoteSceneItem) => {
     const step = event.shiftKey ? 10 : 20;
     let next: number | null = null;
-    if (event.key === 'ArrowRight') next = item.width + step;
-    else if (event.key === 'ArrowLeft') next = item.width - step;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = item.width + step;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = item.width - step;
     else if (event.key === 'Home') next = MIN_CANVAS_NOTE_WIDTH;
     else if (event.key === 'End') next = MAX_CANVAS_NOTE_WIDTH;
     if (next === null) return;
@@ -639,7 +677,9 @@ export function HeuserCanvas({
       midX: (a.x + b.x) / 2,
       midY: (a.y + b.y) / 2,
     };
+    resizeNoteRef.current = null;
     setDragNode(null);
+    setResizeNote(null);
     setMarqueeState(null);
     setPanState(null);
     return true;
@@ -656,7 +696,12 @@ export function HeuserCanvas({
       if (beginPinchIfReady()) return;
     }
 
-    if (dragNodeRef.current || panStateRef.current || marqueeStateRef.current) {
+    if (
+      dragNodeRef.current ||
+      resizeNoteRef.current ||
+      panStateRef.current ||
+      marqueeStateRef.current
+    ) {
       return;
     }
 
@@ -703,7 +748,12 @@ export function HeuserCanvas({
       if (beginPinchIfReady()) return;
     }
 
-    if (dragNodeRef.current || panStateRef.current || marqueeStateRef.current) {
+    if (
+      dragNodeRef.current ||
+      resizeNoteRef.current ||
+      panStateRef.current ||
+      marqueeStateRef.current
+    ) {
       return;
     }
 
@@ -952,6 +1002,7 @@ export function HeuserCanvas({
   ) => {
     if (event.key === 'F2' && !connectMode && !isPanArmed) {
       event.preventDefault();
+      event.stopPropagation();
       requestEdit({ kind, id });
       return;
     }
@@ -1015,6 +1066,7 @@ export function HeuserCanvas({
     return (
       <g
         key={entity.id}
+        data-node-key={`entity:${entity.id}`}
         className={
           isPanArmed
             ? styles.svgPanArmed
@@ -1167,6 +1219,7 @@ export function HeuserCanvas({
             return (
               <g
                 key={note.id}
+                data-node-key={`note:${note.id}`}
                 className={
                   isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
                 }
@@ -1195,6 +1248,7 @@ export function HeuserCanvas({
                 )}
                 <polygon
                   points={bodyPoints}
+                  className={styles.noteBody}
                   fill="var(--node-fill-note)"
                   stroke="var(--node-stroke-note)"
                   strokeWidth={1.75}
@@ -1208,7 +1262,7 @@ export function HeuserCanvas({
                 <text
                   x={left + 12}
                   y={top + 18}
-                  fill="var(--color-warning-text)"
+                  fill="var(--node-tag-note)"
                   fontFamily="var(--font-mono)"
                   fontSize="10"
                   fontWeight="700"
@@ -1244,7 +1298,7 @@ export function HeuserCanvas({
               !isPanArmed &&
               inlineEdit === null;
             if (!canResize) return null;
-            const hit = Math.max(14, 18 / viewport.zoom);
+            const hit = Math.max(24, 28 / viewport.zoom);
             const edgeX = left + width;
             return (
               <g
@@ -1438,6 +1492,7 @@ export function HeuserCanvas({
             return (
               <g
                 key={attr.id}
+                data-node-key={`attribute:${attr.id}`}
                 className={
                   isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
                 }
@@ -1523,6 +1578,7 @@ export function HeuserCanvas({
             return (
               <g
                 key={rel.id}
+                data-node-key={`relationship:${rel.id}`}
                 className={
                   isPanArmed
                     ? styles.svgPanArmed
@@ -1681,14 +1737,14 @@ export function HeuserCanvas({
           maxLength={inlineEditInfo.maxLength}
           containerWidth={svgRef.current?.clientWidth ?? 800}
           containerHeight={svgRef.current?.clientHeight ?? 600}
-          onCommit={(value) => {
+          onCommit={(value, restoreFocus) => {
             const original = inlineEditInfo.initial;
             if (value.trim() !== original.trim()) {
               onCommitInlineEdit?.({ kind: inlineEdit.kind, id: inlineEdit.id }, value);
             }
-            closeInlineEdit();
+            closeInlineEdit(restoreFocus, inlineEdit);
           }}
-          onCancel={closeInlineEdit}
+          onCancel={(restoreFocus) => closeInlineEdit(restoreFocus, inlineEdit)}
         />
       )}
 

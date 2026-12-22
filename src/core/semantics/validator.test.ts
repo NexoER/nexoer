@@ -364,5 +364,18 @@ describe('validateDiagram', () => {
 
     const codes = validateDiagram(corrupted).map((issue) => issue.code);
     expect(codes).toContain('CONFLICTING_PARTIAL_KEY_FLAGS');
+
+    const bothFlags = {
+      ...diagram,
+      attributes: diagram.attributes.map((a) => ({
+        ...a,
+        isIdentifier: true,
+        isPartialKey: true,
+        isMultivalued: true,
+      })),
+    };
+    const bothCodes = validateDiagram(bothFlags).map((issue) => issue.code);
+    expect(bothCodes).toContain('CONFLICTING_IDENTIFIER_FLAGS');
+    expect(bothCodes).not.toContain('CONFLICTING_PARTIAL_KEY_FLAGS');
   });
 });

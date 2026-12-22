@@ -1,6 +1,6 @@
 # Arquitetura e Design System do NexoER
 
-Este documento descreve a organização do código, as fronteiras de dependência e as decisões visuais da versão `1.0.0`.
+Este documento descreve a organização do código, as fronteiras de dependência e as decisões visuais da série `1.x`.
 
 ## 1. Arquitetura de Software
 
@@ -60,25 +60,26 @@ O visual prioriza contraste WCAG 2.1 AA e leitura confortável tanto em laborat�
 
 ### Paleta e Tokens Semânticos
 
-| Papel | Tema Claro | Tema Escuro | Uso |
-| :--- | :--- | :--- | :--- |
-| Canvas (fundo) | `#F8FAFC` | `#0F172A` | Área de desenho com grade de pontos SVG `<pattern>` |
-| Superfície | `#FFFFFF` | `#1E293B` | Painéis, cards e preenchimento de entidades |
-| Sutil / Grade | `#F1F5F9` / `#CBD5E1` | `#334155` | Fundos secundários e pontos da grade |
-| Texto principal | `#0F172A` | `#F8FAFC` | Rótulos, títulos e corpo |
-| Texto secundário | `#475569` | `#CBD5E1` | Legendas, dicas e atalhos |
-| Entidade | `#2563EB` | `#60A5FA` | Retângulos, identificadores e foco primário |
-| Relacionamento | `#0D9488` | `#2DD4BF` | Losangos e conexões semânticas |
-| Aviso didático / Nota | `#D97706` | `#FBBF24` | Alertas pedagógicos e blocos de nota |
-| Especialização | `#7C3AED` | `#A78BFA` | Triângulos de generalização/herança |
-| Erro | `#DC2626` | `#F87171` | Violações estruturais |
-| Preenchimentos opacos de nós | `#EFF6FF` / `#F0FDFA` / `#F5F3FF` / `#FFFBEB` | `#172554` / `#13383A` / `#271A45` / `#332711` | Impedem vazamento da grade e garantem paridade 1:1 com o exportador SVG/PNG |
+| Papel | Tema Claro | Tema Escuro | Tema P&B Acadêmico | Uso |
+| :--- | :--- | :--- | :--- | :--- |
+| Canvas (fundo) | `#F8FAFC` | `#0F172A` | `#FFFFFF` | Área de desenho com grade de pontos SVG `<pattern>` |
+| Superfície | `#FFFFFF` | `#1E293B` | `#FFFFFF` | Painéis, cards e preenchimento de entidades |
+| Sutil / Grade | `#F1F5F9` / `#CBD5E1` | `#334155` | `#F4F4F5` / `#D4D4D8` | Fundos secundários e pontos da grade |
+| Texto principal | `#0F172A` | `#F8FAFC` | `#000000` | Rótulos, títulos e corpo |
+| Texto secundário | `#475569` | `#CBD5E1` | `#18181B` | Legendas, dicas e atalhos |
+| Entidade | `#1D4ED8` | `#60A5FA` | `#000000` | Retângulos, identificadores e foco primário |
+| Relacionamento | `#0F766E` | `#26B8A6` | `#000000` | Losangos e conexões semânticas |
+| Aviso didático / Nota | `#B45309` | `#E5A31A` | `#B45309` (UI) / `#000000` (nota) | Alertas pedagógicos e blocos de nota (`--node-stroke-note`, `--node-tag-note`) |
+| Especialização | `#86198F` | `#E879F9` | `#000000` | Triângulos de generalização/herança (distinguível de azul em deuteranopia) |
+| Erro | `#DC2626` | `#F87171` | `#B91C1C` | Violações estruturais no validador |
+| Seleção / Origem conexão | `#0F172A` / `#B45309` | `#F8FAFC` / `#FBBF24` | `#1D4ED8` / `#0F766E` | `--color-selection` e `--color-connect-source` desacoplados das cores dos nós |
+| Preenchimentos opacos de nós | `#DBEAFE` / `#E6F7F5` / `#FAE8FF` / `#FEF3C7` | `#172554` / `#13383A` / `#271A45` / `#332711` | `#FFFFFF` | Impedem vazamento da grade e garantem paridade 1:1 com o exportador SVG/PNG |
 
 ### Identidade visual (`Nexo Negativo`) e PWA offline
 
 - A marca **Nexo Negativo** é composta por apenas 2 caminhos vetoriais simétricos formando um monograma `N` com losango de relacionamento no espaço negativo.
 - O `public/favicon.svg` adapta automaticamente sua paleta para abas claras e escuras via `@media (prefers-color-scheme: dark)`.
-- O Service Worker (`public/sw.js`) usa isolamento estrito por `cacheName`, pré-cache dos assets com hash já na primeira visita e `Content-Security-Policy` restritiva em `index.html`.
+- O Service Worker (`public/sw.js`) usa isolamento estrito por `cacheName`, pré-cache dos assets com hash já na primeira visita e `Content-Security-Policy` restritiva em `index.html` (liberando apenas a própria origem e os endpoints do Umami Cloud sem cookies em produção).
 
 ### Acessibilidade (WCAG 2.1 AA)
 

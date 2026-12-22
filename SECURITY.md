@@ -5,9 +5,9 @@
 O **NexoER** foi projetado para uso educacional em universidades, escolas técnicas e estudos individuais com exposição mínima de superfície de ataque:
 
 - **Zero servidor de aplicação e zero banco de dados externo:** todos os diagramas ficam exclusivamente no navegador do usuário (`localStorage`) ou nos arquivos `.nexoer.json` salvos localmente.
-- **Zero telemetria ou rastreamento:** o app não envia dados de diagramas, métricas ou cookies para terceiros (aderente à LGPD).
+- **Privacidade e métricas sem cookies (aderente à LGPD):** o app nunca envia conteúdo de diagramas, nomes de entidades, cookies ou identificadores pessoais para terceiros. No site oficial (`nexoer.github.io`), há apenas contagem agregada e anônima de acessos via [Umami Cloud](https://umami.is/) sem cookies (`data-domains="nexoer.github.io"`), desativada em uso local/offline e sem impacto caso bloqueada pelo navegador.
 - **Defesas no navegador:**
-  - `Content-Security-Policy` restritiva e `Referrer-Policy: no-referrer` em `index.html`.
+  - `Content-Security-Policy` restritiva (liberando apenas a própria origem e os endpoints do Umami Cloud para contagem sem cookies) e `Referrer-Policy: no-referrer` em `index.html`.
   - Validação estrita de schema, limites de tamanho/coordenadas e prevenção de prototype pollution no parser `.nexoer.json` (`src/core/io/serializer.ts`).
   - Escape completo de XML 1.0 nas exportações SVG (`src/core/io/svgExporter.ts`) e de blocos/HTML no Dicionário de Dados Markdown (`src/core/io/dataDictionary.ts`).
   - Service Worker (`public/sw.js`) restrito à mesma origem, protocolo HTTP/HTTPS, escopo do app e `cacheName` isolado.

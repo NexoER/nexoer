@@ -162,17 +162,33 @@
   stroke-width: 1.5;
 }
 
+.noteResizeHandle:focus-visible {
+  outline: 2.5px solid var(--color-entity);
+  outline-offset: 3px;
+}
+
 .noteResizeHandle:focus-visible .noteResizeGrip {
+  fill: var(--color-selection);
   stroke-width: 3;
 }
 
-.noteResizeHandle:focus {
+.noteResizeHandle:focus:not(:focus-visible) {
   outline: none;
+}
+
+:global([data-theme='academic']) .noteBody {
+  stroke-dasharray: 6 3;
+}
+
+:global([data-theme='academic']) .cardinalityBadgeBg {
+  stroke: #000000;
+  stroke-width: 1px;
+  fill-opacity: 1;
 }
 
 @media (forced-colors: active) {
   .inlineEditor {
-    border-color: Highlight;
+    border-color: Highlight !important;
   }
 
   .noteResizeGrip {
