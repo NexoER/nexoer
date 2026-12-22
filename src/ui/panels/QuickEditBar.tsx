@@ -60,6 +60,7 @@ export interface QuickEditBarProps {
   readonly onAlignSelected: (axis: AlignmentAxis) => void;
   readonly onDistributeSelected: (axis: DistributionAxis) => void;
   readonly onAutoArrangeAttributes: (ownerKind: 'entity' | 'relationship', ownerId: string) => void;
+  readonly onAutoArrangeAllAttributes: () => void;
   readonly onAddAttribute: (ownerKind: AttributeOwnerKind, ownerId: string, name?: string) => void;
   readonly onRemoveAttribute: (attributeId: string) => void;
   readonly onUpdateDiagramNotes: (notes: string | null) => void;
@@ -119,6 +120,7 @@ export function QuickEditBar({
   onAlignSelected,
   onDistributeSelected,
   onAutoArrangeAttributes,
+  onAutoArrangeAllAttributes,
   onAddAttribute,
   onRemoveAttribute,
   onUpdateDiagramNotes,
@@ -227,6 +229,15 @@ export function QuickEditBar({
                 onCommit={(notes) => onUpdateDiagramNotes(notes || null)}
               />
             </label>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              disabled={diagram.attributes.length === 0}
+              onClick={onAutoArrangeAllAttributes}
+              title="Organizar todos os pirulitos de atributos do diagrama na escadinha L (1 passo de desfazer)"
+            >
+              Organizar todos os atributos
+            </button>
           </>
         )}
 

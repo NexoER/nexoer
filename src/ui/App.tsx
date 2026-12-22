@@ -16,6 +16,7 @@ import {
   addRelationship,
   addSpecialization,
   alignNodes,
+  autoArrangeAllAttributes,
   autoArrangeAttributes,
   buildDiagramScene,
   connectEntityToRelationship,
@@ -1043,6 +1044,21 @@ export function App() {
     dispatch((current) => autoArrangeAttributes(current, ownerKind, ownerId));
   };
 
+  const handleAutoArrangeAllAttributes = () => {
+    commitActiveInputIfNeeded();
+    let changed = false;
+    dispatch((current) => {
+      const next = autoArrangeAllAttributes(current);
+      changed = next !== current;
+      return next;
+    });
+    if (changed) {
+      showToast('Todos os atributos foram organizados. Pressione Ctrl+Z para desfazer.', true);
+    } else {
+      showToast('Os atributos já estavam organizados.');
+    }
+  };
+
   const handleTranslateNodes = (targets: readonly Selection[], dx: number, dy: number) => {
     dispatch((current) => translateNodes(current, targets, dx, dy));
   };
@@ -1175,7 +1191,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.1.0</span>
+          <span className={styles.badge}>v1.1.1</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1585,6 +1601,7 @@ export function App() {
           onAlignSelected={handleAlignSelected}
           onDistributeSelected={handleDistributeSelected}
           onAutoArrangeAttributes={handleAutoArrangeAttributes}
+          onAutoArrangeAllAttributes={handleAutoArrangeAllAttributes}
           onAddAttribute={handleAddAttributeForOwner}
           onRemoveAttribute={handleRemoveAttribute}
           onUpdateDiagramNotes={(notes) =>

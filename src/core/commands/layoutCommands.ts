@@ -620,3 +620,32 @@ export function getNextAttributePosition(
     y: Math.round(Math.min(baseTopY, minY) - 24),
   };
 }
+
+/**
+ * Organiza os pirulitos de atributos de todas as entidades e relacionamentos do diagrama
+ * em uma única operação imutável (1 passo de Undo), preservando a referência original se nada mudar.
+ */
+export function autoArrangeAllAttributes(
+  diagram: ConceptualDiagram,
+  now?: string,
+): ConceptualDiagram {
+  if (diagram.attributes.length === 0) return diagram;
+
+  const encapsulatedRelIds = new Set<string>();
+  for (const entity of diagram.entities) {
+    if (entity.kind === 'associative' && entity.associatedRelationshipId) {
+      encapsulatedRelIds.add(entity.associatedRelationshipId);
+    }
+  }
+
+  let next = diagram;
+  for (const entity of diagram.entities) {
+    next = autoArrangeAttributes(next, 'entity', entity.id, now);
+  }
+  for (const rel of diagram.relationships) {
+    if (encapsulatedRelIds.has(rel.id)) continue;
+    next = autoArrangeAttributes(next, 'relationship', rel.id, now);
+  }
+
+  return next;
+}

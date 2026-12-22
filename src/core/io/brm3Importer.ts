@@ -23,7 +23,7 @@ import {
   type Position,
   type RelationshipConnection,
 } from '../model/diagram.ts';
-import { autoArrangeAttributes } from '../commands/layoutCommands.ts';
+import { autoArrangeAllAttributes } from '../commands/layoutCommands.ts';
 import { deserializeDiagram, serializeDiagram } from './serializer.ts';
 import {
   findDirectChild,
@@ -888,20 +888,7 @@ export function importBrm3XmlRoot(
 
   // Organiza os pirulitos de atributos na escadinha L limpa do NexoER
   // (no brModelo o Bounds do atributo engloba o texto inteiro, causando sobreposição)
-  if (diagram.attributes.length > 0) {
-    const encapsulatedRelIds = new Set<string>(
-      diagram.entities
-        .map((e) => (e.kind === 'associative' ? e.associatedRelationshipId : undefined))
-        .filter((id): id is string => Boolean(id)),
-    );
-    for (const entity of diagram.entities) {
-      diagram = autoArrangeAttributes(diagram, 'entity', entity.id, now);
-    }
-    for (const rel of diagram.relationships) {
-      if (encapsulatedRelIds.has(rel.id)) continue;
-      diagram = autoArrangeAttributes(diagram, 'relationship', rel.id, now);
-    }
-  }
+  diagram = autoArrangeAllAttributes(diagram, now);
 
   // Garante paridade estrita com as invariantes do schema .nexoer.json v1
   const verified = deserializeDiagram(serializeDiagram(diagram, { pretty: false }));

@@ -14,7 +14,7 @@
   <a href="https://nexoer.github.io/nexoer/"><img src="https://img.shields.io/badge/est%C3%BAdio-PWA%20offline-0D9488.svg" alt="Abrir estúdio online" /></a>
 </p>
 
-**Versão atual:** `v1.1.0` (Modelo Conceitual EER completo + importação `.brM3`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
+**Versão atual:** `v1.1.1` (Modelo Conceitual EER completo + importação `.brM3`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
 
 ---
 

@@ -9,6 +9,7 @@ import {
 } from './commands.ts';
 import {
   alignNodes,
+  autoArrangeAllAttributes,
   autoArrangeAttributes,
   countAlignableRoots,
   distributeNodes,
@@ -403,5 +404,41 @@ describe('layoutCommands', () => {
 
     // Dono inexistente retorna null
     expect(getNextAttributePosition(diagram, 'entity', 'fantasma')).toBeNull();
+  });
+
+  it('organiza todos os atributos do diagrama em uma única operação e preserva referência quando já organizado', () => {
+    const empty = createEmptyDiagram('Vazio', { id: 'diag_all_empty', now: T0 });
+    expect(autoArrangeAllAttributes(empty, T1)).toBe(empty);
+
+    let diagram = createEmptyDiagram('Tudo', { id: 'diag_all', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 120, y: 200 } }, T1);
+    diagram = addEntity(diagram, { id: 'e2', name: 'Pedido', position: { x: 520, y: 200 } }, T1);
+    diagram = addRelationship(diagram, { id: 'r1', name: 'Realiza', position: { x: 320, y: 200 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'id_cliente', isIdentifier: true, position: { x: 10, y: 10 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a2', ownerId: 'e1', ownerKind: 'entity', name: 'nome', position: { x: 10, y: 10 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a3', ownerId: 'r1', ownerKind: 'relationship', name: 'data', position: { x: 10, y: 10 } },
+      T1,
+    );
+
+    const arranged = autoArrangeAllAttributes(diagram, T1);
+    expect(arranged).not.toBe(diagram);
+    const a1 = arranged.attributes.find((a) => a.id === 'a1')!;
+    const a2 = arranged.attributes.find((a) => a.id === 'a2')!;
+    const a3 = arranged.attributes.find((a) => a.id === 'a3')!;
+    expect(a1.position).not.toEqual(a2.position);
+    expect(a3.position.x).toBeGreaterThan(250);
+
+    // Chamar novamente quando já organizado retorna exatamente a mesma referência (sem poluir Undo)
+    expect(autoArrangeAllAttributes(arranged, T1)).toBe(arranged);
   });
 });
