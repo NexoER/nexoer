@@ -13,7 +13,9 @@ describe('fileIo', () => {
     expect(validateIncomingFiles([{ name: 'AULA.JSON', size: MAX_DIAGRAM_FILE_BYTES }])).toBeNull();
     expect(validateIncomingFiles([{ name: 'clinica.brM3', size: 4096 }])).toBeNull();
     expect(validateIncomingFiles([{ name: 'PROVA.BRM3', size: 512 }])).toBeNull();
+    expect(validateIncomingFiles([{ name: 'exportado.xml', size: 512 }])).toBeNull();
     expect(detectDiagramFileFormat('clinica.brM3')).toBe('brm3');
+    expect(detectDiagramFileFormat('exportado.xml')).toBe('brm3');
     expect(detectDiagramFileFormat('modelo.nexoer.json')).toBe('nexoer');
     expect(detectDiagramFileFormat('diagrama.pdf')).toBeNull();
   });

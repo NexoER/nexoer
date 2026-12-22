@@ -1164,7 +1164,7 @@ export function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".nexoer.json,.json,.brM3,.brm3,application/json"
+        accept=".nexoer.json,.json,.brM3,.brm3,.xml,application/json,application/xml,text/xml"
         hidden
         onChange={(event) => {
           void handleFileInputChange(event);

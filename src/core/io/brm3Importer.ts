@@ -310,8 +310,17 @@ export function importBrm3Diagram(
   if (!parsed.ok) {
     return { ok: false, error: `Arquivo .brM3 inválido: ${parsed.error}` };
   }
+  return importBrm3XmlRoot(parsed.root, options);
+}
 
-  const root = parsed.root;
+/**
+ * Converte uma árvore `XmlElement` `<DIAGRAMA>` (vinda de XML ou do leitor binário `.brM3`)
+ * para o modelo `ConceptualDiagram` v1 do NexoER.
+ */
+export function importBrm3XmlRoot(
+  root: XmlElement,
+  options: Brm3ImportOptions = {},
+): Brm3ImportResult {
   if (root.tag !== 'DIAGRAMA') {
     return {
       ok: false,
@@ -519,7 +528,8 @@ export function importBrm3Diagram(
         const { position, width } = extractCenterPosition(child);
         const titulo = sanitizeMultilineText(getDirectChildText(child, 'Titulo'));
         const corpo = sanitizeMultilineText(getDirectChildText(child, 'Texto'));
-        const text = combineNotes([titulo, corpo]);
+        const text =
+          titulo && corpo && titulo === corpo ? titulo : combineNotes([titulo, corpo]);
         if (!text) break;
         const clampedWidth = Math.max(
           MIN_CANVAS_NOTE_WIDTH,

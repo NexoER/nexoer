@@ -1,6 +1,8 @@
 import {
   deserializeDiagram,
+  importBrm3BinaryDiagram,
   importBrm3Diagram,
+  isJavaSerializedStream,
   renderDataDictionaryMarkdown,
   serializeDiagram,
   toSafeFilename,
@@ -32,7 +34,7 @@ export interface IncomingFileMeta {
 export function detectDiagramFileFormat(filename: string): DiagramFileFormat | null {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.json')) return 'nexoer';
-  if (lower.endsWith('.brm3')) return 'brm3';
+  if (lower.endsWith('.brm3') || lower.endsWith('.xml')) return 'brm3';
   return null;
 }
 
@@ -68,7 +70,7 @@ export function validateIncomingFiles(files: readonly IncomingFileMeta[]): strin
   }
   const file = files[0]!;
   if (!detectDiagramFileFormat(file.name)) {
-    return 'Formato não suportado. Escolha um arquivo .nexoer.json, .json ou .brM3 (brModelo).';
+    return 'Formato não suportado. Escolha um arquivo .nexoer.json, .json, .brM3 ou .xml (brModelo).';
   }
   if (file.size > MAX_DIAGRAM_FILE_BYTES) {
     return 'O arquivo excede o tamanho máximo suportado (2 MB).';
@@ -87,14 +89,18 @@ export async function readDiagramFromFile(file: File): Promise<ReadDiagramResult
 
   const format = detectDiagramFileFormat(file.name);
   if (format === 'brm3') {
-    let xmlText: string;
+    let bytes: Uint8Array;
     try {
       const buffer = await file.arrayBuffer();
-      xmlText = decodeXmlBytes(new Uint8Array(buffer));
+      bytes = new Uint8Array(buffer);
     } catch {
       return { ok: false, error: 'Não foi possível ler o arquivo .brM3 selecionado.' };
     }
-    const imported = importBrm3Diagram(xmlText, { fallbackName: file.name });
+
+    const imported = isJavaSerializedStream(bytes)
+      ? importBrm3BinaryDiagram(bytes, { fallbackName: file.name })
+      : importBrm3Diagram(decodeXmlBytes(bytes), { fallbackName: file.name });
+
     if (!imported.ok) {
       return imported;
     }

@@ -133,10 +133,14 @@ export {
 
 export {
   importBrm3Diagram,
+  importBrm3XmlRoot,
   type Brm3ImportOptions,
   type Brm3ImportResult,
   type Brm3ImportStats,
 } from './io/brm3Importer.ts';
+
+export { importBrm3BinaryDiagram } from './io/brm3BinaryImporter.ts';
+export { isJavaSerializedStream } from './io/javaObjectStream.ts';
 
 export { toSafeFilename } from './io/filename.ts';
 
