@@ -159,6 +159,7 @@ export function App() {
   );
   const [isExporting, setIsExporting] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
@@ -369,12 +370,13 @@ export function App() {
   );
 
   const applyLoadedDiagram = useCallback(
-    (next: ConceptualDiagram, feedbackMessage: string) => {
+    (next: ConceptualDiagram, feedbackMessage: string, notice: string | null = null) => {
       const expectedRequestId = loadRequestIdRef.current;
       loadDiagram(next);
       resetConnectState();
       setOpenMenu(null);
       setFileError(null);
+      setImportNotice(notice);
       showToast(feedbackMessage, true);
       if (fitRafRef.current !== null) {
         window.cancelAnimationFrame(fitRafRef.current);
@@ -483,6 +485,7 @@ export function App() {
       const requestId = ++loadRequestIdRef.current;
       const precheckError = validateIncomingFiles(files);
       if (precheckError) {
+        setImportNotice(null);
         setFileError(precheckError);
         return;
       }
@@ -492,14 +495,21 @@ export function App() {
         return;
       }
       if (!result.ok) {
+        setImportNotice(null);
         setFileError(result.error);
         return;
       }
 
-      applyLoadedDiagram(
-        result.diagram,
-        `Diagrama "${result.diagram.name}" aberto. Pressione Ctrl+Z para desfazer.`,
-      );
+      const toastMsg =
+        result.sourceFormat === 'brm3'
+          ? `Diagrama brModelo "${result.diagram.name}" importado. Pressione Ctrl+Z para desfazer.`
+          : `Diagrama "${result.diagram.name}" aberto. Pressione Ctrl+Z para desfazer.`;
+      const notice =
+        result.warnings.length > 0
+          ? `Importação .brM3 concluída com avisos: ${result.warnings.join(' ')}`
+          : null;
+
+      applyLoadedDiagram(result.diagram, toastMsg, notice);
     },
     [applyLoadedDiagram],
   );
@@ -526,6 +536,7 @@ export function App() {
     setOpenMenu(null);
     fileMenuButtonRef.current?.focus();
     setFileError(null);
+    setImportNotice(null);
     showToast('Novo diagrama criado. Pressione Ctrl+Z para voltar ao anterior.', true);
   }, [commitActiveInputIfNeeded, resetConnectState, resetToEmptyDiagram, showToast]);
 
@@ -540,12 +551,16 @@ export function App() {
   }, [applyLoadedDiagram, commitActiveInputIfNeeded]);
 
   const handleUndo = useCallback(() => {
+    loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
+    setImportNotice(null);
     undo();
   }, [commitActiveInputIfNeeded, undo]);
 
   const handleRedo = useCallback(() => {
+    loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
+    setImportNotice(null);
     redo();
   }, [commitActiveInputIfNeeded, redo]);
 
@@ -1149,7 +1164,7 @@ export function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".nexoer.json,.json,application/json"
+        accept=".nexoer.json,.json,.brM3,.brm3,.xml,application/json,application/xml,text/xml"
         hidden
         onChange={(event) => {
           void handleFileInputChange(event);
@@ -1160,7 +1175,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.0.3</span>
+          <span className={styles.badge}>v1.1.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1229,7 +1244,7 @@ export function App() {
                   className={styles.menuItem}
                   onClick={handleTriggerOpenFile}
                 >
-                  <span>Abrir arquivo...</span>
+                  <span>Abrir (.nexoer.json / .brM3)...</span>
                   <span className={styles.menuShortcut}>Ctrl+O</span>
                 </button>
                 <div className={styles.menuDivider} role="separator" />
@@ -1441,6 +1456,7 @@ export function App() {
                 loadRequestIdRef.current += 1;
                 acceptExternalConflict();
                 resetConnectState();
+                setImportNotice(null);
                 showToast('Versão da outra aba carregada. Pressione Ctrl+Z para desfazer.', true);
               }}
             >
@@ -1464,19 +1480,40 @@ export function App() {
         </div>
       )}
 
-      {(storageWarning || fileError) && (
-        <div
-          className={`${styles.banner} ${fileError ? styles.bannerError : styles.bannerWarning}`}
-          role="alert"
-        >
-          <span>{fileError ?? storageWarning}</span>
+      {storageWarning && (
+        <div className={`${styles.banner} ${styles.bannerWarning}`} role="alert">
+          <span>{storageWarning}</span>
           <div className={styles.bannerActions}>
             <button
               type="button"
               className={styles.bannerButton}
+              aria-label="Fechar aviso de armazenamento"
+              onClick={() => {
+                dismissStorageWarning();
+                fileMenuButtonRef.current?.focus();
+              }}
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(fileError || importNotice) && (
+        <div
+          className={`${styles.banner} ${fileError ? styles.bannerError : styles.bannerWarning}`}
+          role={fileError ? 'alert' : 'note'}
+        >
+          <span>{fileError ?? importNotice}</span>
+          <div className={styles.bannerActions}>
+            <button
+              type="button"
+              className={styles.bannerButton}
+              aria-label="Fechar aviso"
               onClick={() => {
                 if (fileError) setFileError(null);
-                else dismissStorageWarning();
+                else setImportNotice(null);
+                fileMenuButtonRef.current?.focus();
               }}
             >
               Fechar
@@ -1595,6 +1632,8 @@ export function App() {
                 className={styles.toastAction}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
+                  loadRequestIdRef.current += 1;
+                  setImportNotice(null);
                   undo();
                   setToast(null);
                 }}
@@ -1616,7 +1655,7 @@ export function App() {
 
       {isDraggingFile && (
         <div className={styles.dropOverlay} aria-hidden="true">
-          <div className={styles.dropCard}>Solte o arquivo .nexoer.json para abrir</div>
+          <div className={styles.dropCard}>Solte o arquivo .nexoer.json ou .brM3 para abrir</div>
         </div>
       )}
 

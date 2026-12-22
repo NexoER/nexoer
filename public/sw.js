@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'nexoer-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v1.0.3`;
+const CACHE_NAME = `${CACHE_PREFIX}v1.1.0`;
 
 const CORE_ASSETS = [
   './',

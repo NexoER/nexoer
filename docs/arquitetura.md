@@ -24,6 +24,10 @@ src/
 │   │   └── validator.ts          # Validador didático EER em tempo real
 │   └── io/
 │       ├── serializer.ts         # Validação e migração estrita de .nexoer.json
+│       ├── javaObjectStream.ts   # Leitor binário Java Object Serialization puro (somente-dados)
+│       ├── brm3BinaryImporter.ts # Conversor de .brM3 binário (brModelo 3.x) -> árvore XML interna
+│       ├── xmlParser.ts          # Parser XML puro e endurecido (sem DOM, proteção contra XXE)
+│       ├── brm3Importer.ts       # Conversor de modelos conceituais .brM3 / .xml (brModelo 3.x) -> v1
 │       ├── svgExporter.ts        # Gerador puro de SVG autocontido (Claro, Escuro, P&B ABNT)
 │       ├── dataDictionary.ts     # Gerador de Dicionário de Dados em Markdown (.md)
 │       └── filename.ts           # Sanitizador multiplataforma de nomes de arquivo
