@@ -23,6 +23,7 @@ import {
   type Position,
   type RelationshipConnection,
 } from '../model/diagram.ts';
+import { autoArrangeAttributes } from '../commands/layoutCommands.ts';
 import { deserializeDiagram, serializeDiagram } from './serializer.ts';
 import {
   findDirectChild,
@@ -70,6 +71,7 @@ const UNSUPPORTED_TAG_LABELS = new Map<string, string>([
 
 const MAX_UNSUPPORTED_TAG_WARNINGS = 6;
 const MAX_DISPLAY_TOKEN_LENGTH = 60;
+const BRM3_LAYOUT_SCALE = 1.25;
 const MULTILINE_CONTROL_RE =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200D\uFEFF\uFFFE\uFFFF]/g;
 
@@ -214,8 +216,8 @@ function extractCenterPosition(el: XmlElement): { position: Position; width: num
   const height = Math.max(0, parseIntAttr(bounds, 'Height', 50));
   return {
     position: clampPosition({
-      x: Math.round(left + width / 2),
-      y: Math.round(top + height / 2),
+      x: Math.round((left + width / 2) * BRM3_LAYOUT_SCALE),
+      y: Math.round((top + height / 2) * BRM3_LAYOUT_SCALE),
     }),
     width,
   };
@@ -863,7 +865,7 @@ export function importBrm3XmlRoot(
   }));
 
   const now = options.nowIso ?? new Date().toISOString();
-  const diagram: ConceptualDiagram = {
+  let diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: createId('diag'),
     name: sanitizeDiagramNameFromFilename(options.fallbackName),
@@ -882,6 +884,23 @@ export function importBrm3XmlRoot(
       ok: false,
       error: `O diagrama .brM3 excede o limite máximo suportado (${MAX_TOTAL_ELEMENTS} elementos).`,
     };
+  }
+
+  // Organiza os pirulitos de atributos na escadinha L limpa do NexoER
+  // (no brModelo o Bounds do atributo engloba o texto inteiro, causando sobreposição)
+  if (diagram.attributes.length > 0) {
+    const encapsulatedRelIds = new Set<string>(
+      diagram.entities
+        .map((e) => (e.kind === 'associative' ? e.associatedRelationshipId : undefined))
+        .filter((id): id is string => Boolean(id)),
+    );
+    for (const entity of diagram.entities) {
+      diagram = autoArrangeAttributes(diagram, 'entity', entity.id, now);
+    }
+    for (const rel of diagram.relationships) {
+      if (encapsulatedRelIds.has(rel.id)) continue;
+      diagram = autoArrangeAttributes(diagram, 'relationship', rel.id, now);
+    }
   }
 
   // Garante paridade estrita com as invariantes do schema .nexoer.json v1

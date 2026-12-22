@@ -86,7 +86,7 @@ describe('brm3Importer', () => {
 
     const cliente = result.diagram.entities.find((e) => e.name === 'Cliente')!;
     expect(cliente.kind).toBe('strong');
-    expect(cliente.position).toEqual({ x: 160, y: 150 });
+    expect(cliente.position).toEqual({ x: 200, y: 188 });
     expect(cliente.notes).toContain('Pessoa compradora');
     expect(cliente.notes).toContain('Cadastro ativo');
 
