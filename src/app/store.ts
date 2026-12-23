@@ -10,6 +10,7 @@ import {
   redoHistory,
   undoHistory,
   type ConceptualDiagram,
+  type DiagramNotation,
   type HistoryState,
   type SceneBounds,
 } from '../core/index.ts';
@@ -18,8 +19,10 @@ import {
   AUTOSAVE_STORAGE_KEY,
   loadAutosavedDiagram,
   parseExternalAutosaveEvent,
+  readStoredNotation,
   readStoredTheme,
   writeAutosavedDiagram,
+  writeStoredNotation,
   writeStoredTheme,
   type ExternalAutosaveConflict,
 } from './storage.ts';
@@ -197,6 +200,9 @@ export interface AppSessionState {
   readonly resetToEmptyDiagram: () => void;
   readonly theme: ThemeMode;
   readonly toggleTheme: () => void;
+  readonly notation: DiagramNotation;
+  readonly setNotation: (next: DiagramNotation) => void;
+  readonly toggleNotation: () => void;
   readonly autosaveStatus: AutosaveStatus;
   readonly lastSavedAt: string | null;
   readonly storageWarning: string | null;
@@ -217,6 +223,11 @@ function resolveInitialTheme(): ThemeMode {
   }
 }
 
+function resolveInitialNotation(): DiagramNotation {
+  if (typeof window === 'undefined') return 'heuser';
+  return readStoredNotation() ?? 'heuser';
+}
+
 interface InitialSessionBootstrap {
   readonly diagram: ConceptualDiagram;
   readonly autosaveStatus: AutosaveStatus;
@@ -224,7 +235,7 @@ interface InitialSessionBootstrap {
   readonly storageWarning: string | null;
 }
 
-function bootstrapInitialSession(): InitialSessionBootstrap {
+function bootstrapInitialSession(initialNotation: DiagramNotation): InitialSessionBootstrap {
   const loaded = loadAutosavedDiagram();
   if (loaded.status === 'restored') {
     return {
@@ -236,7 +247,7 @@ function bootstrapInitialSession(): InitialSessionBootstrap {
   }
   if (loaded.status === 'corrupt') {
     return {
-      diagram: createStarterDiagram(),
+      diagram: createStarterDiagram(initialNotation),
       autosaveStatus: 'idle',
       lastSavedAt: null,
       storageWarning: loaded.warning,
@@ -244,7 +255,7 @@ function bootstrapInitialSession(): InitialSessionBootstrap {
   }
   if (loaded.status === 'unavailable') {
     return {
-      diagram: createStarterDiagram(),
+      diagram: createStarterDiagram(initialNotation),
       autosaveStatus: 'unavailable',
       lastSavedAt: null,
       storageWarning:
@@ -252,7 +263,7 @@ function bootstrapInitialSession(): InitialSessionBootstrap {
     };
   }
   return {
-    diagram: createStarterDiagram(),
+    diagram: createStarterDiagram(initialNotation),
     autosaveStatus: 'idle',
     lastSavedAt: null,
     storageWarning: null,
@@ -263,7 +274,13 @@ function bootstrapInitialSession(): InitialSessionBootstrap {
  * Estado principal da camada de aplicação com histórico undo/redo, auto-save resiliente, seleção segura e viewport.
  */
 export function useAppSession(): AppSessionState {
-  const [bootstrap] = useState<InitialSessionBootstrap>(bootstrapInitialSession);
+  const [notation, setNotationState] = useState<DiagramNotation>(resolveInitialNotation);
+  const notationRef = useRef<DiagramNotation>(notation);
+  notationRef.current = notation;
+
+  const [bootstrap] = useState<InitialSessionBootstrap>(() =>
+    bootstrapInitialSession(notationRef.current),
+  );
   const [history, setHistory] = useState<HistoryState<ConceptualDiagram>>(() =>
     createHistory(bootstrap.diagram),
   );
@@ -534,6 +551,20 @@ export function useAppSession(): AppSessionState {
     setTheme(next);
   }, []);
 
+  const setNotation = useCallback((next: DiagramNotation) => {
+    if (next === notationRef.current) return;
+    notationRef.current = next;
+    writeStoredNotation(next);
+    setNotationState(next);
+  }, []);
+
+  const toggleNotation = useCallback(() => {
+    const next: DiagramNotation = notationRef.current === 'heuser' ? 'chen' : 'heuser';
+    notationRef.current = next;
+    writeStoredNotation(next);
+    setNotationState(next);
+  }, []);
+
   const dismissStorageWarning = useCallback(() => {
     setStorageWarning(null);
   }, []);
@@ -587,6 +618,9 @@ export function useAppSession(): AppSessionState {
     resetToEmptyDiagram,
     theme,
     toggleTheme,
+    notation,
+    setNotation,
+    toggleNotation,
     autosaveStatus,
     lastSavedAt,
     storageWarning,

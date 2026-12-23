@@ -441,4 +441,70 @@ describe('layoutCommands', () => {
     // Chamar novamente quando já organizado retorna exatamente a mesma referência (sem poluir Undo)
     expect(autoArrangeAllAttributes(arranged, T1)).toBe(arranged);
   });
+
+  it('posiciona atributo na lateral livre quando topo e base estão ocupados (caso Opera entre Maquina e Operador)', () => {
+    let diagram = createEmptyDiagram('VerticalRel', { id: 'diag_vert', now: T0 });
+    diagram = addEntity(diagram, { id: 'e_top', name: 'Maquina', position: { x: 400, y: 120 } }, T1);
+    diagram = addEntity(diagram, { id: 'e_bot', name: 'Operador', position: { x: 400, y: 360 } }, T1);
+    diagram = addRelationship(diagram, { id: 'r_mid', name: 'Opera', position: { x: 400, y: 240 } }, T1);
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c_top', relationshipId: 'r_mid', entityId: 'e_top', cardinality: { min: '0', max: 'n' } },
+      T1,
+    );
+    diagram = connectEntityToRelationship(
+      diagram,
+      { id: 'c_bot', relationshipId: 'r_mid', entityId: 'e_bot', cardinality: { min: '0', max: 'n' } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      {
+        id: 'a_hrs',
+        ownerId: 'r_mid',
+        ownerKind: 'relationship',
+        name: 'horas_acumuladas',
+        position: { x: 400, y: 240 },
+      },
+      T1,
+    );
+
+    const arranged = autoArrangeAttributes(diagram, 'relationship', 'r_mid', T1, 'heuser');
+    const hrs = arranged.attributes.find((a) => a.id === 'a_hrs')!;
+    // Fica claramente à direita do losango e alinhado ao centro vertical de Opera
+    expect(hrs.position.x).toBeGreaterThan(464);
+    expect(hrs.position.y).toBe(240);
+  });
+
+  it('organiza atributos em Peter Chen com espaçamento adequado para elipses e compostos', () => {
+    let diagram = createEmptyDiagram('ChenLayout', { id: 'diag_chen_layout', now: T0 });
+    diagram = addEntity(diagram, { id: 'e1', name: 'Cliente', position: { x: 200, y: 260 } }, T1);
+    diagram = addAttribute(
+      diagram,
+      { id: 'a1', ownerId: 'e1', ownerKind: 'entity', name: 'id_cliente', isIdentifier: true, position: { x: 200, y: 260 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a2', ownerId: 'e1', ownerKind: 'entity', name: 'nome_completo', position: { x: 200, y: 260 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a3', ownerId: 'e1', ownerKind: 'entity', name: 'endereco', position: { x: 200, y: 260 } },
+      T1,
+    );
+    diagram = addAttribute(
+      diagram,
+      { id: 'a3_rua', ownerId: 'a3', ownerKind: 'attribute', name: 'logradouro', position: { x: 200, y: 260 } },
+      T1,
+    );
+
+    const arranged = autoArrangeAllAttributes(diagram, T1, 'chen');
+    const nextPos = getNextAttributePosition(arranged, 'entity', 'e1', 'chen');
+    expect(nextPos).not.toBeNull();
+    // Espaçamento vertical de elipses em Chen é >= 54px
+    const minY = Math.min(...arranged.attributes.filter((a) => a.ownerId === 'e1').map((a) => a.position.y));
+    expect(minY - nextPos!.y).toBeGreaterThanOrEqual(54);
+  });
 });

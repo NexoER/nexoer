@@ -297,4 +297,64 @@ describe('buildDiagramScene', () => {
     expect(scene.standaloneEntities[0]!.displayName.endsWith('…')).toBe(true);
     expect(scene.standaloneEntities[0]!.entity.name).toBe(longName);
   });
+
+  it('gera cena Peter Chen com elipses, sublinhado tracejado de chave parcial, círculo d/s e seleção por área na borda da elipse', () => {
+    let diagram = createEmptyDiagram('ChenScene');
+    diagram = addEntity(diagram, { id: 'e1', name: 'Apartamento', kind: 'weak', position: { x: 200, y: 240 } });
+    diagram = addEntity(diagram, { id: 'e2', name: 'Subtipo', position: { x: 200, y: 460 } });
+    diagram = addSpecialization(diagram, {
+      id: 's1',
+      parentEntityId: 'e1',
+      childEntityIds: ['e2'],
+      total: true,
+      disjoint: false,
+      position: { x: 200, y: 350 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_pk',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'numero_apto',
+      isPartialKey: true,
+      position: { x: 200, y: 120 },
+    });
+    diagram = addAttribute(diagram, {
+      id: 'a_tel',
+      ownerId: 'e1',
+      ownerKind: 'entity',
+      name: 'telefone',
+      isMultivalued: true,
+      isOptional: true,
+      position: { x: 380, y: 120 },
+    });
+
+    const scene = buildDiagramScene(diagram, undefined, undefined, 'chen');
+    expect(scene.notation).toBe('chen');
+
+    const pkItem = scene.attributes.find((a) => a.attribute.id === 'a_pk')!;
+    const telItem = scene.attributes.find((a) => a.attribute.id === 'a_tel')!;
+    expect(pkItem.ellipseRx).toBeGreaterThanOrEqual(44);
+    expect(pkItem.ellipseRy).toBe(20);
+    expect(pkItem.partialKeyUnderline).toBeDefined();
+    expect(pkItem.partialKeyUnderline!.x2).toBeGreaterThan(pkItem.partialKeyUnderline!.x1);
+    expect(pkItem.stemPoints.split(' ')).toHaveLength(2);
+
+    // Atributo opcional multivalorado preserva sufixo (0,n) em Chen
+    expect(telItem.suffix).toBe(' (0,n)');
+
+    // Especialização em Chen usa símbolo 's' (sobreposta) e círculo
+    const specItem = scene.specializations[0]!;
+    expect(specItem.chenSymbol).toBe('s');
+    expect(specItem.circleRadius).toBe(20);
+
+    // findNodesInBox detecta a borda direita da elipse (além do raio de 6px de Heuser)
+    const edgeX = pkItem.pos.x + pkItem.ellipseRx - 4;
+    const hits = findNodesInBox(scene, {
+      minX: edgeX - 2,
+      minY: pkItem.pos.y - 2,
+      maxX: edgeX + 2,
+      maxY: pkItem.pos.y + 2,
+    });
+    expect(hits.some((h) => h.kind === 'attribute' && h.id === 'a_pk')).toBe(true);
+  });
 });

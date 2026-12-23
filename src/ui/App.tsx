@@ -139,6 +139,8 @@ export function App() {
     resetToEmptyDiagram,
     theme,
     toggleTheme,
+    notation,
+    setNotation,
     autosaveStatus,
     storageWarning,
     dismissStorageWarning,
@@ -156,7 +158,10 @@ export function App() {
   const [isExamplesOpen, setIsExamplesOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth < 900,
+    () => typeof window !== 'undefined' && window.innerWidth <= 920,
+  );
+  const [notationArrangeBanner, setNotationArrangeBanner] = useState<'heuser' | 'chen' | null>(
+    null,
   );
   const [isExporting, setIsExporting] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -196,6 +201,18 @@ export function App() {
     diagram.specializations.length === 0 &&
     getCanvasNotes(diagram).length === 0;
   const validConnectSource = selectionExists(diagram, connectSource) ? connectSource : null;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(max-width: 920px)');
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setIsInspectorCollapsed(true);
+      }
+    };
+    media.addEventListener('change', handleViewportChange);
+    return () => media.removeEventListener('change', handleViewportChange);
+  }, []);
 
   useEffect(() => {
     if (connectSource !== null && validConnectSource === null) {
@@ -281,16 +298,16 @@ export function App() {
   }, []);
 
   const fitDiagramToScreen = useCallback(
-    (targetDiagram?: ConceptualDiagram) => {
+    (targetDiagram?: ConceptualDiagram, targetNotation = notation) => {
       const container = canvasWrapperRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const currentDiagram = targetDiagram ?? getLatestDiagram();
-      const { bounds } = buildDiagramScene(currentDiagram);
+      const { bounds } = buildDiagramScene(currentDiagram, undefined, undefined, targetNotation);
       setViewport(computeFitToScreenViewport(bounds, rect.width, rect.height));
     },
-    [getLatestDiagram, setViewport],
+    [getLatestDiagram, notation, setViewport],
   );
 
   // Enquadra o diagrama inicial na primeira pintura (evita diagrama fora da tela no mobile)
@@ -315,7 +332,7 @@ export function App() {
 
   const handleResetView = useCallback(() => {
     const rect = canvasWrapperRef.current?.getBoundingClientRect();
-    const { bounds } = buildDiagramScene(getLatestDiagram());
+    const { bounds } = buildDiagramScene(getLatestDiagram(), undefined, undefined, notation);
     if (!rect || rect.width <= 0 || rect.height <= 0 || bounds.isEmpty) {
       resetViewport();
       return;
@@ -327,7 +344,7 @@ export function App() {
       panY: Math.round(rect.height / 2 - centerWorldY),
       zoom: 1,
     });
-  }, [getLatestDiagram, resetViewport, setViewport]);
+  }, [getLatestDiagram, notation, resetViewport, setViewport]);
 
   const handleSelectAndRevealNode = useCallback(
     (target: Selection) => {
@@ -415,7 +432,7 @@ export function App() {
       exportMenuButtonRef.current?.focus();
       try {
         const latest = getLatestDiagram();
-        const filename = exportDiagramSvgFile(latest, exportTheme);
+        const filename = exportDiagramSvgFile(latest, exportTheme, notation);
         setFileError(null);
         showToast(`SVG exportado: ${filename}.`);
       } catch (error) {
@@ -426,7 +443,7 @@ export function App() {
         );
       }
     },
-    [commitActiveInputIfNeeded, getLatestDiagram, showToast],
+    [commitActiveInputIfNeeded, getLatestDiagram, notation, showToast],
   );
 
   const handleExportDataDictionary = useCallback(() => {
@@ -458,7 +475,7 @@ export function App() {
       setFileError(null);
       setIsExporting(true);
       try {
-        const filename = await exportDiagramPngFile(latest, exportTheme);
+        const filename = await exportDiagramPngFile(latest, exportTheme, 2, notation);
         showToast(`PNG exportado: ${filename}.`);
       } catch (error) {
         setFileError(
@@ -471,7 +488,7 @@ export function App() {
         setIsExporting(false);
       }
     },
-    [commitActiveInputIfNeeded, getLatestDiagram, showToast],
+    [commitActiveInputIfNeeded, getLatestDiagram, notation, showToast],
   );
 
   const handleTriggerOpenFile = useCallback(() => {
@@ -544,12 +561,13 @@ export function App() {
   const handleLoadExample = useCallback(() => {
     loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
+    setNotationArrangeBanner(null);
     applyLoadedDiagram(
-      createStarterDiagram(),
+      createStarterDiagram(notation),
       'Exemplo "Loja Online" carregado. Pressione Ctrl+Z para desfazer.',
     );
     fileMenuButtonRef.current?.focus();
-  }, [applyLoadedDiagram, commitActiveInputIfNeeded]);
+  }, [applyLoadedDiagram, commitActiveInputIfNeeded, notation]);
 
   const handleUndo = useCallback(() => {
     loadRequestIdRef.current += 1;
@@ -944,7 +962,7 @@ export function App() {
     (ownerKind: AttributeOwnerKind, ownerId: string, customName?: string) => {
       const id = createId('attr');
       dispatch((current) => {
-        const pos = getNextAttributePosition(current, ownerKind, ownerId);
+        const pos = getNextAttributePosition(current, ownerKind, ownerId, notation);
         if (!pos) return current;
         const ownerAttrs = getAttributesOf(current, ownerId, ownerKind);
         const trimmed = customName?.trim() ?? '';
@@ -964,7 +982,7 @@ export function App() {
         });
       });
     },
-    [dispatch],
+    [dispatch, notation],
   );
 
   const handleAddAttribute = () => {
@@ -1033,29 +1051,48 @@ export function App() {
   };
 
   const handleAlignSelected = (axis: AlignmentAxis) => {
-    dispatch((current) => alignNodes(current, selectedItems, axis));
+    dispatch((current) => alignNodes(current, selectedItems, axis, undefined, notation));
   };
 
   const handleDistributeSelected = (axis: DistributionAxis) => {
-    dispatch((current) => distributeNodes(current, selectedItems, axis));
+    dispatch((current) => distributeNodes(current, selectedItems, axis, undefined, notation));
   };
 
   const handleAutoArrangeAttributes = (ownerKind: 'entity' | 'relationship', ownerId: string) => {
-    dispatch((current) => autoArrangeAttributes(current, ownerKind, ownerId));
+    dispatch((current) => autoArrangeAttributes(current, ownerKind, ownerId, undefined, notation));
   };
 
-  const handleAutoArrangeAllAttributes = () => {
+  const handleAutoArrangeAllAttributes = (targetNotation = notation, fitAfter = false) => {
     commitActiveInputIfNeeded();
     let changed = false;
+    let arrangedDiagram: ConceptualDiagram | null = null;
     dispatch((current) => {
-      const next = autoArrangeAllAttributes(current);
+      const next = autoArrangeAllAttributes(current, undefined, targetNotation);
       changed = next !== current;
+      arrangedDiagram = next;
       return next;
     });
+    setNotationArrangeBanner(null);
+    if (fitAfter && arrangedDiagram) {
+      const target = arrangedDiagram;
+      window.requestAnimationFrame(() => {
+        fitDiagramToScreen(target, targetNotation);
+      });
+    }
     if (changed) {
       showToast('Todos os atributos foram organizados. Pressione Ctrl+Z para desfazer.', true);
     } else {
       showToast('Os atributos já estavam organizados.');
+    }
+  };
+
+  const handleSelectNotation = (next: 'heuser' | 'chen') => {
+    if (next === notation) return;
+    setNotation(next);
+    if (getLatestDiagram().attributes.length > 0) {
+      setNotationArrangeBanner((prev) => (prev !== null && prev !== next ? null : next));
+    } else {
+      setNotationArrangeBanner(null);
     }
   };
 
@@ -1191,7 +1228,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.1.2</span>
+          <span className={styles.badge}>v1.2.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1405,6 +1442,30 @@ export function App() {
             )}
           </div>
 
+          <div
+            className={styles.notationSwitch}
+            role="group"
+            aria-label="Notação visual do diagrama"
+            title="Alterna apenas a notação visual (preferência local, sem alterar o arquivo .nexoer.json)"
+          >
+            <button
+              type="button"
+              className={`${styles.notationOption} ${notation === 'heuser' ? styles.notationOptionActive : ''}`}
+              aria-pressed={notation === 'heuser'}
+              onClick={() => handleSelectNotation('heuser')}
+            >
+              Heuser
+            </button>
+            <button
+              type="button"
+              className={`${styles.notationOption} ${notation === 'chen' ? styles.notationOptionActive : ''}`}
+              aria-pressed={notation === 'chen'}
+              onClick={() => handleSelectNotation('chen')}
+            >
+              Chen
+            </button>
+          </div>
+
           <button
             type="button"
             className={`${styles.topbarButton} ${!isInspectorCollapsed ? styles.topbarButtonActive : ''}`}
@@ -1438,8 +1499,8 @@ export function App() {
               setOpenMenu(null);
               setIsHelpOpen(true);
             }}
-            aria-label="Ajuda — atalhos e guia rápido Heuser"
-            title="Atalhos de teclado e guia rápido Heuser (?)"
+            aria-label="Ajuda — atalhos e guia rápido de notações"
+            title="Atalhos de teclado e guia rápido Heuser / Peter Chen (?)"
           >
             <span aria-hidden="true">?</span>
             <span>Ajuda</span>
@@ -1564,9 +1625,39 @@ export function App() {
         onResetView={handleResetView}
       />
 
+      {notationArrangeBanner && diagram.attributes.length > 0 && (
+        <div className={`${styles.banner} ${styles.bannerInfo}`} role="status">
+          <span>
+            {notationArrangeBanner === 'chen'
+              ? 'Notação Peter Chen (elipses) ativa. Quer redistribuir os atributos para evitar sobreposição?'
+              : 'Notação Heuser / brModelo ativa. Quer organizar os atributos em escadinha compacta?'}
+          </span>
+          <div className={styles.bannerActions}>
+            <button
+              type="button"
+              className={`${styles.bannerButton} ${styles.bannerButtonPrimary}`}
+              onClick={() => handleAutoArrangeAllAttributes(notationArrangeBanner, true)}
+            >
+              {notationArrangeBanner === 'chen'
+                ? 'Organizar para Peter Chen'
+                : 'Organizar para Heuser'}
+            </button>
+            <button
+              type="button"
+              className={styles.bannerButton}
+              aria-label="Fechar sugestão de organização"
+              onClick={() => setNotationArrangeBanner(null)}
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className={styles.studioMain}>
         <HeuserCanvas
           diagram={diagram}
+          notation={notation}
           selectedItems={selectedItems}
           viewport={viewport}
           snapEnabled={snapEnabled}
@@ -1601,7 +1692,7 @@ export function App() {
           onAlignSelected={handleAlignSelected}
           onDistributeSelected={handleDistributeSelected}
           onAutoArrangeAttributes={handleAutoArrangeAttributes}
-          onAutoArrangeAllAttributes={handleAutoArrangeAllAttributes}
+          onAutoArrangeAllAttributes={() => handleAutoArrangeAllAttributes()}
           onAddAttribute={handleAddAttributeForOwner}
           onRemoveAttribute={handleRemoveAttribute}
           onUpdateDiagramNotes={(notes) =>
@@ -1678,10 +1769,12 @@ export function App() {
 
       <ExamplesModal
         open={isExamplesOpen}
+        notation={notation}
         onClose={handleCloseExamplesModal}
         onSelectExample={(nextDiagram, title) => {
           loadRequestIdRef.current += 1;
           commitActiveInputIfNeeded();
+          setNotationArrangeBanner(null);
           applyLoadedDiagram(
             nextDiagram,
             `Exemplo "${title}" carregado. Pressione Ctrl+Z para desfazer.`,

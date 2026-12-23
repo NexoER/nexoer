@@ -1,6 +1,11 @@
-import { deserializeDiagram, type ConceptualDiagram } from '../core/index.ts';
+import {
+  deserializeDiagram,
+  type ConceptualDiagram,
+  type DiagramNotation,
+} from '../core/index.ts';
 
 export const THEME_STORAGE_KEY = 'nexoer:theme';
+export const NOTATION_STORAGE_KEY = 'nexoer:notation';
 export const AUTOSAVE_STORAGE_KEY = 'nexoer:v1:autosave';
 export const AUTOSAVE_CORRUPT_BACKUP_KEY = 'nexoer:v1:autosave_corrupt_backup';
 
@@ -68,6 +73,31 @@ export function writeStoredTheme(theme: StoredTheme, storage?: StorageLike | nul
   if (!target) return false;
   try {
     target.setItem(THEME_STORAGE_KEY, theme);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readStoredNotation(storage?: StorageLike | null): DiagramNotation | null {
+  const target = resolveStorage(storage);
+  if (!target) return null;
+  try {
+    const value = target.getItem(NOTATION_STORAGE_KEY);
+    return value === 'heuser' || value === 'chen' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredNotation(
+  notation: DiagramNotation,
+  storage?: StorageLike | null,
+): boolean {
+  const target = resolveStorage(storage);
+  if (!target) return false;
+  try {
+    target.setItem(NOTATION_STORAGE_KEY, notation);
     return true;
   } catch {
     return false;

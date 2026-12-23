@@ -7,13 +7,14 @@ import {
   type CanvasNoteSceneItem,
   type EntitySceneItem,
 } from '../geometry/scene.ts';
-import type { ConceptualDiagram } from '../model/diagram.ts';
+import type { ConceptualDiagram, DiagramNotation } from '../model/diagram.ts';
 
 export type ExportSvgTheme = 'light' | 'dark' | 'bw';
 
 export interface ExportSvgOptions {
   readonly theme?: ExportSvgTheme;
   readonly padding?: number;
+  readonly notation?: DiagramNotation;
 }
 
 export interface RenderedSvgResult {
@@ -189,12 +190,13 @@ export function renderDiagramToSvgString(
   options: ExportSvgOptions = {},
 ): RenderedSvgResult {
   const theme: ExportSvgTheme = options.theme ?? 'light';
+  const notation: DiagramNotation = options.notation ?? 'heuser';
   const padding =
     typeof options.padding === 'number' && Number.isFinite(options.padding) && options.padding >= 0
       ? options.padding
       : 32;
   const palette = PALETTES[theme];
-  const scene = buildDiagramScene(diagram);
+  const scene = buildDiagramScene(diagram, undefined, undefined, notation);
 
   const minX = Math.floor(scene.bounds.minX - padding);
   const minY = Math.floor(scene.bounds.minY - padding);
@@ -236,10 +238,17 @@ export function renderDiagramToSvgString(
       );
     }
 
-    specParts.push(
-      `<polygon points="${spec.trianglePoints}" fill="${palette.specializationSoft}" stroke="${palette.specializationStroke}" stroke-width="2.5" />`,
-      `<text x="${fmt(spec.labelPos.x)}" y="${fmt(spec.labelPos.y)}" fill="${palette.textPrimary}" font-family="${FONT_MONO}" font-size="12" font-weight="600">${escapeXml(spec.constraintLabel)}</text>`,
-    );
+    if (notation === 'chen') {
+      specParts.push(
+        `<circle cx="${fmt(spec.pos.x)}" cy="${fmt(spec.pos.y)}" r="${fmt(spec.circleRadius)}" fill="${palette.specializationSoft}" stroke="${palette.specializationStroke}" stroke-width="2.5" />`,
+        `<text x="${fmt(spec.pos.x)}" y="${fmt(spec.pos.y + 5)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${FONT_MONO}" font-size="14" font-weight="700">${escapeXml(spec.chenSymbol)}</text>`,
+      );
+    } else {
+      specParts.push(
+        `<polygon points="${spec.trianglePoints}" fill="${palette.specializationSoft}" stroke="${palette.specializationStroke}" stroke-width="2.5" />`,
+        `<text x="${fmt(spec.labelPos.x)}" y="${fmt(spec.labelPos.y)}" fill="${palette.textPrimary}" font-family="${FONT_MONO}" font-size="12" font-weight="600">${escapeXml(spec.constraintLabel)}</text>`,
+      );
+    }
 
     chunks.push(`<g>${specParts.join('')}</g>`);
   }
@@ -262,36 +271,97 @@ export function renderDiagramToSvgString(
     }
   }
 
-  // 4. Atributos em pirulito / escadinha ortogonal
-  for (const attrItem of scene.attributes) {
-    const { attribute: attr, pos, stemPoints, labelOnLeft, textX, textY, suffix } = attrItem;
-    const strokeColor = attr.isIdentifier ? palette.entityStroke : palette.textSecondary;
-    const circleFill = attr.isIdentifier ? palette.entityStroke : palette.surface;
-    const dashAttr = attr.isDerived ? ' stroke-dasharray="4 3"' : '';
-    const underlineAttr = attr.isPartialKey ? ' text-decoration="underline"' : '';
-    const fontFamily = attr.isIdentifier ? FONT_MONO : FONT_SANS;
-    const fontWeight = attr.isIdentifier ? '600' : '400';
-
-    const attrParts: string[] = [
-      `<polyline points="${stemPoints}" fill="none" stroke="${palette.textSecondary}" stroke-width="1.75" stroke-linejoin="round"${dashAttr} />`,
-      `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${ATTRIBUTE_RADIUS}" fill="${circleFill}" stroke="${strokeColor}" stroke-width="2" />`,
-    ];
-
-    if (attr.isPartialKey && !attr.isIdentifier) {
-      attrParts.push(
-        `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${fmt(ATTRIBUTE_RADIUS * 0.45)}" fill="${palette.entityStroke}" />`,
+  // 4. Atributos (elipses clássicas em Peter Chen ou pirulitos em escadinha L em Heuser)
+  if (notation === 'chen') {
+    // Camada 4a: hastes abaixo das elipses opacas (evita linhas de compostos cruzando sobre a elipse pai)
+    for (const attrItem of scene.attributes) {
+      chunks.push(
+        `<polyline points="${attrItem.stemPoints}" fill="none" stroke="${palette.textSecondary}" stroke-width="1.75" stroke-linejoin="round" />`,
       );
     }
+    // Camada 4b: elipses opacas e rótulos
+    for (const attrItem of scene.attributes) {
+      const {
+        attribute: attr,
+        displayName,
+        pos,
+        textX,
+        textY,
+        suffix,
+        ellipseRx,
+        ellipseRy,
+        partialKeyUnderline,
+      } = attrItem;
+      const strokeColor =
+        attr.isIdentifier || attr.isPartialKey ? palette.entityStroke : palette.textSecondary;
+      const dashAttr = attr.isDerived ? ' stroke-dasharray="5 3"' : '';
+      const fontFamily = attr.isIdentifier ? FONT_MONO : FONT_SANS;
+      const fontWeight = attr.isIdentifier ? '600' : '400';
 
-    const suffixTspan = suffix
-      ? `<tspan fill="${palette.textSecondary}" font-family="${FONT_MONO}" font-size="11">${escapeXml(suffix)}</tspan>`
-      : '';
+      const attrParts: string[] = [
+        `<ellipse cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" rx="${fmt(ellipseRx)}" ry="${fmt(ellipseRy)}" fill="${palette.surface}" stroke="${strokeColor}" stroke-width="2"${dashAttr} />`,
+      ];
 
-    attrParts.push(
-      `<text x="${fmt(textX)}" y="${fmt(textY)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
-    );
+      if (attr.isMultivalued) {
+        attrParts.push(
+          `<ellipse cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" rx="${fmt(Math.max(8, ellipseRx - 4))}" ry="${fmt(Math.max(6, ellipseRy - 4))}" fill="none" stroke="${strokeColor}" stroke-width="1.5"${dashAttr} />`,
+        );
+      }
 
-    chunks.push(`<g>${attrParts.join('')}</g>`);
+      const nameContent = attr.isIdentifier
+        ? `<tspan text-decoration="underline">${escapeXml(displayName)}</tspan>`
+        : escapeXml(displayName);
+      const suffixTspan = suffix
+        ? `<tspan fill="${palette.textSecondary}" font-family="${FONT_MONO}" font-size="10.5" text-decoration="none">${escapeXml(suffix)}</tspan>`
+        : '';
+
+      attrParts.push(
+        `<text x="${fmt(textX)}" y="${fmt(textY)}" text-anchor="middle" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="12" font-weight="${fontWeight}">${nameContent}${suffixTspan}</text>`,
+      );
+
+      if (partialKeyUnderline) {
+        attrParts.push(
+          `<line x1="${fmt(partialKeyUnderline.x1)}" y1="${fmt(partialKeyUnderline.y)}" x2="${fmt(partialKeyUnderline.x2)}" y2="${fmt(partialKeyUnderline.y)}" stroke="${palette.entityStroke}" stroke-width="1.4" stroke-dasharray="4 3" />`,
+        );
+      }
+
+      if (displayName !== attr.name) {
+        attrParts.push(`<title>${escapeXml(attr.name)}</title>`);
+      }
+
+      chunks.push(`<g>${attrParts.join('')}</g>`);
+    }
+  } else {
+    for (const attrItem of scene.attributes) {
+      const { attribute: attr, pos, stemPoints, labelOnLeft, textX, textY, suffix } = attrItem;
+      const strokeColor = attr.isIdentifier ? palette.entityStroke : palette.textSecondary;
+      const circleFill = attr.isIdentifier ? palette.entityStroke : palette.surface;
+      const dashAttr = attr.isDerived ? ' stroke-dasharray="4 3"' : '';
+      const underlineAttr = attr.isPartialKey ? ' text-decoration="underline"' : '';
+      const fontFamily = attr.isIdentifier ? FONT_MONO : FONT_SANS;
+      const fontWeight = attr.isIdentifier ? '600' : '400';
+
+      const attrParts: string[] = [
+        `<polyline points="${stemPoints}" fill="none" stroke="${palette.textSecondary}" stroke-width="1.75" stroke-linejoin="round"${dashAttr} />`,
+        `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${ATTRIBUTE_RADIUS}" fill="${circleFill}" stroke="${strokeColor}" stroke-width="2" />`,
+      ];
+
+      if (attr.isPartialKey && !attr.isIdentifier) {
+        attrParts.push(
+          `<circle cx="${fmt(pos.x)}" cy="${fmt(pos.y)}" r="${fmt(ATTRIBUTE_RADIUS * 0.45)}" fill="${palette.entityStroke}" />`,
+        );
+      }
+
+      const suffixTspan = suffix
+        ? `<tspan fill="${palette.textSecondary}" font-family="${FONT_MONO}" font-size="11">${escapeXml(suffix)}</tspan>`
+        : '';
+
+      attrParts.push(
+        `<text x="${fmt(textX)}" y="${fmt(textY)}" text-anchor="${labelOnLeft ? 'end' : 'start'}" fill="${palette.textPrimary}" font-family="${fontFamily}" font-size="13" font-weight="${fontWeight}"${underlineAttr}>${escapeXml(attr.name)}${suffixTspan}</text>`,
+      );
+
+      chunks.push(`<g>${attrParts.join('')}</g>`);
+    }
   }
 
   // 5. Relacionamentos (Losangos)

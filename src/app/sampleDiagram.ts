@@ -2,15 +2,17 @@ import {
   addAttribute,
   addEntity,
   addRelationship,
+  autoArrangeAllAttributes,
   connectEntityToRelationship,
   createEmptyDiagram,
   type ConceptualDiagram,
+  type DiagramNotation,
 } from '../core/index.ts';
 
 /**
  * Monta o diagrama inicial de boas-vindas (Loja Online) pronto para edição no canvas.
  */
-export function createStarterDiagram(): ConceptualDiagram {
+export function createStarterDiagram(notation: DiagramNotation = 'heuser'): ConceptualDiagram {
   const now = '2026-12-11T16:00:00.000Z';
   let diagram = createEmptyDiagram('Exemplo — Loja Online', {
     id: 'diag_starter_loja',
@@ -100,6 +102,10 @@ export function createStarterDiagram(): ConceptualDiagram {
     },
     now,
   );
+
+  if (notation === 'chen') {
+    return autoArrangeAllAttributes(diagram, now, 'chen');
+  }
 
   return diagram;
 }

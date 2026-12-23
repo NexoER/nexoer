@@ -4,11 +4,12 @@ import {
   addEntity,
   addRelationship,
   addSpecialization,
-  autoArrangeAttributes,
+  autoArrangeAllAttributes,
   connectEntityToRelationship,
   createEmptyDiagram,
   updateDiagramNotes,
   type ConceptualDiagram,
+  type DiagramNotation,
 } from '../core/index.ts';
 
 export type ExampleSector = 'Comércio' | 'Indústria' | 'Saúde' | 'Serviços' | 'Agronegócio';
@@ -21,23 +22,19 @@ export interface DidacticExample {
   readonly level: ExampleLevel;
   readonly concepts: readonly string[];
   readonly summary: string;
-  readonly create: () => ConceptualDiagram;
+  readonly create: (notation?: DiagramNotation) => ConceptualDiagram;
 }
 
 const FIXED_NOW = '2026-12-14T09:00:00.000Z';
 
-function arrangeAll(diagram: ConceptualDiagram): ConceptualDiagram {
-  let next = diagram;
-  for (const entity of diagram.entities) {
-    next = autoArrangeAttributes(next, 'entity', entity.id, FIXED_NOW);
-  }
-  for (const rel of diagram.relationships) {
-    next = autoArrangeAttributes(next, 'relationship', rel.id, FIXED_NOW);
-  }
-  return next;
+function arrangeAll(
+  diagram: ConceptualDiagram,
+  notation: DiagramNotation = 'heuser',
+): ConceptualDiagram {
+  return autoArrangeAllAttributes(diagram, FIXED_NOW, notation);
 }
 
-function createComercioVarejista(): ConceptualDiagram {
+function createComercioVarejista(notation: DiagramNotation = 'heuser'): ConceptualDiagram {
   let d = createEmptyDiagram('Comércio Varejista & Pedidos', {
     id: 'ex_comercio_varejista',
     now: FIXED_NOW,
@@ -141,10 +138,10 @@ function createComercioVarejista(): ConceptualDiagram {
     FIXED_NOW,
   );
 
-  return arrangeAll(d);
+  return arrangeAll(d, notation);
 }
 
-function createIndustriaPcp(): ConceptualDiagram {
+function createIndustriaPcp(notation: DiagramNotation = 'heuser'): ConceptualDiagram {
   let d = createEmptyDiagram('Indústria Metalúrgica — PCP & BOM', {
     id: 'ex_industria_pcp',
     now: FIXED_NOW,
@@ -255,10 +252,10 @@ function createIndustriaPcp(): ConceptualDiagram {
     FIXED_NOW,
   );
 
-  return arrangeAll(d);
+  return arrangeAll(d, notation);
 }
 
-function createClinicaUbs(): ConceptualDiagram {
+function createClinicaUbs(notation: DiagramNotation = 'heuser'): ConceptualDiagram {
   let d = createEmptyDiagram('Clínica Médica / UBS — Entidade Associativa', {
     id: 'ex_clinica_ubs',
     now: FIXED_NOW,
@@ -353,10 +350,10 @@ function createClinicaUbs(): ConceptualDiagram {
     FIXED_NOW,
   );
 
-  return arrangeAll(d);
+  return arrangeAll(d, notation);
 }
 
-function createCondominioResidencial(): ConceptualDiagram {
+function createCondominioResidencial(notation: DiagramNotation = 'heuser'): ConceptualDiagram {
   let d = createEmptyDiagram('Condomínio Residencial — Entidade Fraca', {
     id: 'ex_condominio_fraca',
     now: FIXED_NOW,
@@ -437,10 +434,10 @@ function createCondominioResidencial(): ConceptualDiagram {
     FIXED_NOW,
   );
 
-  return arrangeAll(d);
+  return arrangeAll(d, notation);
 }
 
-function createCooperativaAgro(): ConceptualDiagram {
+function createCooperativaAgro(notation: DiagramNotation = 'heuser'): ConceptualDiagram {
   let d = createEmptyDiagram('Cooperativa Agroindustrial — EER Completo', {
     id: 'ex_cooperativa_agro',
     now: FIXED_NOW,
@@ -557,7 +554,7 @@ function createCooperativaAgro(): ConceptualDiagram {
     FIXED_NOW,
   );
 
-  return arrangeAll(d);
+  return arrangeAll(d, notation);
 }
 
 export const BRAZILIAN_EXAMPLES: readonly DidacticExample[] = [

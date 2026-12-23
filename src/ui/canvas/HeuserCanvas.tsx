@@ -29,6 +29,7 @@ import {
   type ConceptualAttribute,
   type CanvasNoteSceneItem,
   type ConceptualDiagram,
+  type DiagramNotation,
   type EntityKind,
   type EntitySceneItem,
   type Position,
@@ -43,6 +44,7 @@ import styles from './HeuserCanvas.module.css';
 
 export interface HeuserCanvasProps {
   readonly diagram: ConceptualDiagram;
+  readonly notation?: DiagramNotation;
   readonly selectedItems: readonly Selection[];
   readonly viewport: Viewport;
   readonly snapEnabled: boolean;
@@ -259,6 +261,7 @@ function isSpacePanBlockedTarget(target: EventTarget | null): boolean {
 
 export function HeuserCanvas({
   diagram,
+  notation = 'heuser',
   selectedItems,
   viewport,
   snapEnabled,
@@ -459,8 +462,8 @@ export function HeuserCanvas({
     const resolveNoteWidth = (noteId: string, fallbackWidth: number): number =>
       resizeNote && resizeNote.noteId === noteId ? resizeNote.currentWidth : fallbackWidth;
 
-    return buildDiagramScene(diagram, resolvePos, resolveNoteWidth);
-  }, [diagram, dragCascade, dragNode, resizeNote]);
+    return buildDiagramScene(diagram, resolvePos, resolveNoteWidth, notation);
+  }, [diagram, dragCascade, dragNode, notation, resizeNote]);
 
   const selectedKeySet = useMemo(() => {
     const set = new Set<string>();
@@ -562,6 +565,19 @@ export function HeuserCanvas({
     if (inlineEdit.kind === 'attribute') {
       const item = scene.attributes.find((i) => i.attribute.id === inlineEdit.id);
       if (!item) return null;
+      if (notation === 'chen') {
+        return {
+          initial: item.attribute.name,
+          multiline: false,
+          ariaLabel: `Editar nome do atributo ${item.attribute.name}`,
+          wx: item.pos.x,
+          wy: item.pos.y,
+          ww: Math.max(item.ellipseRx * 2, 120),
+          wh: 0,
+          align: 'center' as const,
+          maxLength: MAX_NAME_LENGTH,
+        };
+      }
       return {
         initial: item.attribute.name,
         multiline: false,
@@ -1353,6 +1369,8 @@ export function HeuserCanvas({
               normalX,
               normalY,
               trianglePoints,
+              circleRadius,
+              chenSymbol,
               constraintLabel,
               labelPos,
               childLines,
@@ -1426,28 +1444,54 @@ export function HeuserCanvas({
                 {isSelected && (
                   <circle
                     cx={specPos.x}
-                    cy={specPos.y + 4}
-                    r={SPECIALIZATION_SIZE * 0.72}
+                    cy={notation === 'chen' ? specPos.y : specPos.y + 4}
+                    r={notation === 'chen' ? circleRadius + 6 : SPECIALIZATION_SIZE * 0.72}
                     className={styles.selectionRing}
                   />
                 )}
 
-                <polygon
-                  points={trianglePoints}
-                  fill="var(--node-fill-specialization)"
-                  stroke="var(--color-specialization)"
-                  strokeWidth={2.5}
-                />
-                <text
-                  x={labelPos.x}
-                  y={labelPos.y}
-                  fill="var(--text-primary)"
-                  fontFamily="var(--font-mono)"
-                  fontSize="12"
-                  fontWeight="600"
-                >
-                  {constraintLabel}
-                </text>
+                {notation === 'chen' ? (
+                  <>
+                    <circle
+                      cx={specPos.x}
+                      cy={specPos.y}
+                      r={circleRadius}
+                      fill="var(--node-fill-specialization)"
+                      stroke="var(--color-specialization)"
+                      strokeWidth={2.5}
+                    />
+                    <text
+                      x={specPos.x}
+                      y={specPos.y + 5}
+                      textAnchor="middle"
+                      fill="var(--text-primary)"
+                      fontFamily="var(--font-mono)"
+                      fontSize="14"
+                      fontWeight="700"
+                    >
+                      {chenSymbol}
+                    </text>
+                  </>
+                ) : (
+                  <>
+                    <polygon
+                      points={trianglePoints}
+                      fill="var(--node-fill-specialization)"
+                      stroke="var(--color-specialization)"
+                      strokeWidth={2.5}
+                    />
+                    <text
+                      x={labelPos.x}
+                      y={labelPos.y}
+                      fill="var(--text-primary)"
+                      fontFamily="var(--font-mono)"
+                      fontSize="12"
+                      fontWeight="600"
+                    >
+                      {constraintLabel}
+                    </text>
+                  </>
+                )}
               </g>
             );
           })}
@@ -1478,91 +1522,243 @@ export function HeuserCanvas({
             ) : null,
           )}
 
-          {/* 4. Atributos em pirulito (Notação Heuser) */}
-          {scene.attributes.map((attrItem) => {
-            const { attribute: attr, pos: attrPos, stemPoints, labelOnLeft, textX, textY, suffix } =
-              attrItem;
-            const isSelected = visualSelectedKeySet.has(
-              selectionKey({ kind: 'attribute', id: attr.id }),
-            );
-            const strokeColor = attr.isIdentifier
-              ? 'var(--color-entity)'
-              : 'var(--text-secondary)';
-
-            return (
-              <g
-                key={attr.id}
-                data-node-key={`attribute:${attr.id}`}
-                className={
-                  isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
-                }
-                role="button"
-                tabIndex={0}
-                aria-pressed={isSelected}
-                aria-label={buildAttributeAriaLabel(attr)}
-                onPointerDown={(e) => handleNodePointerDown(e, 'attribute', attr.id, attr.position)}
-                onDoubleClick={(e) => {
-                  if (connectMode || isPanArmed) return;
-                  e.stopPropagation();
-                  requestEdit({ kind: 'attribute', id: attr.id });
-                }}
-                onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
-              >
+          {/* 4. Atributos (elipses clássicas em Peter Chen ou pirulitos em escadinha L em Heuser) */}
+          {notation === 'chen' ? (
+            <>
+              {/* Camada 4a: hastes abaixo das elipses opacas */}
+              {scene.attributes.map((attrItem) => (
                 <polyline
-                  points={stemPoints}
+                  key={`stem:${attrItem.attribute.id}`}
+                  points={attrItem.stemPoints}
                   fill="none"
                   stroke="var(--text-secondary)"
                   strokeWidth={1.75}
                   strokeLinejoin="round"
-                  strokeDasharray={attr.isDerived ? '4 3' : undefined}
+                  pointerEvents="none"
                 />
-                {/* Hit-area ampliada invisível para clique e arraste confortáveis */}
-                <circle cx={attrPos.x} cy={attrPos.y} r={14} fill="transparent" />
-                {isSelected && (
-                  <circle
-                    cx={attrPos.x}
-                    cy={attrPos.y}
-                    r={ATTRIBUTE_RADIUS + 5}
-                    className={styles.selectionRing}
-                  />
-                )}
-                <circle
-                  cx={attrPos.x}
-                  cy={attrPos.y}
-                  r={ATTRIBUTE_RADIUS}
-                  fill={attr.isIdentifier ? 'var(--color-entity)' : 'var(--bg-surface)'}
-                  stroke={strokeColor}
-                  strokeWidth={2}
-                />
-                {attr.isPartialKey && !attr.isIdentifier && (
-                  <circle
-                    cx={attrPos.x}
-                    cy={attrPos.y}
-                    r={ATTRIBUTE_RADIUS * 0.45}
-                    fill="var(--color-entity)"
-                  />
-                )}
-                <text
-                  opacity={isEditingNode('attribute', attr.id) ? 0 : 1}
-                  x={textX}
-                  y={textY}
-                  textAnchor={labelOnLeft ? 'end' : 'start'}
-                  fill="var(--text-primary)"
-                  fontFamily={attr.isIdentifier ? 'var(--font-mono)' : 'var(--font-sans)'}
-                  fontSize="13"
-                  fontWeight={attr.isIdentifier ? '600' : '400'}
-                  textDecoration={attr.isPartialKey ? 'underline' : undefined}
+              ))}
+              {/* Camada 4b: elipses opacas interativas */}
+              {scene.attributes.map((attrItem) => {
+                const {
+                  attribute: attr,
+                  displayName,
+                  pos: attrPos,
+                  textX,
+                  textY,
+                  suffix,
+                  ellipseRx,
+                  ellipseRy,
+                  partialKeyUnderline,
+                } = attrItem;
+                const isSelected = visualSelectedKeySet.has(
+                  selectionKey({ kind: 'attribute', id: attr.id }),
+                );
+                const strokeColor =
+                  attr.isIdentifier || attr.isPartialKey
+                    ? 'var(--color-entity)'
+                    : 'var(--text-secondary)';
+                const dashArray = attr.isDerived ? '5 3' : undefined;
+
+                return (
+                  <g
+                    key={attr.id}
+                    data-node-key={`attribute:${attr.id}`}
+                    className={
+                      isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                    }
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={buildAttributeAriaLabel(attr)}
+                    onPointerDown={(e) =>
+                      handleNodePointerDown(e, 'attribute', attr.id, attr.position)
+                    }
+                    onDoubleClick={(e) => {
+                      if (connectMode || isPanArmed) return;
+                      e.stopPropagation();
+                      requestEdit({ kind: 'attribute', id: attr.id });
+                    }}
+                    onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
+                  >
+                    {displayName !== attr.name && <title>{attr.name}</title>}
+                    <ellipse
+                      cx={attrPos.x}
+                      cy={attrPos.y}
+                      rx={ellipseRx + 4}
+                      ry={ellipseRy + 4}
+                      fill="transparent"
+                    />
+                    {isSelected && (
+                      <ellipse
+                        cx={attrPos.x}
+                        cy={attrPos.y}
+                        rx={ellipseRx + 5}
+                        ry={ellipseRy + 5}
+                        className={styles.selectionRing}
+                      />
+                    )}
+                    <ellipse
+                      cx={attrPos.x}
+                      cy={attrPos.y}
+                      rx={ellipseRx}
+                      ry={ellipseRy}
+                      fill="var(--bg-surface)"
+                      stroke={strokeColor}
+                      strokeWidth={2}
+                      strokeDasharray={dashArray}
+                    />
+                    {attr.isMultivalued && (
+                      <ellipse
+                        cx={attrPos.x}
+                        cy={attrPos.y}
+                        rx={Math.max(8, ellipseRx - 4)}
+                        ry={Math.max(6, ellipseRy - 4)}
+                        fill="none"
+                        stroke={strokeColor}
+                        strokeWidth={1.5}
+                        strokeDasharray={dashArray}
+                      />
+                    )}
+                    <text
+                      opacity={isEditingNode('attribute', attr.id) ? 0 : 1}
+                      x={textX}
+                      y={textY}
+                      textAnchor="middle"
+                      fill="var(--text-primary)"
+                      fontFamily={attr.isIdentifier ? 'var(--font-mono)' : 'var(--font-sans)'}
+                      fontSize="12"
+                      fontWeight={attr.isIdentifier ? '600' : '400'}
+                    >
+                      {attr.isIdentifier ? (
+                        <tspan textDecoration="underline">{displayName}</tspan>
+                      ) : (
+                        displayName
+                      )}
+                      {suffix && (
+                        <tspan
+                          fill="var(--text-secondary)"
+                          fontFamily="var(--font-mono)"
+                          fontSize="10.5"
+                          textDecoration="none"
+                        >
+                          {suffix}
+                        </tspan>
+                      )}
+                    </text>
+                    {partialKeyUnderline && !isEditingNode('attribute', attr.id) && (
+                      <line
+                        x1={partialKeyUnderline.x1}
+                        y1={partialKeyUnderline.y}
+                        x2={partialKeyUnderline.x2}
+                        y2={partialKeyUnderline.y}
+                        stroke="var(--color-entity)"
+                        strokeWidth={1.4}
+                        strokeDasharray="4 3"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+            </>
+          ) : (
+            scene.attributes.map((attrItem) => {
+              const {
+                attribute: attr,
+                pos: attrPos,
+                stemPoints,
+                labelOnLeft,
+                textX,
+                textY,
+                suffix,
+              } = attrItem;
+              const isSelected = visualSelectedKeySet.has(
+                selectionKey({ kind: 'attribute', id: attr.id }),
+              );
+              const strokeColor = attr.isIdentifier
+                ? 'var(--color-entity)'
+                : 'var(--text-secondary)';
+
+              return (
+                <g
+                  key={attr.id}
+                  data-node-key={`attribute:${attr.id}`}
+                  className={
+                    isPanArmed ? styles.svgPanArmed : connectMode ? undefined : styles.nodeGroup
+                  }
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={buildAttributeAriaLabel(attr)}
+                  onPointerDown={(e) =>
+                    handleNodePointerDown(e, 'attribute', attr.id, attr.position)
+                  }
+                  onDoubleClick={(e) => {
+                    if (connectMode || isPanArmed) return;
+                    e.stopPropagation();
+                    requestEdit({ kind: 'attribute', id: attr.id });
+                  }}
+                  onKeyDown={(e) => handleNodeKeyDown(e, 'attribute', attr.id)}
                 >
-                  {attr.name}
-                  {suffix && (
-                    <tspan fill="var(--text-secondary)" fontFamily="var(--font-mono)" fontSize="11">
-                      {suffix}
-                    </tspan>
+                  <polyline
+                    points={stemPoints}
+                    fill="none"
+                    stroke="var(--text-secondary)"
+                    strokeWidth={1.75}
+                    strokeLinejoin="round"
+                    strokeDasharray={attr.isDerived ? '4 3' : undefined}
+                  />
+                  {/* Hit-area ampliada invisível para clique e arraste confortáveis */}
+                  <circle cx={attrPos.x} cy={attrPos.y} r={14} fill="transparent" />
+                  {isSelected && (
+                    <circle
+                      cx={attrPos.x}
+                      cy={attrPos.y}
+                      r={ATTRIBUTE_RADIUS + 5}
+                      className={styles.selectionRing}
+                    />
                   )}
-                </text>
-              </g>
-            );
-          })}
+                  <circle
+                    cx={attrPos.x}
+                    cy={attrPos.y}
+                    r={ATTRIBUTE_RADIUS}
+                    fill={attr.isIdentifier ? 'var(--color-entity)' : 'var(--bg-surface)'}
+                    stroke={strokeColor}
+                    strokeWidth={2}
+                  />
+                  {attr.isPartialKey && !attr.isIdentifier && (
+                    <circle
+                      cx={attrPos.x}
+                      cy={attrPos.y}
+                      r={ATTRIBUTE_RADIUS * 0.45}
+                      fill="var(--color-entity)"
+                    />
+                  )}
+                  <text
+                    opacity={isEditingNode('attribute', attr.id) ? 0 : 1}
+                    x={textX}
+                    y={textY}
+                    textAnchor={labelOnLeft ? 'end' : 'start'}
+                    fill="var(--text-primary)"
+                    fontFamily={attr.isIdentifier ? 'var(--font-mono)' : 'var(--font-sans)'}
+                    fontSize="13"
+                    fontWeight={attr.isIdentifier ? '600' : '400'}
+                    textDecoration={attr.isPartialKey ? 'underline' : undefined}
+                  >
+                    {attr.name}
+                    {suffix && (
+                      <tspan
+                        fill="var(--text-secondary)"
+                        fontFamily="var(--font-mono)"
+                        fontSize="11"
+                      >
+                        {suffix}
+                      </tspan>
+                    )}
+                  </text>
+                </g>
+              );
+            })
+          )}
 
           {/* 5. Relacionamentos (Losangos) */}
           {scene.relationships.map((relItem) => {

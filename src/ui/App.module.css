@@ -227,6 +227,12 @@
   border-bottom-color: var(--color-error);
 }
 
+.bannerInfo {
+  background-color: var(--color-entity-soft);
+  color: var(--text-primary);
+  border-bottom-color: var(--color-entity);
+}
+
 .bannerActions {
   display: flex;
   align-items: center;
@@ -247,6 +253,48 @@
 
 .bannerButton:hover {
   border-color: var(--color-entity);
+}
+
+.bannerButtonPrimary {
+  border-color: var(--color-entity);
+  background-color: var(--color-entity);
+  color: #ffffff;
+}
+
+.bannerButtonPrimary:hover {
+  filter: brightness(1.06);
+}
+
+.notationSwitch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  gap: 2px;
+}
+
+.notationOption {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.notationOption:hover {
+  color: var(--text-primary);
+}
+
+.notationOptionActive {
+  background-color: var(--bg-surface);
+  color: var(--color-entity-text);
+  box-shadow: var(--shadow-sm);
 }
 
 .studioMain {

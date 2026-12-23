@@ -12,6 +12,7 @@ export type AttributeOwnerKind = 'entity' | 'relationship' | 'attribute';
 export type CardinalityMin = '0' | '1';
 export type CardinalityMax = '1' | 'n';
 export type AnchorSide = 'auto' | 'top' | 'right' | 'bottom' | 'left';
+export type DiagramNotation = 'heuser' | 'chen';
 
 export interface Cardinality {
   readonly min: CardinalityMin;
