@@ -404,6 +404,14 @@ function collectBaseOccupiedBoxes(
   const boxes: RectBox[] = [];
   const nodePad = 8;
 
+  for (const item of scene.notes) {
+    boxes.push({
+      minX: item.left - nodePad,
+      minY: item.top - nodePad,
+      maxX: item.left + item.width + nodePad,
+      maxY: item.top + item.height + nodePad,
+    });
+  }
   for (const item of [...scene.linkedAssociativeEntities, ...scene.standaloneEntities]) {
     boxes.push({
       minX: item.left - nodePad,

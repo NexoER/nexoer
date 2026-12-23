@@ -234,7 +234,7 @@ export function QuickEditBar({
               className={styles.neutralBtn}
               disabled={diagram.attributes.length === 0}
               onClick={onAutoArrangeAllAttributes}
-              title="Organizar todos os pirulitos de atributos do diagrama na escadinha L (1 passo de desfazer)"
+              title="Organizar todos os atributos do diagrama conforme a notação ativa (1 passo de desfazer)"
             >
               Organizar todos os atributos
             </button>

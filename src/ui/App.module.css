@@ -257,12 +257,13 @@
 
 .bannerButtonPrimary {
   border-color: var(--color-entity);
-  background-color: var(--color-entity);
-  color: #ffffff;
+  background-color: var(--color-entity-soft);
+  color: var(--color-entity-text);
+  font-weight: 600;
 }
 
 .bannerButtonPrimary:hover {
-  filter: brightness(1.06);
+  filter: brightness(0.97);
 }
 
 .notationSwitch {
@@ -295,6 +296,14 @@
   background-color: var(--bg-surface);
   color: var(--color-entity-text);
   box-shadow: var(--shadow-sm);
+}
+
+@media (forced-colors: active) {
+  .notationOptionActive {
+    background-color: Highlight;
+    color: HighlightText;
+    border: 1px solid Highlight;
+  }
 }
 
 .studioMain {

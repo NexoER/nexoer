@@ -183,6 +183,7 @@ export function App() {
   const isExportingRef = useRef(false);
   const pendingMenuFocusRef = useRef<'first' | 'last' | null>(null);
   const fitRafRef = useRef<number | null>(null);
+  const didInitialFitRef = useRef(false);
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
 
@@ -310,8 +311,16 @@ export function App() {
     [getLatestDiagram, notation, setViewport],
   );
 
-  // Enquadra o diagrama inicial na primeira pintura (evita diagrama fora da tela no mobile)
   useEffect(() => {
+    if (diagram.attributes.length === 0 && notationArrangeBanner !== null) {
+      setNotationArrangeBanner(null);
+    }
+  }, [diagram.attributes.length, notationArrangeBanner]);
+
+  // Enquadra o diagrama inicial apenas uma vez na primeira pintura (evita resetar zoom ao trocar notação)
+  useEffect(() => {
+    if (didInitialFitRef.current) return;
+    didInitialFitRef.current = true;
     const rafId = window.requestAnimationFrame(() => {
       fitDiagramToScreen();
     });
