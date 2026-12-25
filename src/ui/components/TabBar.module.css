@@ -191,8 +191,13 @@
   }
 
   .tabItem {
-    min-width: 100px;
-    max-width: 175px;
+    flex: 0 0 auto;
+    min-width: 128px;
+    max-width: 196px;
+  }
+
+  .notationPill {
+    display: none;
   }
 
   .addLabel {

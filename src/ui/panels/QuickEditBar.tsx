@@ -17,6 +17,7 @@ import {
   type AttributeOwnerKind,
   type Cardinality,
   type ConceptualDiagram,
+  type DiagramNotation,
   type DistributionAxis,
   type EntityKind,
   type UpdateAttributePatch,
@@ -50,6 +51,7 @@ const ANCHOR_OPTIONS: readonly { readonly value: AnchorSide; readonly label: str
 
 export interface QuickEditBarProps {
   readonly diagram: ConceptualDiagram;
+  readonly notation?: DiagramNotation;
   readonly hidden?: boolean;
   readonly selection: Selection | null;
   readonly selectedItems: readonly Selection[];
@@ -110,6 +112,7 @@ function isSelectableKind(kind: ValidationTargetKind): kind is Exclude<Selection
 
 export function QuickEditBar({
   diagram,
+  notation = 'heuser',
   hidden = false,
   selection,
   selectedItems,
@@ -515,7 +518,8 @@ export function QuickEditBar({
                     }
                   />
                   <span>
-                    Identificador (●){!canUseIdentifier ? ' — entidade fraca usa chave parcial' : ''}
+                    {notation === 'chen' ? 'Identificador (sublinhado)' : 'Identificador (●)'}
+                    {!canUseIdentifier ? ' — entidade fraca usa chave parcial' : ''}
                   </span>
                 </label>
 
@@ -577,7 +581,9 @@ export function QuickEditBar({
                   onUpdateAttribute(selectedAttribute.id, { isDerived: e.target.checked })
                 }
               />
-              <span>Derivado (linha tracejada)</span>
+              <span>
+                {notation === 'chen' ? 'Derivado (elipse tracejada)' : 'Derivado (linha tracejada)'}
+              </span>
             </label>
 
             <AttributeListEditor
@@ -799,7 +805,11 @@ export function QuickEditBar({
                   onUpdateSpecialization(selectedSpecialization.id, { total: e.target.checked })
                 }
               />
-              <span>Total (t) — caso contrário, parcial (p)</span>
+              <span>
+                {notation === 'chen'
+                  ? 'Total (linha dupla) — caso contrário, parcial'
+                  : 'Total (t) — caso contrário, parcial (p)'}
+              </span>
             </label>
 
             <label className={styles.checkboxRow}>
@@ -810,7 +820,11 @@ export function QuickEditBar({
                   onUpdateSpecialization(selectedSpecialization.id, { disjoint: e.target.checked })
                 }
               />
-              <span>Exclusiva (e) — caso contrário, sobreposta (s)</span>
+              <span>
+                {notation === 'chen'
+                  ? 'Exclusiva (d) — caso contrário, sobreposta (s)'
+                  : 'Exclusiva (e) — caso contrário, sobreposta (s)'}
+              </span>
             </label>
 
             <div className={styles.field}>

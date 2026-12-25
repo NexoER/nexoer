@@ -5,7 +5,7 @@
 <h1 align="center">NexoER</h1>
 
 <p align="center">
-  Estúdio web open-source de <strong>Modelagem de Dados Conceitual (EER)</strong> na notação <strong>Heuser / brModelo</strong> — gratuito, sem servidor e pronto para sala de aula.
+  Estúdio web open-source de <strong>Modelagem de Dados Conceitual (EER)</strong> nas notações <strong>Heuser / brModelo</strong> e <strong>Peter Chen</strong> — gratuito, sem servidor e pronto para sala de aula.
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <a href="https://nexoer.github.io/nexoer/"><img src="https://img.shields.io/badge/est%C3%BAdio-PWA%20offline-0D9488.svg" alt="Abrir estúdio online" /></a>
 </p>
 
-**Versão atual:** `v1.1.2` (Modelo Conceitual EER completo + importação `.brM3`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
+**Versão atual:** `v1.3.1` (Sistema de Abas, notações Heuser/brModelo e Peter Chen + importação `.brM3`/`.xml`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
 
 ---
 
@@ -26,7 +26,8 @@ O **NexoER** roda direto no navegador (inclusive offline como **PWA**), sem cont
 
 ## Principais recursos
 
-- **Notação Heuser / brModelo completa:** entidades (forte, fraca, associativa encapsulando relacionamento), relacionamentos (binário, ternário/n-ário, autorrelacionamento com papéis, identificador em losango duplo), atributos em pirulito com escadinha ortogonal `L` (`●` identificador, `◉` chave parcial, composto em garfo, cardinalidade explícita `(1,1)` / `(0,1)` / `(1,n)` / `(0,n)` e derivado tracejado), especialização/generalização `(t,e)` / `(p,s)` e blocos de nota livres na tela (`+ Nota`) com ajuste manual da largura pela borda.
+- **Notações Heuser / brModelo e Peter Chen sobre o mesmo modelo semântico:** alterne em tempo real (`Heuser | Chen` na barra superior) entre pirulitos com escadinha ortogonal `L` (`●` identificador, `◉` chave parcial, composto em garfo, `(1,1)`/`(0,1)`/`(1,n)`/`(0,n)` e derivado tracejado) e elipses clássicas de Peter Chen (elipse dupla multivalorada, elipse tracejada derivada, sublinhado para chaves e especialização em círculo `d`/`s`), com entidades (forte, fraca, associativa), relacionamentos (binário, n-ário, autorrelacionamento, identificador) e blocos de nota livres (`+ Nota`) redimensionáveis.
+- **Sistema de abas para múltiplos projetos (até 6 simultâneos):** abra e compare diagramas lado a lado na mesma janela — cada aba mantém de forma independente sua notação (`Heuser | Chen`), histórico de desfazer/refazer, seleção e viewport (`zoom`/`pan`), com restauração pelo botão **Desfazer** ao fechar aba e persistência automática (`nexoer:v2:workspace`).
 - **Leitura em frase natural (Heuser / look-across):** traduz cada ponta de cardinalidade em frases objetivas (*"Cada ocorrência de Cliente pode estar associada a várias ocorrências (ou a nenhuma) de Pedido..."*), imune a concordâncias estranhas.
 - **Validador didático ao vivo:** alerta sobre entidades fortes sem identificador, entidades fracas sem proprietária `(1,1)` ou em ciclo, relacionamentos identificadores sem fraca, atributos compostos unitários, ciclos em especialização e nomes duplicados — sempre explicando o porquê e como corrigir.
 - **5 estudos de caso brasileiros prontos (`Arquivo ▾ → Exemplos didáticos`):**
@@ -38,8 +39,8 @@ O **NexoER** roda direto no navegador (inclusive offline como **PWA**), sem cont
 - **Exportação acadêmica e profissional:**
   - **PNG 2x** e **SVG vetorial autocontido** em **Colorido Claro**, **Tema Escuro** e **Preto e Branco (ABNT / Prova)** em `#000000`/`#FFFFFF` puros.
   - **Dicionário de Dados em Markdown (`.md`)** com entidades, atributos, propriedades, observações, relacionamentos, especializações e notas.
-  - **Arquivo local `.nexoer.json` e importação `.brM3` (brModelo 3.x):** abra modelos conceituais legados do brModelo pelo menu **Arquivo** (`Ctrl+O`) ou arrastando para a tela, com salvamento automático no navegador e proteção multiaba.
-- **Produtividade em laboratório, projetor e celular:** ajuste à tela (`Ctrl+0`), duplicação rápida (`Ctrl+D`), edição direta na tela por duplo clique ou `F2` (sem abrir o painel), alça de largura nas notas, alinhamento e distribuição de nós, reorganização rápida de atributos, painel recolhível (modo projetor), modal de ajuda (`?`), gestos de toque com 1 dedo e pinça (zoom), paleta revisada para daltonismo e projetores com **temas Claro, Escuro e P&B Acadêmico ao vivo**, e suporte a Alto Contraste (`forced-colors`).
+  - **Arquivo local `.nexoer.json` e importação `.brM3` / `.xml` (brModelo 3.x):** abra modelos conceituais legados do brModelo pelo menu **Arquivo** (`Ctrl+O`) ou arrastando para a tela (abrindo em nova aba), com salvamento automático no navegador e detecção de edição simultânea em outra janela.
+- **Produtividade em laboratório, projetor e celular:** ajuste à tela (`Ctrl+0`), duplicação rápida (`Ctrl+D`), edição direta na tela por duplo clique ou `F2` (sem abrir o painel), alça de largura nas notas, alinhamento e distribuição de nós, botão global **"Organizar todos os atributos"** (e reorganização em 1 clique ao alternar notação), painel recolhível (modo projetor), modal de ajuda (`?`), gestos de toque com 1 dedo e pinça (zoom), paleta revisada para daltonismo e projetores com **temas Claro, Escuro e P&B Acadêmico ao vivo**, e suporte a Alto Contraste (`forced-colors`).
 
 ## Atalhos principais
 
@@ -49,11 +50,12 @@ O **NexoER** roda direto no navegador (inclusive offline como **PWA**), sem cont
 | `Ctrl+D` | Duplicar seleção (com atributos e conexões internas) |
 | `Ctrl+0` | Ajustar o diagrama inteiro à tela |
 | `Ctrl+Z` / `Ctrl+Y` | Desfazer / Refazer |
-| `Ctrl+S` / `Ctrl+O` | Salvar `.nexoer.json` / Abrir arquivo |
+| `Ctrl+S` / `Ctrl+O` | Salvar `.nexoer.json` / Abrir arquivo (`.nexoer.json`, `.brM3`, `.xml`) em nova aba |
+| `Alt+1 .. Alt+6` | Alternar entre abas abertas (na barra de abas: `←`/`→`/`Home`/`End` e botão do meio para fechar) |
 | `Ctrl+A` / `Delete` | Selecionar tudo / Remover seleção |
 | `Setas` / `Shift+Setas` | Mover nós na grade (`20 px`) ou com ajuste fino (`5 px`) |
 | `Espaço` + arraste / botão do meio | Mover a tela (no celular: arraste com 1 dedo na área livre ou use pinça) |
-| `?` | Abrir guia rápido de atalhos e notação Heuser |
+| `?` | Abrir guia rápido de atalhos e notações (Heuser e Peter Chen) |
 
 ## Arquitetura
 
@@ -79,8 +81,8 @@ npm run icons       # Regenera ícones PNG/maskable e card Open Graph (zero deps
 
 ## Próximos passos
 
-- **1.x:** Notação clássica de Peter Chen (elipses) alternável sobre o mesmo modelo semântico; modo exercício/gabarito para professores.
-- **2.0.0:** Modelo Lógico Relacional com derivação passo a passo explicada (Conceitual → Lógico).
+- **1.x:** Modo exercício/gabarito para professores e refinamentos de sala de aula.
+- **2.0.0:** Modelo Lógico Relacional em aba independente e derivação passo a passo explicada (Conceitual → Lógico).
 - **3.0.0:** Modelo Físico e geração de DDL SQL (PostgreSQL, MySQL, SQLite).
 
 ## Contribuindo e segurança
