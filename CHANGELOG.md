@@ -4,6 +4,16 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.3.0] - 2026-12-25
+
+### Adicionado
+- **Sistema de abas para múltiplos projetos simultâneos (`src/app/workspace.ts`, `src/app/storage.ts`, `src/app/store.ts`, `src/ui/components/TabBar.tsx`):**
+  - Até **6 projetos abertos ao mesmo tempo** na barra de abas acessível (`WAI-ARIA tablist`, setas de navegação, `Home`/`End`, clique do meio para fechar e atalhos `Alt+1`..`Alt+6`).
+  - **Estado totalmente isolado por aba:** cada aba mantém sua própria notação visual (`Heuser | Chen`), histórico de desfazer/refazer, seleção e viewport (`zoom`/`pan`), permitindo comparar projetos em notações diferentes lado a lado sem alterar o formato `.nexoer.json` v1.
+  - **Abertura e fechamento ergonômicos:** `Arquivo → Novo diagrama`, `Abrir`, Drag & Drop e Exemplos abrem em nova aba (reaproveitando uma aba vazia intocada quando aplicável); fechar aba oferece **Desfazer** no toast restaurando a aba na mesma posição com histórico e viewport preservados.
+  - **Persistência `nexoer:v2:workspace` com migração automática:** restaura automaticamente todas as abas e a aba ativa ao recarregar, migrando de forma transparente qualquer rascunho salvo no formato legado `nexoer:v1:autosave`, sem serializar durante pan/zoom ou seleção.
+  - **Fundação preparada para futuros tipos de modelagem:** discriminador `kind: 'conceptual'` por aba pronto para receber abas independentes de Modelo Lógico no futuro.
+
 ## [1.2.0] - 2026-12-23
 
 ### Adicionado

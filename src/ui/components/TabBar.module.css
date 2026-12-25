@@ -1,0 +1,230 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 0;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  min-height: 36px;
+}
+
+.tabList {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.tabItem {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 220px;
+  min-width: 112px;
+  max-width: 240px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--text-secondary);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tabItem:hover {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.tabItemActive {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  border-top: 2px solid var(--color-entity);
+  color: var(--text-primary);
+  position: relative;
+  box-shadow: var(--shadow-sm);
+}
+
+.tabItemActive:hover {
+  background: var(--bg-surface);
+}
+
+.tabTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 4px 6px 10px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tabItemActive .tabTrigger {
+  font-weight: 600;
+}
+
+.tabTrigger:focus-visible {
+  outline: 2px solid var(--color-entity);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm) 0 0 0;
+}
+
+.tabName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.notationPill {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--color-entity-soft);
+  color: var(--color-entity-text);
+  border: 1px solid transparent;
+}
+
+.notationPillChen {
+  background: var(--color-relationship-soft);
+  color: var(--color-relationship-text);
+}
+
+.closeButton {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.closeButton:focus-visible {
+  outline: 2px solid var(--color-entity);
+  outline-offset: 1px;
+}
+
+.actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding-bottom: 4px;
+}
+
+.addButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.addButton:hover:not(:disabled) {
+  border-color: var(--border-control);
+  background: var(--bg-canvas);
+}
+
+.addButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.addButton:focus-visible {
+  outline: 2px solid var(--color-entity);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .bar {
+    padding: 4px 8px 0;
+    gap: 6px;
+  }
+
+  .tabItem {
+    min-width: 100px;
+    max-width: 175px;
+  }
+
+  .addLabel {
+    display: none;
+  }
+
+  .addButton {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .closeButton {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (forced-colors: active) {
+  .tabItemActive {
+    border: 2px solid Highlight;
+    border-bottom: none;
+  }
+
+  .notationPill,
+  .addButton {
+    border: 1px solid ButtonText;
+  }
+
+  .addButton:disabled {
+    color: GrayText;
+    border-color: GrayText;
+    opacity: 1;
+  }
+}
