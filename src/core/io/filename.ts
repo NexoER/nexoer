@@ -1,6 +1,6 @@
 const MAX_BASE_FILENAME_LENGTH = 80;
 const DUPLICATE_SUFFIX_PATTERN =
-  /(?:-dicionario\.md|-pb\.(?:svg|png)|-escuro\.(?:svg|png)|\.nexoer\.json|\.nexo\.json|\.nexoer|\.json|\.svg|\.png|\.md)+$/i;
+  /(?:-dicionario\.md|(?:-chen)?(?:-pb|-escuro)?\.(?:svg|png)|-chen|\.nexoer\.json|\.nexo\.json|\.nexoer|\.json|\.svg|\.png|\.md)+$/i;
 const WINDOWS_RESERVED_NAME_PATTERN =
   /^(con|prn|aux|nul|com[0-9\u00B2\u00B3\u00B9]|lpt[0-9\u00B2\u00B3\u00B9])(\..*)?$/i;
 const BIDI_AND_CONTROL_PATTERN =

@@ -53,8 +53,31 @@ const HEUSER_GUIDE: readonly { readonly symbol: string; readonly title: string; 
   },
 ];
 
+const CHEN_GUIDE: readonly { readonly symbol: string; readonly title: string; readonly detail: string }[] = [
+  {
+    symbol: '( id )',
+    title: 'Atributo em Elipse e Chave',
+    detail: 'Atributos são desenhados em elipses ligadas diretamente ao dono. Identificadores (chaves) têm o nome sublinhado sólido; chaves parciais usam sublinhado tracejado.',
+  },
+  {
+    symbol: '((tel))',
+    title: 'Multivalorado, Derivado e Opcional',
+    detail: 'Elipse dupla indica atributo multivalorado; elipse com borda tracejada indica derivado; o sufixo (0,1) ou (0,n) preserva atributos opcionais na visualização e exportação.',
+  },
+  {
+    symbol: '◯ d / s',
+    title: 'Especialização (Elmasri & Navathe)',
+    detail: 'Círculo com "d" (disjunta) ou "s" (sobreposta — equivalente a "o" na edição em inglês). Linha dupla indica total; linha simples indica parcial.',
+  },
+  {
+    symbol: '(min,max)',
+    title: 'Semântica preservada (mesmo .nexoer.json)',
+    detail: 'Alternar entre Heuser e Chen muda apenas a notação visual (preferência local do navegador): as cardinalidades permanecem (min,max) look-across e compatíveis com relacionamentos ternários.',
+  },
+];
+
 /**
- * Modal acessível (WAI-ARIA dialog) com resumo de atalhos de teclado/toque e cola rápida da notação Heuser.
+ * Modal acessível (WAI-ARIA dialog) com resumo de atalhos de teclado/toque e guias rápidos Heuser e Peter Chen.
  */
 export function HelpModal({ open, onClose }: HelpModalProps) {
   const titleId = useId();
@@ -132,7 +155,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               Ajuda rápida e atalhos — NexoER
             </h2>
             <p id={subtitleId} className={styles.subtitle}>
-              Referência rápida de comandos do estúdio e símbolos da notação Heuser / brModelo.
+              Referência rápida de comandos do estúdio e símbolos das notações Heuser / brModelo e Peter Chen.
             </p>
           </div>
           <button
@@ -163,6 +186,23 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
             <h3 className={styles.sectionTitle}>Guia rápido Heuser / brModelo</h3>
             <ul className={styles.guideList}>
               {HEUSER_GUIDE.map((item) => (
+                <li key={item.title} className={styles.guideCard}>
+                  <span className={styles.guideSymbol} aria-hidden="true">
+                    {item.symbol}
+                  </span>
+                  <div className={styles.guideText}>
+                    <strong>{item.title}</strong>
+                    <p>{item.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>Guia rápido Peter Chen (Elipses)</h3>
+            <ul className={styles.guideList}>
+              {CHEN_GUIDE.map((item) => (
                 <li key={item.title} className={styles.guideCard}>
                   <span className={styles.guideSymbol} aria-hidden="true">
                     {item.symbol}

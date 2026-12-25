@@ -12,6 +12,11 @@ export const RELATIONSHIP_WIDTH = 128;
 export const RELATIONSHIP_HEIGHT = 80;
 export const SPECIALIZATION_SIZE = 44;
 export const ATTRIBUTE_RADIUS = 6;
+export const CHEN_ATTR_MIN_RX = 44;
+export const CHEN_ATTR_MAX_RX = 112;
+export const CHEN_ATTR_RY = 20;
+export const CHEN_SPEC_RADIUS = 20;
+export const CHEN_ATTR_MAX_VISUAL_UNITS = 24;
 
 export interface SelfLoopGeometry {
   readonly start: Position;
@@ -181,6 +186,44 @@ export function getDiamondAnchorSide(
 }
 
 /**
+ * Calcula a interseção exata do raio `center -> target` com a borda de uma elipse.
+ */
+export function getEllipseAnchor(
+  center: Position,
+  rx: number,
+  ry: number,
+  target: Position,
+): Position {
+  if (
+    !Number.isFinite(center.x) ||
+    !Number.isFinite(center.y) ||
+    !Number.isFinite(rx) ||
+    !Number.isFinite(ry) ||
+    rx <= 0 ||
+    ry <= 0 ||
+    !Number.isFinite(target.x) ||
+    !Number.isFinite(target.y)
+  ) {
+    return { x: Number.isFinite(center.x) ? center.x : 0, y: Number.isFinite(center.y) ? center.y : 0 };
+  }
+
+  const dx = target.x - center.x;
+  const dy = target.y - center.y;
+
+  if (dx === 0 && dy === 0) {
+    return { x: center.x + rx, y: center.y };
+  }
+
+  const denom = Math.hypot(dx / rx, dy / ry);
+  const t = denom > 0 ? 1 / denom : 0;
+
+  return {
+    x: center.x + dx * t,
+    y: center.y + dy * t,
+  };
+}
+
+/**
  * Calcula a posição do rótulo de cardinalidade próximo à ponta de destino (`to`),
  * deslocado perpendicularmente ao segmento.
  */
@@ -300,6 +343,67 @@ export function getNextNodePosition(
 function roundUpToEven(value: number): number {
   const ceiled = Math.ceil(value);
   return ceiled % 2 === 0 ? ceiled : ceiled + 1;
+}
+
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
+    : null;
+
+export function splitGraphemes(text: string): string[] {
+  if (!text) return [];
+  if (GRAPHEME_SEGMENTER) {
+    return Array.from(GRAPHEME_SEGMENTER.segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+export function graphemeVisualUnits(grapheme: string): number {
+  if (/\p{Extended_Pictographic}/u.test(grapheme)) return 1.75;
+  if (/^[MW@#%&]$/.test(grapheme)) return 1.35;
+  if (/^[A-ZÀ-ÖØ-Þ]$/.test(grapheme)) return 1.15;
+  return 1;
+}
+
+export function measureVisualUnits(text: string): number {
+  let units = 0;
+  for (const g of splitGraphemes(text)) {
+    units += graphemeVisualUnits(g);
+  }
+  return units;
+}
+
+export function truncateDisplayLabel(text: string, maxVisualUnits: number): string {
+  const graphemes = splitGraphemes(text);
+  let total = 0;
+  for (const g of graphemes) total += graphemeVisualUnits(g);
+  if (total <= maxVisualUnits) return text;
+
+  let acc = 0;
+  let out = '';
+  const target = Math.max(4, maxVisualUnits - 1);
+  for (const g of graphemes) {
+    const u = graphemeVisualUnits(g);
+    if (acc + u > target) break;
+    out += g;
+    acc += u;
+  }
+  return `${out.trimEnd()}…`;
+}
+
+/**
+ * Calcula os raios `(rx, ry)` da elipse de um atributo na notação clássica de Peter Chen.
+ */
+export function getAttributeEllipseRadii(displayLabel: string): {
+  readonly rx: number;
+  readonly ry: number;
+} {
+  const units = measureVisualUnits(displayLabel);
+  const rx = Math.min(
+    CHEN_ATTR_MAX_RX,
+    Math.max(CHEN_ATTR_MIN_RX, roundUpToEven(units * 4.4 + 18)),
+  );
+  return { rx, ry: CHEN_ATTR_RY };
 }
 
 /**

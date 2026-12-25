@@ -118,7 +118,7 @@ export function AttributeListEditor({
             type="button"
             className={styles.arrangeBtn}
             onClick={onAutoArrange}
-            title="Organizar atributos em escadinha L na tela"
+            title="Organizar atributos na tela conforme a notação ativa"
           >
             Organizar
           </button>

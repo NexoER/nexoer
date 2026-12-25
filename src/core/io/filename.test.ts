@@ -10,6 +10,8 @@ describe('toSafeFilename', () => {
     expect(toSafeFilename('Loja Online.nexoer.json')).toBe('Loja Online.nexoer.json');
     expect(toSafeFilename('Loja.json', '.svg')).toBe('Loja.svg');
     expect(toSafeFilename('Prova.nexoer.json', '-pb.png')).toBe('Prova-pb.png');
+    expect(toSafeFilename('Cliente-chen.svg', '-chen.svg')).toBe('Cliente-chen.svg');
+    expect(toSafeFilename('Cliente-chen-pb.png', '-chen-pb.png')).toBe('Cliente-chen-pb.png');
   });
 
   it('sanitiza caracteres proibidos no Windows, macOS e Linux e caracteres de controle', () => {

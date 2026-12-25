@@ -3,10 +3,13 @@ import { addEntity, createEmptyDiagram } from '../core/index.ts';
 import {
   AUTOSAVE_CORRUPT_BACKUP_KEY,
   AUTOSAVE_STORAGE_KEY,
+  NOTATION_STORAGE_KEY,
   loadAutosavedDiagram,
   parseExternalAutosaveEvent,
+  readStoredNotation,
   readStoredTheme,
   writeAutosavedDiagram,
+  writeStoredNotation,
   writeStoredTheme,
   type StorageLike,
 } from './storage.ts';
@@ -113,5 +116,19 @@ describe('storage (safeStorage e auto-save)', () => {
     expect(conflict).not.toBeNull();
     expect(conflict?.diagram.entities).toHaveLength(1);
     expect(conflict?.savedAt).toBe('2026-12-12T10:05:00.000Z');
+  });
+
+  it('persiste e valida preferência local de notação (heuser | chen) com fallback seguro', () => {
+    const storage = createMemoryStorage();
+    expect(readStoredNotation(storage)).toBeNull();
+
+    expect(writeStoredNotation('chen', storage)).toBe(true);
+    expect(readStoredNotation(storage)).toBe('chen');
+
+    expect(writeStoredNotation('heuser', storage)).toBe(true);
+    expect(readStoredNotation(storage)).toBe('heuser');
+
+    storage.setItem(NOTATION_STORAGE_KEY, 'invalida');
+    expect(readStoredNotation(storage)).toBeNull();
   });
 });

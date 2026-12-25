@@ -14,11 +14,11 @@ src/
 │   │   └── diagram.ts            # Invariantes, sanitizadores, limites e queries puras
 │   ├── commands/
 │   │   ├── commands.ts           # Operações imutáveis (addEntity, duplicateNodes, translateNodes...)
-│   │   ├── layoutCommands.ts     # Alinhamento, distribuição e autoArrangeAttributes (escadinha L)
+│   │   ├── layoutCommands.ts     # Alinhamento, distribuição e autoArrangeAttributes (Heuser L + elipses Chen)
 │   │   └── history.ts            # Pilha imutável de undo/redo com limite configurável
 │   ├── geometry/
-│   │   ├── layout.ts             # Grade, âncoras em retângulos/losangos e curvas de autorrelacionamento
-│   │   └── scene.ts              # Cena geométrica compartilhada (canvas + SVG/PNG + bounds + grafemas)
+│   │   ├── layout.ts             # Grade, âncoras em retângulos/losangos/elipses e curvas de autorrelacionamento
+│   │   └── scene.ts              # Cena geométrica compartilhada (Heuser + Peter Chen, canvas + SVG/PNG + bounds)
 │   ├── semantics/
 │   │   ├── cardinalityReader.ts  # Leitura em frase natural Heuser (look-across)
 │   │   └── validator.ts          # Validador didático EER em tempo real
@@ -56,7 +56,7 @@ public/
 - **`src/core/`** não importa nada de `src/app/` nem de `src/ui/`, e não acessa `window`, `document` ou `localStorage`.
 - **`src/app/`** depende de `src/core/` e encapsula as portas do navegador (armazenamento, arquivos, rasterização PNG e Service Worker).
 - **`src/ui/`** consome `src/app/` e `src/core/`, disparando comandos imutáveis em vez de mutar o diagrama diretamente.
-- **Modelo semântico desacoplado:** os dados guardam o significado EER separado da renderização visual, permitindo adicionar outras notações (como elipses clássicas de Peter Chen) e a derivação Lógica/Física sem quebrar arquivos `.nexoer.json`.
+- **Modelo semântico desacoplado:** os dados guardam o significado EER separado da renderização visual, permitindo alternar em tempo real entre a notação Heuser/brModelo e a notação clássica de Peter Chen (elipses) — além de preparar a derivação Lógica/Física — sem quebrar arquivos `.nexoer.json`.
 
 ## 2. Design System: Estúdio Técnico Limpo
 

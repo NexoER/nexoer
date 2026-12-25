@@ -67,13 +67,16 @@ button {
   }
 
   :where(svg g[role='button'] > rect:not([fill='none']):not([fill='transparent'])),
-  :where(svg g[role='button'] > polygon:not([fill='none'])) {
+  :where(svg g[role='button'] > polygon:not([fill='none'])),
+  :where(svg g[role='button'] > ellipse:not([fill='none']):not([fill='transparent'])),
+  :where(svg g[role='button'] > circle[fill='var(--node-fill-specialization)']) {
     fill: Canvas !important;
     stroke: CanvasText !important;
   }
 
   :where(svg rect[fill='none']),
   :where(svg polygon[fill='none']),
+  :where(svg ellipse[fill='none']),
   :where(svg line),
   :where(svg polyline),
   :where(svg path[fill='none']) {

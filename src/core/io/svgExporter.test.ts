@@ -173,4 +173,33 @@ describe('svgExporter', () => {
     expect(richBw.svg).toContain('stroke-linejoin="round"');
     expect(richBw.svg).toContain('stroke-dasharray="4 3"');
   });
+
+  it('exporta SVG autocontido na notação Peter Chen (elipses, dupla, tracejada, chave parcial e círculo d/s)', () => {
+    const rich = buildRichDiagram();
+
+    for (const theme of ['light', 'dark', 'bw'] as const) {
+      const result = renderDiagramToSvgString(rich, { theme, notation: 'chen' });
+      expect(result.svg).toContain('<ellipse ');
+      expect(result.svg).toContain('<circle ');
+      expect(result.svg).toContain('>s</text>');
+      expect(result.svg).toContain('text-decoration="underline"');
+      expect(result.svg).toContain('stroke-dasharray="5 3"');
+      expect(result.svg).toContain('stroke-dasharray="4 3"');
+      expect(result.svg).not.toContain('var(--');
+      expect(result.svg).not.toContain('class=');
+
+      // Hastes de atributos são emitidas antes das elipses opacas
+      const firstPolyline = result.svg.indexOf('<polyline points="');
+      const firstEllipse = result.svg.indexOf('<ellipse ');
+      expect(firstPolyline).toBeGreaterThan(-1);
+      expect(firstEllipse).toBeGreaterThan(firstPolyline);
+
+      if (theme === 'bw') {
+        const hexColors = result.svg.match(/#[0-9A-Fa-f]{3,6}\b/g) ?? [];
+        for (const color of hexColors) {
+          expect(['#000000', '#FFFFFF']).toContain(color.toUpperCase());
+        }
+      }
+    }
+  });
 });

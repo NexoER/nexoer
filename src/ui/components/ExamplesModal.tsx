@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
-import type { ConceptualDiagram } from '../../core/index.ts';
+import type { ConceptualDiagram, DiagramNotation } from '../../core/index.ts';
 import { BRAZILIAN_EXAMPLES } from '../../app/brazilianExamples.ts';
 import { createStarterDiagram } from '../../app/sampleDiagram.ts';
 import styles from './ExamplesModal.module.css';
 
 export interface ExamplesModalProps {
   readonly open: boolean;
+  readonly notation?: DiagramNotation;
   readonly onClose: () => void;
   readonly onSelectExample: (diagram: ConceptualDiagram, label: string) => void;
 }
@@ -14,7 +15,12 @@ export interface ExamplesModalProps {
  * Galeria acessível (WAI-ARIA dialog) de estudos de caso brasileiros de modelagem EER
  * (Comércio, Indústria, Saúde, Serviços e Agronegócio) + exemplo inicial rápido.
  */
-export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalProps) {
+export function ExamplesModal({
+  open,
+  notation = 'heuser',
+  onClose,
+  onSelectExample,
+}: ExamplesModalProps) {
   const titleId = useId();
   const subtitleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -128,7 +134,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
                 className={styles.openBtn}
                 aria-label={`Abrir no estúdio: ${example.title}`}
                 onClick={() => {
-                  onSelectExample(example.create(), example.title);
+                  onSelectExample(example.create(notation), example.title);
                   onClose();
                 }}
               >
@@ -158,7 +164,7 @@ export function ExamplesModal({ open, onClose, onSelectExample }: ExamplesModalP
               className={styles.openBtn}
               aria-label="Abrir no estúdio: Exemplo rápido — Loja Online"
               onClick={() => {
-                onSelectExample(createStarterDiagram(), 'Exemplo — Loja Online');
+                onSelectExample(createStarterDiagram(notation), 'Exemplo — Loja Online');
                 onClose();
               }}
             >

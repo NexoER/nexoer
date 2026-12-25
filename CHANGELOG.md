@@ -4,6 +4,21 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.2.0] - 2026-12-23
+
+### Adicionado
+- **Notação clássica de Peter Chen (elipses) alternável sobre o mesmo modelo semântico (`src/core/geometry/`, `src/core/io/svgExporter.ts`, `src/ui/`):**
+  - Seletor **`Heuser | Chen`** na barra superior (preferência local salva em `localStorage`, sem alterar o formato `.nexoer.json` v1).
+  - **Atributos em elipses:** elipse simples, elipse dupla para multivalorado, elipse tracejada para derivado, sublinhado sólido para chave (`isIdentifier`), sublinhado tracejado para chave parcial (`isPartialKey`), sufixo discreto `(0,1)` / `(0,n)` preservando atributos opcionais e elipses filhas conectadas por hastes diretas à elipse do atributo composto (com camada de hastes abaixo das elipses opacas).
+  - **Especialização em círculo (`d` / `s`):** padrão Elmasri & Navathe em PT-BR (disjunta / sobreposta), mantendo linha dupla para total e linha simples para parcial.
+  - **Semântica preservada:** cardinalidades permanecem `(min,max)` *look-across* em ambas as notações, garantindo compatibilidade com relacionamentos ternários e com a leitura em frase natural.
+  - **Auto-layout e exportação sensíveis à notação:** `autoArrangeAttributes`, `autoArrangeAllAttributes`, `getNextAttributePosition`, `findNodesInBox`, `InlineEditor`, exemplos didáticos brasileiros e exportação SVG/PNG 2x (Claro, Escuro e P&B ABNT) adaptam-se à notação ativa. Ao alternar notação em um diagrama com atributos, um banner inline discreto oferece reorganização e enquadramento em 1 clique (com suporte a `Ctrl+Z`).
+  - **Guia rápido Peter Chen** adicionado ao modal de Ajuda (`?`).
+
+### Corrigido
+- **Ajuste de atributos em relacionamentos verticais (`layoutCommands.ts`, `scene.ts`):** `autoArrangeAttributes` agora analisa os 4 corredores (`top → bottom → right → left`) e posiciona atributos na lateral livre quando topo e base estão ocupados por ligações, eliminando o encosto entre `horas_acumuladas` de `Opera` e o rótulo `(0,n)` de `Maquina` no exemplo *Indústria Metalúrgica — PCP & BOM*.
+- **Recolhimento automático do painel lateral ao redimensionar para mobile (`App.tsx`):** adicionado listener `matchMedia('(max-width: 920px)')` alinhado ao breakpoint CSS para recolher o painel automaticamente ao cruzar de desktop para mobile (sem reabrir à força ao voltar para desktop).
+
 ## [1.1.2] - 2026-12-22
 
 ### Corrigido

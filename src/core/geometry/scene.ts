@@ -10,21 +10,30 @@ import {
   type ConceptualEntity,
   type ConceptualRelationship,
   type ConceptualSpecialization,
+  type DiagramNotation,
   type Position,
 } from '../model/diagram.ts';
 import {
   ATTRIBUTE_RADIUS,
+  CHEN_ATTR_MAX_VISUAL_UNITS,
+  CHEN_SPEC_RADIUS,
   ENTITY_HEIGHT,
   RELATIONSHIP_HEIGHT,
   SPECIALIZATION_SIZE,
+  getAttributeEllipseRadii,
   getCardinalityLabelPosition,
   getDiamondAnchor,
   getDiamondAnchorSide,
+  getEllipseAnchor,
   getEntityWidth,
   getRectAnchor,
   getRectAnchorSide,
   getRelationshipWidth,
   getSelfLoopPoints,
+  measureVisualUnits,
+  splitGraphemes,
+  graphemeVisualUnits,
+  truncateDisplayLabel,
 } from './layout.ts';
 
 export type SceneNodeKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
@@ -88,6 +97,7 @@ export interface ConnectionSceneItem {
 
 export interface AttributeSceneItem {
   readonly attribute: ConceptualAttribute;
+  readonly displayName: string;
   readonly pos: Position;
   readonly anchor: Position;
   readonly stemPoints: string;
@@ -95,6 +105,13 @@ export interface AttributeSceneItem {
   readonly textX: number;
   readonly textY: number;
   readonly suffix: string;
+  readonly ellipseRx: number;
+  readonly ellipseRy: number;
+  readonly partialKeyUnderline?: {
+    readonly x1: number;
+    readonly x2: number;
+    readonly y: number;
+  };
 }
 
 export interface SpecializationChildLine {
@@ -116,6 +133,8 @@ export interface SpecializationSceneItem {
   readonly normalX: number;
   readonly normalY: number;
   readonly trianglePoints: string;
+  readonly circleRadius: number;
+  readonly chenSymbol: 'd' | 's';
   readonly constraintLabel: string;
   readonly labelPos: Position;
   readonly childLines: readonly SpecializationChildLine[];
@@ -132,6 +151,7 @@ export interface SceneBounds {
 }
 
 export interface DiagramScene {
+  readonly notation: DiagramNotation;
   readonly notes: readonly CanvasNoteSceneItem[];
   readonly linkedAssociativeEntities: readonly EntitySceneItem[];
   readonly standaloneEntities: readonly EntitySceneItem[];
@@ -152,7 +172,15 @@ const EMPTY_BOUNDS: SceneBounds = {
   isEmpty: true,
 };
 
-export function buildAttributeSuffix(attr: ConceptualAttribute): string {
+export function buildAttributeSuffix(
+  attr: ConceptualAttribute,
+  notation: DiagramNotation = 'heuser',
+): string {
+  if (notation === 'chen') {
+    if (attr.isOptional && attr.isMultivalued) return ' (0,n)';
+    if (attr.isOptional) return ' (0,1)';
+    return '';
+  }
   if (attr.isOptional && attr.isMultivalued) return ' (0,n)';
   if (attr.isOptional) return ' (0,1)';
   if (attr.isMultivalued) return ' (1,n)';
@@ -162,52 +190,6 @@ export function buildAttributeSuffix(attr: ConceptualAttribute): string {
 function fmtCoord(value: number): string {
   const rounded = Number(value.toFixed(2));
   return String(rounded === 0 ? 0 : rounded);
-}
-
-const GRAPHEME_SEGMENTER =
-  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
-    ? new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
-    : null;
-
-function splitGraphemes(text: string): string[] {
-  if (!text) return [];
-  if (GRAPHEME_SEGMENTER) {
-    return Array.from(GRAPHEME_SEGMENTER.segment(text), (part) => part.segment);
-  }
-  return Array.from(text);
-}
-
-function graphemeVisualUnits(grapheme: string): number {
-  if (/\p{Extended_Pictographic}/u.test(grapheme)) return 1.75;
-  if (/^[MW@#%&]$/.test(grapheme)) return 1.35;
-  if (/^[A-ZÀ-ÖØ-Þ]$/.test(grapheme)) return 1.15;
-  return 1;
-}
-
-function measureVisualUnits(text: string): number {
-  let units = 0;
-  for (const g of splitGraphemes(text)) {
-    units += graphemeVisualUnits(g);
-  }
-  return units;
-}
-
-function truncateDisplayLabel(text: string, maxVisualUnits: number): string {
-  const graphemes = splitGraphemes(text);
-  let total = 0;
-  for (const g of graphemes) total += graphemeVisualUnits(g);
-  if (total <= maxVisualUnits) return text;
-
-  let acc = 0;
-  let out = '';
-  const target = Math.max(4, maxVisualUnits - 1);
-  for (const g of graphemes) {
-    const u = graphemeVisualUnits(g);
-    if (acc + u > target) break;
-    out += g;
-    acc += u;
-  }
-  return `${out.trimEnd()}…`;
 }
 
 export function diamondPoints(cx: number, cy: number, width: number, height: number): string {
@@ -400,13 +382,14 @@ export function computeCanvasNoteHeight(text: string, width: number): number {
 }
 
 /**
- * Constrói a cena geométrica completa de um diagrama conceitual Heuser/brModelo,
+ * Constrói a cena geométrica completa de um diagrama conceitual (Heuser/brModelo ou Peter Chen),
  * compartilhada entre o canvas interativo e o exportador puro SVG/PNG.
  */
 export function buildDiagramScene(
   diagram: ConceptualDiagram,
   resolvePos: NodePositionResolver = defaultResolvePos,
   resolveNoteWidth?: NoteWidthResolver,
+  notation: DiagramNotation = 'heuser',
 ): DiagramScene {
   const entityMap = new Map<string, ConceptualEntity>();
   for (const entity of diagram.entities) entityMap.set(entity.id, entity);
@@ -538,12 +521,12 @@ export function buildDiagramScene(
     if (!parentBox) continue;
 
     const specPos = resolvePos('specialization', spec.id, spec.position);
-    const half = SPECIALIZATION_SIZE / 2;
+    const half = notation === 'chen' ? CHEN_SPEC_RADIUS : SPECIALIZATION_SIZE / 2;
     const topApex: Position = { x: specPos.x, y: specPos.y - half };
     const bottomMid: Position = { x: specPos.x, y: specPos.y + half };
     const parentAnchor = getRectAnchor(parentBox.pos, parentBox.width, parentBox.height, topApex);
-    // Termina levemente sob o vértice superior do triângulo (opaco) para que a linha dupla encoste limpa sem vazar nem desalinhar
-    const parentLineEnd: Position = { x: topApex.x, y: topApex.y + 4 };
+    // Termina levemente sob a borda superior do símbolo opaco para que a linha dupla encoste limpa sem vazar
+    const parentLineEnd: Position = { x: topApex.x, y: topApex.y + (notation === 'chen' ? 3 : 4) };
 
     const pvx = parentLineEnd.x - parentAnchor.x;
     const pvy = parentLineEnd.y - parentAnchor.y;
@@ -555,11 +538,20 @@ export function buildDiagramScene(
     for (const childId of spec.childEntityIds) {
       const childBox = entityItemMap.get(childId);
       if (!childBox) continue;
-      const childAnchor = getRectAnchor(childBox.pos, childBox.width, childBox.height, bottomMid);
+      const childAnchor = getRectAnchor(
+        childBox.pos,
+        childBox.width,
+        childBox.height,
+        notation === 'chen' ? specPos : bottomMid,
+      );
+      const lineStart =
+        notation === 'chen'
+          ? getEllipseAnchor(specPos, CHEN_SPEC_RADIUS, CHEN_SPEC_RADIUS, childAnchor)
+          : bottomMid;
       childLines.push({
         childId,
-        x1: bottomMid.x,
-        y1: bottomMid.y,
+        x1: lineStart.x,
+        y1: lineStart.y,
         x2: childAnchor.x,
         y2: childAnchor.y,
       });
@@ -567,6 +559,7 @@ export function buildDiagramScene(
     }
 
     const constraintLabel = `(${spec.total ? 't' : 'p'},${spec.disjoint ? 'e' : 's'})`;
+    const chenSymbol: 'd' | 's' = spec.disjoint ? 'd' : 's';
     const labelPos: Position = { x: specPos.x + half + 10, y: specPos.y + 5 };
 
     specializations.push({
@@ -580,18 +573,29 @@ export function buildDiagramScene(
       normalX,
       normalY,
       trianglePoints: specializationTrianglePoints(specPos.x, specPos.y, SPECIALIZATION_SIZE),
+      circleRadius: CHEN_SPEC_RADIUS,
+      chenSymbol,
       constraintLabel,
       labelPos,
       childLines,
     });
 
     bounds.includePoint(parentAnchor.x, parentAnchor.y);
-    bounds.includeRect(
-      specPos.x - half - 3,
-      specPos.y - half - 3,
-      labelPos.x + 44,
-      specPos.y + half + 3,
-    );
+    if (notation === 'chen') {
+      bounds.includeRect(
+        specPos.x - CHEN_SPEC_RADIUS - 4,
+        specPos.y - CHEN_SPEC_RADIUS - 4,
+        specPos.x + CHEN_SPEC_RADIUS + 4,
+        specPos.y + CHEN_SPEC_RADIUS + 4,
+      );
+    } else {
+      bounds.includeRect(
+        specPos.x - half - 3,
+        specPos.y - half - 3,
+        labelPos.x + 44,
+        specPos.y + half + 3,
+      );
+    }
   }
 
   const connections: ConnectionSceneItem[] = [];
@@ -701,9 +705,119 @@ export function buildDiagramScene(
     childAttrPositionsByOwner.set(attr.ownerId, list);
   }
 
+  // Pré-calcula metadados de elipses Chen para todos os atributos (permite ancoragem limpa de compostos)
+  const chenAttrMeta = new Map<
+    string,
+    {
+      readonly pos: Position;
+      readonly displayName: string;
+      readonly suffix: string;
+      readonly rx: number;
+      readonly ry: number;
+    }
+  >();
+  if (notation === 'chen') {
+    for (const attr of diagram.attributes) {
+      const pos = resolvePos('attribute', attr.id, attr.position);
+      const suffix = buildAttributeSuffix(attr, 'chen');
+      const suffixUnits = measureVisualUnits(suffix);
+      const maxNameUnits = Math.max(8, CHEN_ATTR_MAX_VISUAL_UNITS - suffixUnits);
+      const displayName = truncateDisplayLabel(attr.name, maxNameUnits);
+      const { rx, ry } = getAttributeEllipseRadii(`${displayName}${suffix}`);
+      chenAttrMeta.set(attr.id, { pos, displayName, suffix, rx, ry });
+    }
+  }
+
   const attributes: AttributeSceneItem[] = [];
   for (const attr of diagram.attributes) {
     const attrPos = resolvePos('attribute', attr.id, attr.position);
+
+    if (notation === 'chen') {
+      const meta = chenAttrMeta.get(attr.id)!;
+      let anchor: Position | null = null;
+
+      if (attr.ownerKind === 'entity') {
+        const box = entityItemMap.get(attr.ownerId);
+        if (box) {
+          anchor = getRectAnchor(box.pos, box.width, box.height, attrPos);
+        }
+      } else if (attr.ownerKind === 'relationship') {
+        const encapsulatingBox = linkedAssociativeByRelId.get(attr.ownerId);
+        if (encapsulatingBox) {
+          anchor = getRectAnchor(
+            encapsulatingBox.pos,
+            encapsulatingBox.width,
+            encapsulatingBox.height,
+            attrPos,
+          );
+        } else {
+          const rel = relationshipMap.get(attr.ownerId);
+          if (rel) {
+            const relPos = resolvePos('relationship', rel.id, rel.position);
+            const relWidth = getRelationshipWidth(rel.name);
+            anchor = getDiamondAnchor(relPos, relWidth, RELATIONSHIP_HEIGHT, attrPos);
+          }
+        }
+      } else {
+        const parentMeta = chenAttrMeta.get(attr.ownerId);
+        if (parentMeta) {
+          anchor = getEllipseAnchor(parentMeta.pos, parentMeta.rx, parentMeta.ry, attrPos);
+        }
+      }
+
+      if (!anchor) continue;
+
+      const attrEdge = getEllipseAnchor(attrPos, meta.rx, meta.ry, anchor);
+      const pts = [anchor, attrEdge];
+      const stemPoints = pts.map((p) => `${fmtCoord(p.x)},${fmtCoord(p.y)}`).join(' ');
+
+      let partialKeyUnderline:
+        | { readonly x1: number; readonly x2: number; readonly y: number }
+        | undefined;
+      if (attr.isPartialKey && !attr.isIdentifier) {
+        const nameUnits = measureVisualUnits(meta.displayName);
+        const suffixUnits = measureVisualUnits(meta.suffix);
+        const totalWidth = (nameUnits + suffixUnits) * 6.8;
+        const nameWidth = nameUnits * 6.8;
+        const rawX1 = attrPos.x - totalWidth / 2;
+        const rawX2 = rawX1 + nameWidth;
+        const maxInset = Math.max(8, meta.rx - 10);
+        const x1 = Math.max(attrPos.x - maxInset, rawX1);
+        const x2 = Math.min(attrPos.x + maxInset, rawX2);
+        if (x2 > x1 + 2) {
+          partialKeyUnderline = {
+            x1: Number(x1.toFixed(2)),
+            x2: Number(x2.toFixed(2)),
+            y: Number((attrPos.y + 7).toFixed(2)),
+          };
+        }
+      }
+
+      attributes.push({
+        attribute: attr,
+        displayName: meta.displayName,
+        pos: attrPos,
+        anchor,
+        stemPoints,
+        labelOnLeft: false,
+        textX: attrPos.x,
+        textY: attrPos.y + 4,
+        suffix: meta.suffix,
+        ellipseRx: meta.rx,
+        ellipseRy: meta.ry,
+        ...(partialKeyUnderline ? { partialKeyUnderline } : {}),
+      });
+
+      bounds.includePoint(anchor.x, anchor.y);
+      bounds.includeRect(
+        attrPos.x - meta.rx - 4,
+        attrPos.y - meta.ry - 4,
+        attrPos.x + meta.rx + 4,
+        attrPos.y + meta.ry + 4,
+      );
+      continue;
+    }
+
     let anchor: Position | null = null;
     let pts: Position[] = [];
     let labelOnLeft = false;
@@ -792,14 +906,18 @@ export function buildDiagramScene(
           const diamondTopY = relPos.y - slopeOffset;
           const diamondBottomY = relPos.y + slopeOffset;
 
-          if (attrPos.y < diamondTopY - 8) {
+          const isClearlyLateral =
+            (attrPos.x > relPos.x + halfW + 4 || attrPos.x < relPos.x - halfW - 4) &&
+            Math.abs(attrPos.y - relPos.y) <= halfH + 24;
+
+          if (!isClearlyLateral && attrPos.y < diamondTopY - 8) {
             anchor = { x: stemX, y: diamondTopY };
             pts =
               Math.abs(attrPos.x - stemX) < 1
                 ? [anchor, attrPos]
                 : [anchor, { x: stemX, y: attrPos.y }, attrPos];
             labelOnLeft = attrPos.x < stemX - 2;
-          } else if (attrPos.y > diamondBottomY + 8) {
+          } else if (!isClearlyLateral && attrPos.y > diamondBottomY + 8) {
             anchor = { x: stemX, y: diamondBottomY };
             pts =
               Math.abs(attrPos.x - stemX) < 1
@@ -847,7 +965,7 @@ export function buildDiagramScene(
 
     if (!anchor) continue;
 
-    const suffix = buildAttributeSuffix(attr);
+    const suffix = buildAttributeSuffix(attr, 'heuser');
     const textX = labelOnLeft
       ? attrPos.x - ATTRIBUTE_RADIUS - 6
       : attrPos.x + ATTRIBUTE_RADIUS + 6;
@@ -862,6 +980,7 @@ export function buildDiagramScene(
 
     attributes.push({
       attribute: attr,
+      displayName: attr.name,
       pos: attrPos,
       anchor,
       stemPoints,
@@ -869,6 +988,8 @@ export function buildDiagramScene(
       textX,
       textY,
       suffix,
+      ellipseRx: ATTRIBUTE_RADIUS,
+      ellipseRy: ATTRIBUTE_RADIUS,
     });
 
     const estimatedTextWidth =
@@ -891,6 +1012,7 @@ export function buildDiagramScene(
   }
 
   return {
+    notation,
     notes,
     linkedAssociativeEntities,
     standaloneEntities,
@@ -991,8 +1113,8 @@ export function findNodesInBox(scene: DiagramScene, box: SelectionBox): SceneNod
     }
   }
 
-  const specHalf = SPECIALIZATION_SIZE / 2;
   for (const item of scene.specializations) {
+    const specHalf = scene.notation === 'chen' ? item.circleRadius : SPECIALIZATION_SIZE / 2;
     if (
       rectsIntersect(
         item.pos.x - specHalf,
@@ -1012,10 +1134,10 @@ export function findNodesInBox(scene: DiagramScene, box: SelectionBox): SceneNod
   for (const item of scene.attributes) {
     if (
       rectsIntersect(
-        item.pos.x - ATTRIBUTE_RADIUS,
-        item.pos.y - ATTRIBUTE_RADIUS,
-        item.pos.x + ATTRIBUTE_RADIUS,
-        item.pos.y + ATTRIBUTE_RADIUS,
+        item.pos.x - item.ellipseRx,
+        item.pos.y - item.ellipseRy,
+        item.pos.x + item.ellipseRx,
+        item.pos.y + item.ellipseRy,
         minX,
         minY,
         maxX,

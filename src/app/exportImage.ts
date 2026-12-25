@@ -2,6 +2,7 @@ import {
   renderDiagramToSvgString,
   toSafeFilename,
   type ConceptualDiagram,
+  type DiagramNotation,
   type ExportSvgTheme,
 } from '../core/index.ts';
 import { triggerBlobDownload } from './fileIo.ts';
@@ -40,18 +41,27 @@ export function computeRasterDimensions(
   };
 }
 
-function getExportExtension(format: 'svg' | 'png', theme: ExportSvgTheme): string {
-  if (theme === 'bw') return `-pb.${format}`;
-  if (theme === 'dark') return `-escuro.${format}`;
-  return `.${format}`;
+function getExportExtension(
+  format: 'svg' | 'png',
+  theme: ExportSvgTheme,
+  notation: DiagramNotation = 'heuser',
+): string {
+  const notationSuffix = notation === 'chen' ? '-chen' : '';
+  if (theme === 'bw') return `${notationSuffix}-pb.${format}`;
+  if (theme === 'dark') return `${notationSuffix}-escuro.${format}`;
+  return `${notationSuffix}.${format}`;
 }
 
 /**
  * Exporta e baixa o diagrama como arquivo SVG vetorial autocontido.
  */
-export function exportDiagramSvgFile(diagram: ConceptualDiagram, theme: ExportSvgTheme): string {
-  const rendered = renderDiagramToSvgString(diagram, { theme });
-  const filename = toSafeFilename(diagram.name, getExportExtension('svg', theme));
+export function exportDiagramSvgFile(
+  diagram: ConceptualDiagram,
+  theme: ExportSvgTheme,
+  notation: DiagramNotation = 'heuser',
+): string {
+  const rendered = renderDiagramToSvgString(diagram, { theme, notation });
+  const filename = toSafeFilename(diagram.name, getExportExtension('svg', theme, notation));
   const blob = new Blob([rendered.svg], { type: 'image/svg+xml;charset=utf-8' });
   triggerBlobDownload(blob, filename);
   return filename;
@@ -65,10 +75,11 @@ export async function exportDiagramPngFile(
   diagram: ConceptualDiagram,
   theme: ExportSvgTheme,
   requestedScale = 2,
+  notation: DiagramNotation = 'heuser',
 ): Promise<string> {
-  const rendered = renderDiagramToSvgString(diagram, { theme });
+  const rendered = renderDiagramToSvgString(diagram, { theme, notation });
   const dims = computeRasterDimensions(rendered.width, rendered.height, requestedScale);
-  const filename = toSafeFilename(diagram.name, getExportExtension('png', theme));
+  const filename = toSafeFilename(diagram.name, getExportExtension('png', theme, notation));
 
   const svgBlob = new Blob([rendered.svg], { type: 'image/svg+xml;charset=utf-8' });
   const svgUrl = URL.createObjectURL(svgBlob);
