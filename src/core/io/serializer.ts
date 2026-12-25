@@ -66,7 +66,11 @@ function stripLoneSurrogates(value: string): string {
 }
 
 function sanitizeSingleLineText(value: string): string {
-  return stripLoneSurrogates(value).replace(INVISIBLE_OR_CONTROL_PATTERN, '').trim();
+  return stripLoneSurrogates(value)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(INVISIBLE_OR_CONTROL_PATTERN, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -188,7 +192,7 @@ function parseEntities(raw: unknown, globalIds: Set<string>): readonly Conceptua
 
     if (
       item.associatedRelationshipId !== undefined &&
-      !isNonEmptyString(item.associatedRelationshipId)
+      !isValidId(item.associatedRelationshipId)
     ) {
       return `${label}: campo "associatedRelationshipId" inválido.`;
     }
@@ -502,19 +506,28 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
   const relationshipIds = new Set(diagram.relationships.map((r) => r.id));
   const attributeById = new Map(diagram.attributes.map((a) => [a.id, a]));
 
+  const associativeEntityByRelId = new Map<string, ConceptualEntity>();
+
   for (const entity of diagram.entities) {
-    if (
-      entity.associatedRelationshipId !== undefined &&
-      !relationshipIds.has(entity.associatedRelationshipId)
-    ) {
-      return `Entidade "${entity.name}" aponta para um relacionamento inexistente ("${entity.associatedRelationshipId}").`;
+    if (entity.associatedRelationshipId !== undefined) {
+      if (!relationshipIds.has(entity.associatedRelationshipId)) {
+        return `Entidade "${entity.name}" aponta para um relacionamento inexistente ("${entity.associatedRelationshipId}").`;
+      }
+      if (associativeEntityByRelId.has(entity.associatedRelationshipId)) {
+        return `Relacionamento "${entity.associatedRelationshipId}" já está encapsulado por outra entidade associativa.`;
+      }
+      associativeEntityByRelId.set(entity.associatedRelationshipId, entity);
     }
   }
 
   for (const rel of diagram.relationships) {
+    const encapsulatingEntity = associativeEntityByRelId.get(rel.id);
     for (const conn of rel.connections) {
       if (!entityIds.has(conn.entityId)) {
         return `Relacionamento "${rel.name}" aponta para uma entidade inexistente ("${conn.entityId}").`;
+      }
+      if (encapsulatingEntity && conn.entityId === encapsulatingEntity.id) {
+        return `Entidade associativa "${encapsulatingEntity.name}" não pode participar do relacionamento que encapsula ("${rel.name}").`;
       }
     }
   }

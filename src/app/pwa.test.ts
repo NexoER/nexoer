@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import pkgRaw from '../../package.json?raw';
+import readmeRaw from '../../README.md?raw';
 import swRaw from '../../public/sw.js?raw';
 import appRaw from '../ui/App.tsx?raw';
 import { canRegisterServiceWorker } from './pwa.ts';
@@ -31,10 +32,11 @@ describe('pwa', () => {
     ).toBe(false);
   });
 
-  it('mantém versão sincronizada entre package.json, public/sw.js (CACHE_NAME) e selo em App.tsx', () => {
+  it('mantém versão sincronizada entre package.json, public/sw.js (CACHE_NAME), App.tsx e README.md', () => {
     const pkg = JSON.parse(pkgRaw) as { version?: string };
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(swRaw).toContain(`\${CACHE_PREFIX}v${pkg.version}`);
     expect(appRaw).toContain(`>v${pkg.version}<`);
+    expect(readmeRaw).toContain(`\`v${pkg.version}\``);
   });
 });

@@ -89,7 +89,7 @@ export function TabBar({
               onAuxClick={(event) => {
                 if (event.button === 1) {
                   event.preventDefault();
-                  onCloseTab(tab.id);
+                  handleCloseClick(tab.id);
                 }
               }}
             >

@@ -4,14 +4,27 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.3.1] - 2026-12-25
+
+### Corrigido
+- **Experiência do Sistema de Abas e foco (`App.tsx`, `TabBar.tsx`, `ExamplesModal.tsx`, `HelpModal.tsx`):**
+  - Limpeza de banners de erro/aviso de importação ao alternar de aba ou restaurar aba fechada, evitando vazamento visual entre projetos.
+  - Atalhos `Alt+1`..`Alt+6` agora funcionam mesmo com foco em campos editáveis (confirmando o texto em edição antes de trocar de aba), assim como o botão *"Manter esta janela"* no aviso de conflito entre janelas.
+  - Fechar aba pelo botão do meio do mouse restaura o foco para a aba ativa restante (sem cair no `<body>`).
+  - Abas inativas restauradas do `localStorage` ou de outra janela fazem enquadramento automático na primeira visita.
+  - Subtítulo do modal de Exemplos, drop overlay (`.nexoer.json`, `.brM3` ou `.xml`), toasts contextuais (aba atual vs nova aba) e guia de atalhos (`?`) atualizados.
+- **Legendas sensíveis à notação no painel lateral (`QuickEditBar.tsx`):** ao alternar para Peter Chen, os rótulos do inspetor refletem os símbolos reais da notação (`sublinhado`, `elipse tracejada`, `linha dupla` e `d`/`s`).
+- **Paridade de invariantes no núcleo (`serializer.ts`, `commands.ts`):** `deserializeDiagram` agora valida `associatedRelationshipId` com `isValidId`, impede duas entidades associativas no mesmo relacionamento ou associativa conectada ao próprio relacionamento encapsulado, e normaliza quebras de linha/espaços múltiplos em rótulos de linha única; `normalizeCanvasNoteText` aplica `.trim()` após truncamento.
+- **Documentação e metadados (`README.md`, `docs/arquitetura.md`, `CHANGELOG.md`, `index.html`, `manifest.webmanifest`, `pwa.test.ts`):** sincronização de versão e recursos da série `1.1.x`–`1.3.x`, com trava automática de versão no `README.md`.
+
 ## [1.3.0] - 2026-12-25
 
 ### Adicionado
 - **Sistema de abas para múltiplos projetos simultâneos (`src/app/workspace.ts`, `src/app/storage.ts`, `src/app/store.ts`, `src/ui/components/TabBar.tsx`):**
-  - Até **6 projetos abertos ao mesmo tempo** na barra de abas acessível (`WAI-ARIA tablist`, setas de navegação, `Home`/`End`, clique do meio para fechar e atalhos `Alt+1`..`Alt+6`).
+  - Até **6 projetos abertos ao mesmo tempo** na barra de abas acessível (`<nav>`/`<ul>` com `aria-current="page"`, setas de navegação, `Home`/`End`, clique do meio para fechar e atalhos `Alt+1`..`Alt+6`).
   - **Estado totalmente isolado por aba:** cada aba mantém sua própria notação visual (`Heuser | Chen`), histórico de desfazer/refazer, seleção e viewport (`zoom`/`pan`), permitindo comparar projetos em notações diferentes lado a lado sem alterar o formato `.nexoer.json` v1.
   - **Abertura e fechamento ergonômicos:** `Arquivo → Novo diagrama`, `Abrir`, Drag & Drop e Exemplos abrem em nova aba (reaproveitando uma aba vazia intocada quando aplicável); fechar aba oferece **Desfazer** no toast restaurando a aba na mesma posição com histórico e viewport preservados.
-  - **Persistência `nexoer:v2:workspace` com migração automática:** restaura automaticamente todas as abas e a aba ativa ao recarregar, migrando de forma transparente qualquer rascunho salvo no formato legado `nexoer:v1:autosave`, sem serializar durante pan/zoom ou seleção.
+  - **Persistência `nexoer:v2:workspace` e `nexoer:v2:active_tab` com migração automática:** restaura automaticamente todas as abas e a aba ativa ao recarregar, migrando de forma transparente qualquer rascunho salvo no formato legado `nexoer:v1:autosave`, sem serializar o workspace inteiro durante pan/zoom, seleção ou troca de aba.
   - **Fundação preparada para futuros tipos de modelagem:** discriminador `kind: 'conceptual'` por aba pronto para receber abas independentes de Modelo Lógico no futuro.
 
 ## [1.2.0] - 2026-12-23
@@ -177,3 +190,14 @@ Primeiro lançamento estável do **NexoER** para **Modelagem de Dados Conceitual
 - Identidade visual "Estúdio Técnico Limpo" com tokens claro/escuro, manifesto PWA e logo SVG geométrico.
 - Scaffold técnico com TypeScript, React, Vite, Vitest e workflows de CI e GitHub Pages.
 - Esqueleto inicial de domínio (`ConceptualDiagram` com `schemaVersion: 1`) e testes unitários.
+
+[1.3.1]: https://github.com/NexoER/nexoer/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/NexoER/nexoer/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/NexoER/nexoer/compare/v1.1.2...v1.2.0
+[1.1.2]: https://github.com/NexoER/nexoer/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/NexoER/nexoer/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/NexoER/nexoer/compare/v1.0.3...v1.1.0
+[1.0.3]: https://github.com/NexoER/nexoer/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/NexoER/nexoer/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/NexoER/nexoer/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/NexoER/nexoer/releases/tag/v1.0.0

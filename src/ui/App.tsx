@@ -191,7 +191,7 @@ export function App() {
   const isExportingRef = useRef(false);
   const pendingMenuFocusRef = useRef<'first' | 'last' | null>(null);
   const fitRafRef = useRef<number | null>(null);
-  const didInitialFitRef = useRef(false);
+  const fittedTabIdsRef = useRef<Set<string>>(new Set());
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
   const tabsRef = useRef(tabs);
@@ -329,15 +329,15 @@ export function App() {
     }
   }, [diagram.attributes.length, notationArrangeBanner]);
 
-  // Enquadra o diagrama inicial apenas uma vez na primeira pintura (evita resetar zoom ao trocar notação)
+  // Enquadra cada aba na primeira visita (evita resetar zoom ao trocar notação ou revisitar a aba)
   useEffect(() => {
-    if (didInitialFitRef.current) return;
-    didInitialFitRef.current = true;
+    if (fittedTabIdsRef.current.has(activeTabId)) return;
+    fittedTabIdsRef.current.add(activeTabId);
     const rafId = window.requestAnimationFrame(() => {
       fitDiagramToScreen();
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [fitDiagramToScreen]);
+  }, [activeTabId, fitDiagramToScreen]);
 
   const handleZoomStep = useCallback(
     (delta: number) => {
@@ -425,6 +425,8 @@ export function App() {
       if (tabId === activeTabId) return;
       commitActiveInputIfNeeded();
       clearTransientUiOnTabChange();
+      setFileError(null);
+      setImportNotice(null);
       selectTab(tabId);
     },
     [activeTabId, clearTransientUiOnTabChange, commitActiveInputIfNeeded, selectTab],
@@ -460,7 +462,11 @@ export function App() {
   );
 
   const applyLoadedDiagram = useCallback(
-    (next: ConceptualDiagram, feedbackMessage: string, notice: string | null = null) => {
+    (
+      next: ConceptualDiagram,
+      feedbackMessage: string | ((reusedActiveTab: boolean) => string),
+      notice: string | null = null,
+    ) => {
       const opened = openDiagramInTab(next, { notation });
       if (!opened.ok) {
         setOpenMenu(null);
@@ -471,6 +477,7 @@ export function App() {
         return;
       }
 
+      fittedTabIdsRef.current.add(opened.tabId);
       const expectedRequestId = loadRequestIdRef.current;
       resetConnectState();
       setNotationArrangeBanner(null);
@@ -478,7 +485,11 @@ export function App() {
       setInlineEditRequest(null);
       setFileError(null);
       setImportNotice(notice);
-      showToast(feedbackMessage);
+      showToast(
+        typeof feedbackMessage === 'function'
+          ? feedbackMessage(opened.reusedActiveTab)
+          : feedbackMessage,
+      );
       if (fitRafRef.current !== null) {
         window.cancelAnimationFrame(fitRafRef.current);
       }
@@ -601,16 +612,18 @@ export function App() {
         return;
       }
 
-      const toastMsg =
-        result.sourceFormat === 'brm3'
-          ? `Diagrama brModelo "${result.diagram.name}" importado em aba.`
-          : `Diagrama "${result.diagram.name}" aberto em aba.`;
+      const formatToastMsg = (reused: boolean) => {
+        const target = reused ? 'na aba atual' : 'em nova aba';
+        return result.sourceFormat === 'brm3'
+          ? `Diagrama brModelo "${result.diagram.name}" importado ${target}.`
+          : `Diagrama "${result.diagram.name}" aberto ${target}.`;
+      };
       const notice =
         result.warnings.length > 0
           ? `Importação .brM3 concluída com avisos: ${result.warnings.join(' ')}`
           : null;
 
-      applyLoadedDiagram(result.diagram, toastMsg, notice);
+      applyLoadedDiagram(result.diagram, formatToastMsg, notice);
     },
     [applyLoadedDiagram],
   );
@@ -638,7 +651,11 @@ export function App() {
     loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
     setNotationArrangeBanner(null);
-    applyLoadedDiagram(createStarterDiagram(notation), 'Exemplo "Loja Online" aberto em aba.');
+    applyLoadedDiagram(
+      createStarterDiagram(notation),
+      (reused) =>
+        `Exemplo "Loja Online" aberto ${reused ? 'na aba atual' : 'em nova aba'}.`,
+    );
     fileMenuButtonRef.current?.focus();
   }, [applyLoadedDiagram, commitActiveInputIfNeeded, notation]);
 
@@ -800,6 +817,22 @@ export function App() {
         return;
       }
 
+      if (
+        !mod &&
+        event.altKey &&
+        !event.shiftKey &&
+        !event.getModifierState?.('AltGraph') &&
+        /^Digit[1-6]$/.test(event.code)
+      ) {
+        const tabIndex = Number(event.code.slice(5)) - 1;
+        const targetTab = tabsRef.current[tabIndex];
+        if (targetTab) {
+          event.preventDefault();
+          handleSelectTab(targetTab.id);
+        }
+        return;
+      }
+
       if (isEditableElement(event.target)) return;
 
       if (mod && key === 'z' && !event.shiftKey) {
@@ -829,22 +862,6 @@ export function App() {
       if (mod && !event.altKey && !event.shiftKey && (key === '0' || event.code === 'Digit0')) {
         event.preventDefault();
         fitDiagramToScreen();
-        return;
-      }
-
-      if (
-        !mod &&
-        event.altKey &&
-        !event.shiftKey &&
-        !event.getModifierState?.('AltGraph') &&
-        /^Digit[1-6]$/.test(event.code)
-      ) {
-        const tabIndex = Number(event.code.slice(5)) - 1;
-        const targetTab = tabsRef.current[tabIndex];
-        if (targetTab) {
-          event.preventDefault();
-          handleSelectTab(targetTab.id);
-        }
         return;
       }
 
@@ -1318,7 +1335,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.3.0</span>
+          <span className={styles.badge}>v1.3.1</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1636,6 +1653,7 @@ export function App() {
               onClick={() => {
                 commitActiveInputIfNeeded();
                 clearTransientUiOnTabChange();
+                fittedTabIdsRef.current.clear();
                 acceptExternalConflict();
                 setFileError(null);
                 setImportNotice(null);
@@ -1648,6 +1666,7 @@ export function App() {
               type="button"
               className={styles.bannerButton}
               onClick={() => {
+                commitActiveInputIfNeeded();
                 const persisted = keepCurrentTabVersion();
                 showToast(
                   persisted
@@ -1789,6 +1808,7 @@ export function App() {
         <QuickEditBar
           key={`inspector:${activeTabId}`}
           diagram={diagram}
+          notation={notation}
           hidden={isInspectorCollapsed}
           selection={selection}
           selectedItems={selectedItems}
@@ -1863,6 +1883,8 @@ export function App() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   clearTransientUiOnTabChange();
+                  setFileError(null);
+                  setImportNotice(null);
                   const restored = restoreLastClosedTab();
                   if (!restored) {
                     setFileError(
@@ -1889,7 +1911,9 @@ export function App() {
 
       {isDraggingFile && (
         <div className={styles.dropOverlay} aria-hidden="true">
-          <div className={styles.dropCard}>Solte o arquivo .nexoer.json ou .brM3 para abrir</div>
+          <div className={styles.dropCard}>
+            Solte o arquivo .nexoer.json, .brM3 ou .xml para abrir
+          </div>
         </div>
       )}
 
@@ -1901,7 +1925,10 @@ export function App() {
           loadRequestIdRef.current += 1;
           commitActiveInputIfNeeded();
           setNotationArrangeBanner(null);
-          applyLoadedDiagram(nextDiagram, `Exemplo "${title}" aberto em aba.`);
+          applyLoadedDiagram(
+            nextDiagram,
+            (reused) => `Exemplo "${title}" aberto ${reused ? 'na aba atual' : 'em nova aba'}.`,
+          );
         }}
       />
 

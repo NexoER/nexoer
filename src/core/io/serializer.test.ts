@@ -444,4 +444,96 @@ describe('serializer', () => {
       ).ok,
     ).toBe(false);
   });
+
+  it('garante invariantes estruturais de entidade associativa e normaliza quebras/espaços em texto de linha única', () => {
+    const base = buildFullDiagram();
+    const relId = base.relationships[0]!.id;
+
+    // 1. Duas entidades associativas encapsulando o mesmo relacionamento devem ser rejeitadas
+    const dupAssociative = {
+      ...base,
+      entities: [
+        ...base.entities,
+        {
+          id: 'e_assoc_1',
+          name: 'Assoc1',
+          kind: 'associative',
+          associatedRelationshipId: relId,
+          position: { x: 300, y: 100 },
+        },
+        {
+          id: 'e_assoc_2',
+          name: 'Assoc2',
+          kind: 'associative',
+          associatedRelationshipId: relId,
+          position: { x: 340, y: 140 },
+        },
+      ],
+    };
+    const resDup = deserializeDiagram(JSON.stringify(dupAssociative));
+    expect(resDup.ok).toBe(false);
+
+    // 2. Entidade associativa participando como ponta do relacionamento que ela mesma encapsula deve ser rejeitada
+    const selfConnAssociative = {
+      ...base,
+      entities: [
+        ...base.entities,
+        {
+          id: 'e_assoc_self',
+          name: 'AssocSelf',
+          kind: 'associative',
+          associatedRelationshipId: relId,
+          position: { x: 300, y: 100 },
+        },
+      ],
+      relationships: [
+        {
+          ...base.relationships[0]!,
+          connections: [
+            ...base.relationships[0]!.connections,
+            {
+              id: 'c_self_assoc',
+              entityId: 'e_assoc_self',
+              cardinality: { min: '1', max: '1' },
+            },
+          ],
+        },
+        ...base.relationships.slice(1),
+      ],
+    };
+    const resSelf = deserializeDiagram(JSON.stringify(selfConnAssociative));
+    expect(resSelf.ok).toBe(false);
+
+    // 3. associatedRelationshipId com espaços/controle deve ser rejeitado por isValidId
+    const badAssocId = {
+      ...base,
+      entities: [
+        ...base.entities,
+        {
+          id: 'e_assoc_bad_id',
+          name: 'AssocBad',
+          kind: 'associative',
+          associatedRelationshipId: ` ${relId} `,
+          position: { x: 300, y: 100 },
+        },
+      ],
+    };
+    expect(deserializeDiagram(JSON.stringify(badAssocId)).ok).toBe(false);
+
+    // 4. Quebras de linha e espaços múltiplos em nomes de linha única viram espaço simples
+    const multilineNamePayload = {
+      ...base,
+      name: 'Clínica\n  Médica\t\tCentral',
+      entities: [
+        { ...base.entities[0]!, name: 'Paciente\r\n   VIP' },
+        ...base.entities.slice(1),
+      ],
+    };
+    const resNormalized = deserializeDiagram(JSON.stringify(multilineNamePayload));
+    expect(resNormalized.ok).toBe(true);
+    if (resNormalized.ok) {
+      expect(resNormalized.diagram.name).toBe('Clínica Médica Central');
+      expect(resNormalized.diagram.entities[0]?.name).toBe('Paciente VIP');
+    }
+  });
 });

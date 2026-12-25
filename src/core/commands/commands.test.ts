@@ -782,5 +782,10 @@ describe('commands', () => {
     expect(diagram.specializations[0]!.childEntityIds).toEqual(['ea1']);
     diagram = updateSpecialization(diagram, 's1', { parentEntityId: 'ea1' }, T1);
     expect(diagram.specializations[0]!.childEntityIds).toEqual([]);
+
+    // normalizeCanvasNoteText remove espaços residuais à direita após truncamento em MAX_NOTES_LENGTH
+    const paddedOverflow = `${'A'.repeat(MAX_NOTES_LENGTH - 5)}     extra`;
+    diagram = addCanvasNote(diagram, { id: 'n_trim', text: paddedOverflow, position: { x: 20, y: 20 } }, T1);
+    expect(diagram.canvasNotes?.[0]?.text).toBe('A'.repeat(MAX_NOTES_LENGTH - 5));
   });
 });

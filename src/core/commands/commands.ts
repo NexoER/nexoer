@@ -1079,7 +1079,7 @@ function normalizeCanvasNoteText(text: string): string {
       .replace(/\r\n?/g, '\n')
       .trim(),
     MAX_NOTES_LENGTH,
-  );
+  ).trim();
   const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
   return visible.length > 0 ? cleaned : '';
 }

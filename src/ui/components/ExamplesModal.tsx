@@ -97,7 +97,7 @@ export function ExamplesModal({
             </h2>
             <p id={subtitleId} className={styles.subtitle}>
               Casos reais de comércio, indústria, saúde, serviços e agronegócio com minimundo e observações
-              para o Dicionário de Dados. Você pode desfazer com Ctrl+Z após abrir.
+              para o Dicionário de Dados. O exemplo abre em uma nova aba sem sobrescrever seus diagramas abertos.
             </p>
           </div>
           <button
