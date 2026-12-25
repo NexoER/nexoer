@@ -32,8 +32,9 @@ src/
 │       ├── dataDictionary.ts     # Gerador de Dicionário de Dados em Markdown (.md)
 │       └── filename.ts           # Sanitizador multiplataforma de nomes de arquivo
 ├── app/                          # Camada de aplicação (estado, sessão e adaptadores web)
-│   ├── store.ts                  # Hook de sessão, histórico, viewport, tema e conflito multiaba
-│   ├── storage.ts                # Salvamento automático resiliente em localStorage (safeStorage)
+│   ├── workspace.ts              # Operações puras de gerenciamento de múltiplas abas (até 6 projetos, notação independente e discriminador de tipo)
+│   ├── store.ts                  # Hook de sessão multiabas (histórico, viewport e notação isolados por aba, tema e conflito entre janelas)
+│   ├── storage.ts                # Salvamento automático resiliente em localStorage (workspace v2 com migração automática de v1)
 │   ├── fileIo.ts                 # Abertura/download seguro de arquivos locais
 │   ├── exportImage.ts            # Rasterizador SVG -> PNG 2x (teto 8192px / 16 MP iOS-safe)
 │   ├── pwa.ts                    # Registro resiliente do Service Worker offline
@@ -43,7 +44,7 @@ src/
     ├── tokens/                   # Design Tokens (claro/escuro/opacos) e base.css (forced-colors)
     ├── canvas/                   # HeuserCanvas SVG (mouse, teclado, deslize com 1 dedo e pinça com 2 dedos)
     ├── panels/                   # Toolbar e QuickEditBar (inspetor, leitura e validador)
-    └── components/               # NexoLogo, ExamplesModal, HelpModal, AttributeListEditor, DraftInputs
+    └── components/               # NexoLogo, TabBar, ExamplesModal, HelpModal, AttributeListEditor, DraftInputs
 public/
 ├── sw.js                         # Service Worker offline (Network-First navegação, Cache-First assets)
 ├── manifest.webmanifest          # Manifesto PWA com ícones any + maskable

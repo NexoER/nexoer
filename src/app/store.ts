@@ -3,7 +3,6 @@ import {
   canRedo,
   canUndo,
   createEmptyDiagram,
-  createHistory,
   createId,
   getCanvasNotes,
   pushHistory,
@@ -11,21 +10,46 @@ import {
   undoHistory,
   type ConceptualDiagram,
   type DiagramNotation,
-  type HistoryState,
   type SceneBounds,
 } from '../core/index.ts';
 import { createStarterDiagram } from './sampleDiagram.ts';
 import {
-  AUTOSAVE_STORAGE_KEY,
-  loadAutosavedDiagram,
-  parseExternalAutosaveEvent,
+  WORKSPACE_STORAGE_KEY,
+  loadAutosavedWorkspace,
+  parseExternalWorkspaceEvent,
   readStoredNotation,
   readStoredTheme,
-  writeAutosavedDiagram,
+  removeLegacyAutosave,
+  writeAutosavedWorkspace,
+  writeStoredActiveTabId,
   writeStoredNotation,
   writeStoredTheme,
-  type ExternalAutosaveConflict,
+  type ExternalWorkspaceConflict,
 } from './storage.ts';
+import {
+  DEFAULT_VIEWPORT,
+  MAX_WORKSPACE_TABS,
+  closeWorkspaceTab,
+  createBlankTabInWorkspace,
+  createConceptualTab,
+  createWorkspace,
+  getActiveTab,
+  openDiagramInWorkspace,
+  restoreClosedTabInWorkspace,
+  selectWorkspaceTab,
+  toPersistedWorkspaceTabs,
+  updateActiveTab,
+  type ClosedTabSnapshot,
+  type DocumentTabKind,
+  type Selection,
+  type SelectionKind,
+  type Viewport,
+  type WorkspaceState,
+  type WorkspaceTab,
+} from './workspace.ts';
+
+export type { DocumentTabKind, Selection, SelectionKind, Viewport, WorkspaceTab };
+export { MAX_WORKSPACE_TABS };
 
 export type ThemeMode = 'light' | 'dark' | 'academic';
 
@@ -33,24 +57,10 @@ export function getNextThemeMode(current: ThemeMode): ThemeMode {
   return current === 'light' ? 'dark' : current === 'dark' ? 'academic' : 'light';
 }
 
-export type SelectionKind = 'entity' | 'relationship' | 'attribute' | 'specialization' | 'note';
-
-export interface Selection {
-  readonly kind: SelectionKind;
-  readonly id: string;
-}
-
-export interface Viewport {
-  readonly panX: number;
-  readonly panY: number;
-  readonly zoom: number;
-}
-
 export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'unavailable' | 'paused-conflict';
 
 export const MIN_ZOOM = 0.35;
 export const MAX_ZOOM = 2.5;
-const DEFAULT_VIEWPORT: Viewport = { panX: 0, panY: 0, zoom: 1 };
 const AUTOSAVE_DEBOUNCE_MS = 400;
 
 export function clampZoom(zoom: number): number {
@@ -173,7 +183,32 @@ export function computeFitToScreenViewport(
   };
 }
 
+export type OpenInTabOutcome =
+  | { readonly ok: true; readonly tabId: string; readonly reusedActiveTab: boolean }
+  | { readonly ok: false; readonly reason: 'limit' };
+
+export type CreateNewTabOutcome =
+  | { readonly ok: true; readonly tabId: string }
+  | { readonly ok: false; readonly reason: 'limit' };
+
+export interface CloseTabOutcome {
+  readonly closedName: string;
+  readonly createdFallbackTab: boolean;
+}
+
 export interface AppSessionState {
+  readonly tabs: readonly WorkspaceTab[];
+  readonly activeTabId: string;
+  readonly maxTabs: number;
+  readonly selectTab: (tabId: string) => void;
+  readonly createNewTab: (kind?: DocumentTabKind) => CreateNewTabOutcome;
+  readonly openDiagramInTab: (
+    next: ConceptualDiagram,
+    options?: { readonly notation?: DiagramNotation; readonly reuseIfPristineEmpty?: boolean },
+  ) => OpenInTabOutcome;
+  readonly closeTab: (tabId: string) => CloseTabOutcome | null;
+  readonly restoreLastClosedTab: () => boolean;
+  readonly canRestoreClosedTab: boolean;
   readonly diagram: ConceptualDiagram;
   readonly getLatestDiagram: () => ConceptualDiagram;
   readonly canUndo: boolean;
@@ -207,7 +242,7 @@ export interface AppSessionState {
   readonly lastSavedAt: string | null;
   readonly storageWarning: string | null;
   readonly dismissStorageWarning: () => void;
-  readonly externalConflict: ExternalAutosaveConflict | null;
+  readonly externalConflict: ExternalWorkspaceConflict | null;
   readonly acceptExternalConflict: () => void;
   readonly keepCurrentTabVersion: () => boolean;
 }
@@ -229,63 +264,75 @@ function resolveInitialNotation(): DiagramNotation {
 }
 
 interface InitialSessionBootstrap {
-  readonly diagram: ConceptualDiagram;
+  readonly workspace: WorkspaceState;
   readonly autosaveStatus: AutosaveStatus;
   readonly lastSavedAt: string | null;
   readonly storageWarning: string | null;
+  readonly migratedFromV1: boolean;
 }
 
 function bootstrapInitialSession(initialNotation: DiagramNotation): InitialSessionBootstrap {
-  const loaded = loadAutosavedDiagram();
+  const loaded = loadAutosavedWorkspace(initialNotation);
   if (loaded.status === 'restored') {
+    const restoredTabs = loaded.tabs.map((entry) =>
+      createConceptualTab(entry.diagram, entry.notation, { id: entry.id }),
+    );
     return {
-      diagram: loaded.diagram,
+      workspace: createWorkspace(restoredTabs, loaded.activeTabId),
       autosaveStatus: 'saved',
       lastSavedAt: loaded.savedAt,
       storageWarning: null,
+      migratedFromV1: loaded.migratedFromV1,
     };
   }
   if (loaded.status === 'corrupt') {
     return {
-      diagram: createStarterDiagram(initialNotation),
+      workspace: createWorkspace([
+        createConceptualTab(createStarterDiagram(initialNotation), initialNotation),
+      ]),
       autosaveStatus: 'idle',
       lastSavedAt: null,
       storageWarning: loaded.warning,
+      migratedFromV1: false,
     };
   }
   if (loaded.status === 'unavailable') {
     return {
-      diagram: createStarterDiagram(initialNotation),
+      workspace: createWorkspace([
+        createConceptualTab(createStarterDiagram(initialNotation), initialNotation),
+      ]),
       autosaveStatus: 'unavailable',
       lastSavedAt: null,
       storageWarning:
         'O armazenamento local do navegador está bloqueado. Suas alterações não serão salvas automaticamente — use "Salvar" para baixar o arquivo .nexoer.json.',
+      migratedFromV1: false,
     };
   }
   return {
-    diagram: createStarterDiagram(initialNotation),
+    workspace: createWorkspace([
+      createConceptualTab(createStarterDiagram(initialNotation), initialNotation),
+    ]),
     autosaveStatus: 'idle',
     lastSavedAt: null,
     storageWarning: null,
+    migratedFromV1: false,
   };
 }
 
 /**
- * Estado principal da camada de aplicação com histórico undo/redo, auto-save resiliente, seleção segura e viewport.
+ * Estado principal da camada de aplicação com múltiplas abas isoladas (histórico, notação,
+ * seleção e viewport por aba) e auto-save resiliente em `localStorage`.
  */
 export function useAppSession(): AppSessionState {
-  const [notation, setNotationState] = useState<DiagramNotation>(resolveInitialNotation);
-  const notationRef = useRef<DiagramNotation>(notation);
-  notationRef.current = notation;
+  const defaultNotationRef = useRef<DiagramNotation>(resolveInitialNotation());
 
   const [bootstrap] = useState<InitialSessionBootstrap>(() =>
-    bootstrapInitialSession(notationRef.current),
+    bootstrapInitialSession(defaultNotationRef.current),
   );
-  const [history, setHistory] = useState<HistoryState<ConceptualDiagram>>(() =>
-    createHistory(bootstrap.diagram),
-  );
-  const [selectedItems, setSelectedItemsState] = useState<readonly Selection[]>([]);
-  const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
+  const [workspace, setWorkspace] = useState<WorkspaceState>(bootstrap.workspace);
+  const [persistRevision, setPersistRevision] = useState<number>(bootstrap.migratedFromV1 ? 1 : 0);
+  const [lastClosedTab, setLastClosedTab] = useState<ClosedTabSnapshot | null>(null);
+
   const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
   const [theme, setTheme] = useState<ThemeMode>(resolveInitialTheme);
   const themeRef = useRef<ThemeMode>(theme);
@@ -294,24 +341,50 @@ export function useAppSession(): AppSessionState {
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>(bootstrap.autosaveStatus);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(bootstrap.lastSavedAt);
   const [storageWarning, setStorageWarning] = useState<string | null>(bootstrap.storageWarning);
-  const [externalConflict, setExternalConflict] = useState<ExternalAutosaveConflict | null>(null);
+  const [externalConflict, setExternalConflict] = useState<ExternalWorkspaceConflict | null>(null);
 
-  const tabIdRef = useRef<string>(createId('tab'));
-  const historyRef = useRef<HistoryState<ConceptualDiagram>>(history);
-  const hasDirtyChangeRef = useRef<boolean>(false);
-  const pendingSaveRef = useRef<ConceptualDiagram | null>(null);
+  const windowIdRef = useRef<string>(createId('win'));
+  const workspaceRef = useRef<WorkspaceState>(workspace);
+  workspaceRef.current = workspace;
+  const lastClosedTabRef = useRef<ClosedTabSnapshot | null>(lastClosedTab);
+  lastClosedTabRef.current = lastClosedTab;
+
+  const hasDirtyChangeRef = useRef<boolean>(bootstrap.migratedFromV1);
+  const migratedFromV1Ref = useRef<boolean>(bootstrap.migratedFromV1);
+  const pendingSaveRef = useRef<WorkspaceState | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const conflictPausedRef = useRef<boolean>(false);
 
-  const effectiveSelectedItems = filterValidSelections(history.present, selectedItems);
+  const activeTab = getActiveTab(workspace);
+  const activeDiagram = activeTab.history.present;
+  const effectiveSelectedItems = filterValidSelections(activeDiagram, activeTab.selectedItems);
   const effectiveSelection =
     effectiveSelectedItems.length === 1 ? effectiveSelectedItems[0]! : null;
 
-  useEffect(() => {
-    if (selectedItems.length !== effectiveSelectedItems.length) {
-      setSelectedItemsState(effectiveSelectedItems);
+  const commitWorkspace = useCallback((next: WorkspaceState, shouldPersist: boolean) => {
+    workspaceRef.current = next;
+    setWorkspace(next);
+    if (shouldPersist) {
+      hasDirtyChangeRef.current = true;
+      if (!conflictPausedRef.current) {
+        pendingSaveRef.current = next;
+      }
+      setPersistRevision((rev) => rev + 1);
     }
-  }, [effectiveSelectedItems, selectedItems.length]);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab.selectedItems.length !== effectiveSelectedItems.length) {
+      const cleaned = updateActiveTab(workspaceRef.current, (tab) => {
+        const valid = filterValidSelections(tab.history.present, tab.selectedItems);
+        return valid.length === tab.selectedItems.length ? tab : { ...tab, selectedItems: valid };
+      });
+      if (cleaned !== workspaceRef.current) {
+        workspaceRef.current = cleaned;
+        setWorkspace(cleaned);
+      }
+    }
+  }, [activeTab.selectedItems.length, effectiveSelectedItems.length]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -328,22 +401,31 @@ export function useAppSession(): AppSessionState {
     return () => mq.removeEventListener?.('change', handleSystemThemeChange);
   }, []);
 
-  const flushDiagramNow = useCallback((targetDiagram: ConceptualDiagram): boolean => {
+  const flushWorkspaceNow = useCallback((targetWorkspace: WorkspaceState): boolean => {
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
     pendingSaveRef.current = null;
 
-    const result = writeAutosavedDiagram(targetDiagram, tabIdRef.current);
+    const result = writeAutosavedWorkspace(
+      toPersistedWorkspaceTabs(targetWorkspace),
+      targetWorkspace.activeTabId,
+      windowIdRef.current,
+    );
     if (result.ok) {
+      writeStoredActiveTabId(targetWorkspace.activeTabId);
+      if (migratedFromV1Ref.current) {
+        migratedFromV1Ref.current = false;
+        removeLegacyAutosave();
+      }
       setAutosaveStatus('saved');
       setLastSavedAt(result.savedAt);
       return true;
     } else if (result.reason === 'quota') {
       setAutosaveStatus('unavailable');
       setStorageWarning(
-        'O espaço local do navegador ficou cheio. Use "Salvar" para baixar o arquivo .nexoer.json com segurança.',
+        'O espaço local do navegador ficou cheio. Feche abas não usadas ou use "Salvar" para baixar o arquivo .nexoer.json com segurança.',
       );
       return false;
     } else {
@@ -353,11 +435,11 @@ export function useAppSession(): AppSessionState {
   }, []);
 
   useEffect(() => {
-    if (!hasDirtyChangeRef.current || conflictPausedRef.current) {
+    if (!hasDirtyChangeRef.current || conflictPausedRef.current || persistRevision === 0) {
       return;
     }
 
-    pendingSaveRef.current = history.present;
+    pendingSaveRef.current = workspaceRef.current;
     setAutosaveStatus('saving');
 
     if (saveTimerRef.current !== null) {
@@ -367,7 +449,7 @@ export function useAppSession(): AppSessionState {
     saveTimerRef.current = window.setTimeout(() => {
       const toPersist = pendingSaveRef.current;
       if (toPersist && !conflictPausedRef.current) {
-        flushDiagramNow(toPersist);
+        flushWorkspaceNow(toPersist);
       }
     }, AUTOSAVE_DEBOUNCE_MS);
 
@@ -377,13 +459,13 @@ export function useAppSession(): AppSessionState {
         saveTimerRef.current = null;
       }
     };
-  }, [flushDiagramNow, history.present]);
+  }, [flushWorkspaceNow, persistRevision]);
 
   useEffect(() => {
     const flushIfPending = () => {
       const pending = pendingSaveRef.current;
       if (pending && !conflictPausedRef.current) {
-        flushDiagramNow(pending);
+        flushWorkspaceNow(pending);
       }
     };
 
@@ -394,8 +476,8 @@ export function useAppSession(): AppSessionState {
     };
 
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== AUTOSAVE_STORAGE_KEY) return;
-      const incoming = parseExternalAutosaveEvent(event.newValue, tabIdRef.current);
+      if (event.key !== WORKSPACE_STORAGE_KEY) return;
+      const incoming = parseExternalWorkspaceEvent(event.newValue, windowIdRef.current);
       if (!incoming) return;
 
       if (saveTimerRef.current !== null) {
@@ -417,70 +499,181 @@ export function useAppSession(): AppSessionState {
       window.removeEventListener('pagehide', flushIfPending);
       window.removeEventListener('storage', handleStorage);
     };
-  }, [flushDiagramNow]);
+  }, [flushWorkspaceNow]);
 
-  const getLatestDiagram = useCallback(() => historyRef.current.present, []);
-
-  const dispatch = useCallback((updater: (current: ConceptualDiagram) => ConceptualDiagram) => {
-    const nextPresent = updater(historyRef.current.present);
-    if (nextPresent === historyRef.current.present) {
-      return;
-    }
-    hasDirtyChangeRef.current = true;
-    const nextHistory = pushHistory(historyRef.current, nextPresent);
-    historyRef.current = nextHistory;
-    if (!conflictPausedRef.current) {
-      pendingSaveRef.current = nextPresent;
-    }
-    setHistory(nextHistory);
-  }, []);
-
-  const undo = useCallback(() => {
-    const nextHistory = undoHistory(historyRef.current);
-    if (nextHistory === historyRef.current) {
-      return;
-    }
-    hasDirtyChangeRef.current = true;
-    historyRef.current = nextHistory;
-    setHistory(nextHistory);
-  }, []);
-
-  const redo = useCallback(() => {
-    const nextHistory = redoHistory(historyRef.current);
-    if (nextHistory === historyRef.current) {
-      return;
-    }
-    hasDirtyChangeRef.current = true;
-    historyRef.current = nextHistory;
-    setHistory(nextHistory);
-  }, []);
-
-  const setSelection = useCallback((next: Selection | null) => {
-    setSelectedItemsState(next ? [next] : []);
-  }, []);
-
-  const setSelectedItems = useCallback(
-    (next: readonly Selection[], additive = false) => {
-      setSelectedItemsState((prev) =>
-        dedupeSelections(additive ? [...prev, ...next] : next),
-      );
-    },
+  const getLatestDiagram = useCallback(
+    () => getActiveTab(workspaceRef.current).history.present,
     [],
   );
 
-  const toggleSelectionItem = useCallback((item: Selection) => {
-    const key = selectionKey(item);
-    setSelectedItemsState((prev) => {
-      const exists = prev.some((entry) => selectionKey(entry) === key);
-      if (exists) {
-        return prev.filter((entry) => selectionKey(entry) !== key);
+  const selectTab = useCallback(
+    (tabId: string) => {
+      const next = selectWorkspaceTab(workspaceRef.current, tabId);
+      if (next === workspaceRef.current) return;
+      if (!conflictPausedRef.current) {
+        writeStoredActiveTabId(tabId);
       }
-      return [...prev, item];
-    });
-  }, []);
+      commitWorkspace(next, false);
+    },
+    [commitWorkspace],
+  );
+
+  const createNewTab = useCallback(
+    (kind: DocumentTabKind = 'conceptual'): CreateNewTabOutcome => {
+      const result = createBlankTabInWorkspace(
+        workspaceRef.current,
+        defaultNotationRef.current,
+        kind,
+      );
+      if (!result.ok) {
+        return result;
+      }
+      commitWorkspace(result.workspace, true);
+      return { ok: true, tabId: result.tabId };
+    },
+    [commitWorkspace],
+  );
+
+  const openDiagramInTab = useCallback(
+    (
+      nextDiagram: ConceptualDiagram,
+      options?: { readonly notation?: DiagramNotation; readonly reuseIfPristineEmpty?: boolean },
+    ): OpenInTabOutcome => {
+      const notation = options?.notation ?? defaultNotationRef.current;
+      const result = openDiagramInWorkspace(workspaceRef.current, nextDiagram, notation, {
+        reuseIfPristineEmpty: options?.reuseIfPristineEmpty,
+      });
+      if (!result.ok) {
+        return result;
+      }
+      commitWorkspace(result.workspace, true);
+      return {
+        ok: true,
+        tabId: result.tabId,
+        reusedActiveTab: result.reusedActiveTab,
+      };
+    },
+    [commitWorkspace],
+  );
+
+  const closeTab = useCallback(
+    (tabId: string): CloseTabOutcome | null => {
+      const result = closeWorkspaceTab(
+        workspaceRef.current,
+        tabId,
+        defaultNotationRef.current,
+      );
+      if (!result) return null;
+
+      lastClosedTabRef.current = result.snapshot;
+      setLastClosedTab(result.snapshot);
+      commitWorkspace(result.workspace, true);
+      return {
+        closedName: result.snapshot.tab.history.present.name,
+        createdFallbackTab: result.snapshot.createdFallbackTab,
+      };
+    },
+    [commitWorkspace],
+  );
+
+  const restoreLastClosedTab = useCallback((): boolean => {
+    const snapshot = lastClosedTabRef.current;
+    if (!snapshot) return false;
+    const restored = restoreClosedTabInWorkspace(workspaceRef.current, snapshot);
+    if (!restored.ok) return false;
+
+    lastClosedTabRef.current = null;
+    setLastClosedTab(null);
+    commitWorkspace(restored.workspace, true);
+    return true;
+  }, [commitWorkspace]);
+
+  const dispatch = useCallback(
+    (updater: (current: ConceptualDiagram) => ConceptualDiagram) => {
+      const currentTab = getActiveTab(workspaceRef.current);
+      const nextPresent = updater(currentTab.history.present);
+      if (nextPresent === currentTab.history.present) {
+        return;
+      }
+      const nextHistory = pushHistory(currentTab.history, nextPresent);
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+        ...tab,
+        history: nextHistory,
+      }));
+      commitWorkspace(nextWorkspace, true);
+    },
+    [commitWorkspace],
+  );
+
+  const undo = useCallback(() => {
+    const currentTab = getActiveTab(workspaceRef.current);
+    const nextHistory = undoHistory(currentTab.history);
+    if (nextHistory === currentTab.history) {
+      return;
+    }
+    const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+      ...tab,
+      history: nextHistory,
+    }));
+    commitWorkspace(nextWorkspace, true);
+  }, [commitWorkspace]);
+
+  const redo = useCallback(() => {
+    const currentTab = getActiveTab(workspaceRef.current);
+    const nextHistory = redoHistory(currentTab.history);
+    if (nextHistory === currentTab.history) {
+      return;
+    }
+    const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+      ...tab,
+      history: nextHistory,
+    }));
+    commitWorkspace(nextWorkspace, true);
+  }, [commitWorkspace]);
+
+  const setSelection = useCallback(
+    (next: Selection | null) => {
+      const nextItems = next ? [next] : [];
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+        ...tab,
+        selectedItems: nextItems,
+      }));
+      commitWorkspace(nextWorkspace, false);
+    },
+    [commitWorkspace],
+  );
+
+  const setSelectedItems = useCallback(
+    (next: readonly Selection[], additive = false) => {
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+        ...tab,
+        selectedItems: dedupeSelections(additive ? [...tab.selectedItems, ...next] : next),
+      }));
+      commitWorkspace(nextWorkspace, false);
+    },
+    [commitWorkspace],
+  );
+
+  const toggleSelectionItem = useCallback(
+    (item: Selection) => {
+      const key = selectionKey(item);
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => {
+        const exists = tab.selectedItems.some((entry) => selectionKey(entry) === key);
+        const nextItems = exists
+          ? tab.selectedItems.filter((entry) => selectionKey(entry) !== key)
+          : [...tab.selectedItems, item];
+        return {
+          ...tab,
+          selectedItems: nextItems,
+        };
+      });
+      commitWorkspace(nextWorkspace, false);
+    },
+    [commitWorkspace],
+  );
 
   const selectAll = useCallback(() => {
-    const current = historyRef.current.present;
+    const current = getActiveTab(workspaceRef.current).history.present;
     const all: Selection[] = [
       ...current.entities.map((e): Selection => ({ kind: 'entity', id: e.id })),
       ...current.relationships.map((r): Selection => ({ kind: 'relationship', id: r.id })),
@@ -488,61 +681,98 @@ export function useAppSession(): AppSessionState {
       ...current.specializations.map((s): Selection => ({ kind: 'specialization', id: s.id })),
       ...getCanvasNotes(current).map((n): Selection => ({ kind: 'note', id: n.id })),
     ];
-    setSelectedItemsState(all);
-  }, []);
+    const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+      ...tab,
+      selectedItems: all,
+    }));
+    commitWorkspace(nextWorkspace, false);
+  }, [commitWorkspace]);
 
   const clearSelection = useCallback(() => {
-    setSelectedItemsState([]);
-  }, []);
+    const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) =>
+      tab.selectedItems.length === 0 ? tab : { ...tab, selectedItems: [] },
+    );
+    commitWorkspace(nextWorkspace, false);
+  }, [commitWorkspace]);
 
-  const panBy = useCallback((dx: number, dy: number) => {
-    setViewport((prev) => ({
-      ...prev,
-      panX: prev.panX + dx,
-      panY: prev.panY + dy,
-    }));
-  }, []);
+  const setViewport = useCallback(
+    (next: Viewport | ((prev: Viewport) => Viewport)) => {
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => {
+        const resolved = typeof next === 'function' ? next(tab.viewport) : next;
+        if (
+          resolved.panX === tab.viewport.panX &&
+          resolved.panY === tab.viewport.panY &&
+          resolved.zoom === tab.viewport.zoom
+        ) {
+          return tab;
+        }
+        return { ...tab, viewport: resolved };
+      });
+      if (nextWorkspace !== workspaceRef.current) {
+        commitWorkspace(nextWorkspace, false);
+      }
+    },
+    [commitWorkspace],
+  );
 
-  const zoomBy = useCallback((delta: number) => {
-    setViewport((prev) => ({
-      ...prev,
-      zoom: clampZoom(Number((prev.zoom + delta).toFixed(2))),
-    }));
-  }, []);
+  const panBy = useCallback(
+    (dx: number, dy: number) => {
+      setViewport((prev) => ({
+        ...prev,
+        panX: prev.panX + dx,
+        panY: prev.panY + dy,
+      }));
+    },
+    [setViewport],
+  );
 
-  const zoomAt = useCallback((delta: number, anchorX: number, anchorY: number) => {
-    setViewport((prev) => zoomViewportAt(prev, delta, anchorX, anchorY));
-  }, []);
+  const zoomBy = useCallback(
+    (delta: number) => {
+      setViewport((prev) => ({
+        ...prev,
+        zoom: clampZoom(Number((prev.zoom + delta).toFixed(2))),
+      }));
+    },
+    [setViewport],
+  );
+
+  const zoomAt = useCallback(
+    (delta: number, anchorX: number, anchorY: number) => {
+      setViewport((prev) => zoomViewportAt(prev, delta, anchorX, anchorY));
+    },
+    [setViewport],
+  );
 
   const resetViewport = useCallback(() => {
     setViewport(DEFAULT_VIEWPORT);
-  }, []);
+  }, [setViewport]);
 
   const toggleSnap = useCallback(() => {
     setSnapEnabled((prev) => !prev);
   }, []);
 
-  const loadDiagram = useCallback((nextDiagram: ConceptualDiagram) => {
-    conflictPausedRef.current = false;
-    setExternalConflict(null);
-    hasDirtyChangeRef.current = true;
-    const nextHistory = pushHistory(historyRef.current, nextDiagram);
-    historyRef.current = nextHistory;
-    setHistory(nextHistory);
-    setSelectedItemsState([]);
-    setViewport(DEFAULT_VIEWPORT);
-  }, []);
+  const loadDiagram = useCallback(
+    (nextDiagram: ConceptualDiagram) => {
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+        ...tab,
+        history: pushHistory(tab.history, nextDiagram),
+        selectedItems: [],
+        viewport: DEFAULT_VIEWPORT,
+      }));
+      commitWorkspace(nextWorkspace, true);
+    },
+    [commitWorkspace],
+  );
 
   const resetToEmptyDiagram = useCallback(() => {
-    conflictPausedRef.current = false;
-    setExternalConflict(null);
-    hasDirtyChangeRef.current = true;
-    const nextHistory = pushHistory(historyRef.current, createEmptyDiagram());
-    historyRef.current = nextHistory;
-    setHistory(nextHistory);
-    setSelectedItemsState([]);
-    setViewport(DEFAULT_VIEWPORT);
-  }, []);
+    const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+      ...tab,
+      history: pushHistory(tab.history, createEmptyDiagram()),
+      selectedItems: [],
+      viewport: DEFAULT_VIEWPORT,
+    }));
+    commitWorkspace(nextWorkspace, true);
+  }, [commitWorkspace]);
 
   const toggleTheme = useCallback(() => {
     const next = getNextThemeMode(themeRef.current);
@@ -551,19 +781,26 @@ export function useAppSession(): AppSessionState {
     setTheme(next);
   }, []);
 
-  const setNotation = useCallback((next: DiagramNotation) => {
-    if (next === notationRef.current) return;
-    notationRef.current = next;
-    writeStoredNotation(next);
-    setNotationState(next);
-  }, []);
+  const setNotation = useCallback(
+    (next: DiagramNotation) => {
+      const currentTab = getActiveTab(workspaceRef.current);
+      if (next === currentTab.notation) return;
+      defaultNotationRef.current = next;
+      writeStoredNotation(next);
+      const nextWorkspace = updateActiveTab(workspaceRef.current, (tab) => ({
+        ...tab,
+        notation: next,
+      }));
+      commitWorkspace(nextWorkspace, true);
+    },
+    [commitWorkspace],
+  );
 
   const toggleNotation = useCallback(() => {
-    const next: DiagramNotation = notationRef.current === 'heuser' ? 'chen' : 'heuser';
-    notationRef.current = next;
-    writeStoredNotation(next);
-    setNotationState(next);
-  }, []);
+    const currentTab = getActiveTab(workspaceRef.current);
+    const next: DiagramNotation = currentTab.notation === 'heuser' ? 'chen' : 'heuser';
+    setNotation(next);
+  }, [setNotation]);
 
   const dismissStorageWarning = useCallback(() => {
     setStorageWarning(null);
@@ -573,12 +810,16 @@ export function useAppSession(): AppSessionState {
     if (!externalConflict) return;
     conflictPausedRef.current = false;
     hasDirtyChangeRef.current = false;
-    const incoming = externalConflict.diagram;
+    lastClosedTabRef.current = null;
+    setLastClosedTab(null);
+    const restoredTabs = externalConflict.tabs.map((entry) =>
+      createConceptualTab(entry.diagram, entry.notation, { id: entry.id }),
+    );
+    const nextWorkspace = createWorkspace(restoredTabs, externalConflict.activeTabId);
     const savedAt = externalConflict.savedAt;
-    const nextHistory = pushHistory(historyRef.current, incoming);
-    historyRef.current = nextHistory;
-    setHistory(nextHistory);
-    setSelectedItemsState([]);
+    workspaceRef.current = nextWorkspace;
+    setWorkspace(nextWorkspace);
+    writeStoredActiveTabId(nextWorkspace.activeTabId);
     setExternalConflict(null);
     setAutosaveStatus('saved');
     setLastSavedAt(savedAt);
@@ -588,14 +829,23 @@ export function useAppSession(): AppSessionState {
     conflictPausedRef.current = false;
     hasDirtyChangeRef.current = true;
     setExternalConflict(null);
-    return flushDiagramNow(historyRef.current.present);
-  }, [flushDiagramNow]);
+    return flushWorkspaceNow(workspaceRef.current);
+  }, [flushWorkspaceNow]);
 
   return {
-    diagram: history.present,
+    tabs: workspace.tabs,
+    activeTabId: workspace.activeTabId,
+    maxTabs: MAX_WORKSPACE_TABS,
+    selectTab,
+    createNewTab,
+    openDiagramInTab,
+    closeTab,
+    restoreLastClosedTab,
+    canRestoreClosedTab: lastClosedTab !== null,
+    diagram: activeDiagram,
     getLatestDiagram,
-    canUndo: canUndo(history),
-    canRedo: canRedo(history),
+    canUndo: canUndo(activeTab.history),
+    canRedo: canRedo(activeTab.history),
     undo,
     redo,
     dispatch,
@@ -606,7 +856,7 @@ export function useAppSession(): AppSessionState {
     toggleSelectionItem,
     selectAll,
     clearSelection,
-    viewport,
+    viewport: activeTab.viewport,
     setViewport,
     panBy,
     zoomBy,
@@ -618,7 +868,7 @@ export function useAppSession(): AppSessionState {
     resetToEmptyDiagram,
     theme,
     toggleTheme,
-    notation,
+    notation: activeTab.notation,
     setNotation,
     toggleNotation,
     autosaveStatus,

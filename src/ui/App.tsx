@@ -71,13 +71,14 @@ import { DraftTextInput } from './components/DraftTextInput.tsx';
 import { ExamplesModal } from './components/ExamplesModal.tsx';
 import { HelpModal } from './components/HelpModal.tsx';
 import { NexoLogo } from './components/NexoLogo.tsx';
+import { TabBar } from './components/TabBar.tsx';
 import { QuickEditBar } from './panels/QuickEditBar.tsx';
 import { Toolbar } from './panels/Toolbar.tsx';
 import styles from './App.module.css';
 
 interface ToastState {
   readonly message: string;
-  readonly canUndoAction?: boolean;
+  readonly undoKind?: 'diagram' | 'restore-tab';
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -106,7 +107,7 @@ function formatAutosaveLabel(status: AutosaveStatus): string {
     case 'unavailable':
       return 'Salvamento automático indisponível';
     case 'paused-conflict':
-      return 'Outra aba editou';
+      return 'Outra janela editou';
     case 'idle':
       return 'Rascunho local';
   }
@@ -114,6 +115,15 @@ function formatAutosaveLabel(status: AutosaveStatus): string {
 
 export function App() {
   const {
+    tabs,
+    activeTabId,
+    maxTabs,
+    selectTab,
+    createNewTab,
+    openDiagramInTab,
+    closeTab,
+    restoreLastClosedTab,
+    canRestoreClosedTab,
     diagram,
     getLatestDiagram,
     canUndo,
@@ -135,8 +145,6 @@ export function App() {
     resetViewport,
     snapEnabled,
     toggleSnap,
-    loadDiagram,
-    resetToEmptyDiagram,
     theme,
     toggleTheme,
     notation,
@@ -186,6 +194,8 @@ export function App() {
   const didInitialFitRef = useRef(false);
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
 
   const currentThemeLabel =
     theme === 'light' ? 'Claro' : theme === 'dark' ? 'Escuro' : 'P&B Acadêmico';
@@ -254,9 +264,11 @@ export function App() {
   }, []);
 
   const showToast = useCallback(
-    (message: string, canUndoAction = false) => {
+    (message: string, undoAction: boolean | 'diagram' | 'restore-tab' = false) => {
       toastPausedRef.current = false;
-      setToast({ message, canUndoAction });
+      const undoKind =
+        undoAction === true ? 'diagram' : undoAction === false ? undefined : undoAction;
+      setToast({ message, undoKind });
       scheduleToastDismiss();
     },
     [scheduleToastDismiss],
@@ -396,15 +408,77 @@ export function App() {
     [getLatestDiagram, setSelection, setViewport],
   );
 
+  const clearTransientUiOnTabChange = useCallback(() => {
+    loadRequestIdRef.current += 1;
+    if (fitRafRef.current !== null) {
+      window.cancelAnimationFrame(fitRafRef.current);
+      fitRafRef.current = null;
+    }
+    resetConnectState();
+    setNotationArrangeBanner(null);
+    setOpenMenu(null);
+    setInlineEditRequest(null);
+  }, [resetConnectState]);
+
+  const handleSelectTab = useCallback(
+    (tabId: string) => {
+      if (tabId === activeTabId) return;
+      commitActiveInputIfNeeded();
+      clearTransientUiOnTabChange();
+      selectTab(tabId);
+    },
+    [activeTabId, clearTransientUiOnTabChange, commitActiveInputIfNeeded, selectTab],
+  );
+
+  const handleCreateNewTab = useCallback(() => {
+    commitActiveInputIfNeeded();
+    const result = createNewTab('conceptual');
+    if (!result.ok) {
+      setOpenMenu(null);
+      setFileError(
+        `Limite de ${maxTabs} abas abertas atingido. Feche uma aba para criar um novo diagrama.`,
+      );
+      return;
+    }
+    clearTransientUiOnTabChange();
+    setFileError(null);
+    setImportNotice(null);
+    showToast('Nova aba criada.');
+  }, [clearTransientUiOnTabChange, commitActiveInputIfNeeded, createNewTab, maxTabs, showToast]);
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      commitActiveInputIfNeeded();
+      const outcome = closeTab(tabId);
+      if (!outcome) return;
+      clearTransientUiOnTabChange();
+      setFileError(null);
+      setImportNotice(null);
+      showToast(`Aba "${outcome.closedName}" fechada.`, 'restore-tab');
+    },
+    [clearTransientUiOnTabChange, closeTab, commitActiveInputIfNeeded, showToast],
+  );
+
   const applyLoadedDiagram = useCallback(
     (next: ConceptualDiagram, feedbackMessage: string, notice: string | null = null) => {
+      const opened = openDiagramInTab(next, { notation });
+      if (!opened.ok) {
+        setOpenMenu(null);
+        setImportNotice(null);
+        setFileError(
+          `Limite de ${maxTabs} abas abertas atingido. Feche uma aba para abrir "${next.name}".`,
+        );
+        return;
+      }
+
       const expectedRequestId = loadRequestIdRef.current;
-      loadDiagram(next);
       resetConnectState();
+      setNotationArrangeBanner(null);
       setOpenMenu(null);
+      setInlineEditRequest(null);
       setFileError(null);
       setImportNotice(notice);
-      showToast(feedbackMessage, true);
+      showToast(feedbackMessage);
       if (fitRafRef.current !== null) {
         window.cancelAnimationFrame(fitRafRef.current);
       }
@@ -414,7 +488,7 @@ export function App() {
         fitDiagramToScreen(next);
       });
     },
-    [fitDiagramToScreen, loadDiagram, resetConnectState, showToast],
+    [fitDiagramToScreen, maxTabs, notation, openDiagramInTab, resetConnectState, showToast],
   );
 
   const handleSaveFile = useCallback(() => {
@@ -529,8 +603,8 @@ export function App() {
 
       const toastMsg =
         result.sourceFormat === 'brm3'
-          ? `Diagrama brModelo "${result.diagram.name}" importado. Pressione Ctrl+Z para desfazer.`
-          : `Diagrama "${result.diagram.name}" aberto. Pressione Ctrl+Z para desfazer.`;
+          ? `Diagrama brModelo "${result.diagram.name}" importado em aba.`
+          : `Diagrama "${result.diagram.name}" aberto em aba.`;
       const notice =
         result.warnings.length > 0
           ? `Importação .brM3 concluída com avisos: ${result.warnings.join(' ')}`
@@ -556,25 +630,15 @@ export function App() {
   );
 
   const handleNewDiagram = useCallback(() => {
-    loadRequestIdRef.current += 1;
-    commitActiveInputIfNeeded();
-    resetToEmptyDiagram();
-    resetConnectState();
-    setOpenMenu(null);
+    handleCreateNewTab();
     fileMenuButtonRef.current?.focus();
-    setFileError(null);
-    setImportNotice(null);
-    showToast('Novo diagrama criado. Pressione Ctrl+Z para voltar ao anterior.', true);
-  }, [commitActiveInputIfNeeded, resetConnectState, resetToEmptyDiagram, showToast]);
+  }, [handleCreateNewTab]);
 
   const handleLoadExample = useCallback(() => {
     loadRequestIdRef.current += 1;
     commitActiveInputIfNeeded();
     setNotationArrangeBanner(null);
-    applyLoadedDiagram(
-      createStarterDiagram(notation),
-      'Exemplo "Loja Online" carregado. Pressione Ctrl+Z para desfazer.',
-    );
+    applyLoadedDiagram(createStarterDiagram(notation), 'Exemplo "Loja Online" aberto em aba.');
     fileMenuButtonRef.current?.focus();
   }, [applyLoadedDiagram, commitActiveInputIfNeeded, notation]);
 
@@ -768,6 +832,22 @@ export function App() {
         return;
       }
 
+      if (
+        !mod &&
+        event.altKey &&
+        !event.shiftKey &&
+        !event.getModifierState?.('AltGraph') &&
+        /^Digit[1-6]$/.test(event.code)
+      ) {
+        const tabIndex = Number(event.code.slice(5)) - 1;
+        const targetTab = tabsRef.current[tabIndex];
+        if (targetTab) {
+          event.preventDefault();
+          handleSelectTab(targetTab.id);
+        }
+        return;
+      }
+
       if (!mod && !event.altKey && event.key === '?') {
         event.preventDefault();
         setOpenMenu(null);
@@ -795,8 +875,8 @@ export function App() {
       }
 
       if (
-        event.key === 'Delete' ||
-        (event.key === 'Backspace' && canBackspaceDeleteTarget(event.target))
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        canBackspaceDeleteTarget(event.target)
       ) {
         if (selectedItems.length > 0) {
           event.preventDefault();
@@ -831,6 +911,7 @@ export function App() {
     selectedItems.length,
     selectedItems,
     handleEditNode,
+    handleSelectTab,
     undo,
   ]);
 
@@ -1237,12 +1318,12 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.2.0</span>
+          <span className={styles.badge}>v1.3.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
             maxLength={MAX_NAME_LENGTH}
-            resetKey={`${diagram.id}:${diagram.updatedAt}`}
+            resetKey={`${activeTabId}:${diagram.id}:${diagram.updatedAt}`}
             value={diagram.name}
             onCommit={(name) => dispatch((current) => renameDiagram(current, name))}
           />
@@ -1528,25 +1609,40 @@ export function App() {
         </div>
       </header>
 
+      <TabBar
+        tabs={tabs.map((tab) => ({
+          id: tab.id,
+          name: tab.history.present.name,
+          notation: tab.notation,
+          kind: tab.kind,
+        }))}
+        activeTabId={activeTabId}
+        maxTabs={maxTabs}
+        onSelectTab={handleSelectTab}
+        onCreateTab={handleCreateNewTab}
+        onCloseTab={handleCloseTab}
+      />
+
       {externalConflict && (
         <div className={`${styles.banner} ${styles.bannerWarning}`} role="alert">
           <span>
-            Este diagrama foi alterado em outra aba do navegador. O salvamento automático desta aba
-            foi pausado para evitar sobrescrever alterações.
+            As abas foram alteradas em outra janela do navegador. O salvamento automático desta
+            janela foi pausado para evitar sobrescrever alterações.
           </span>
           <div className={styles.bannerActions}>
             <button
               type="button"
               className={styles.bannerButton}
               onClick={() => {
-                loadRequestIdRef.current += 1;
+                commitActiveInputIfNeeded();
+                clearTransientUiOnTabChange();
                 acceptExternalConflict();
-                resetConnectState();
+                setFileError(null);
                 setImportNotice(null);
-                showToast('Versão da outra aba carregada. Pressione Ctrl+Z para desfazer.', true);
+                showToast('Abas da outra janela carregadas.');
               }}
             >
-              Carregar outra aba
+              Carregar outra janela
             </button>
             <button
               type="button"
@@ -1555,12 +1651,12 @@ export function App() {
                 const persisted = keepCurrentTabVersion();
                 showToast(
                   persisted
-                    ? 'Versão desta aba mantida e salva no navegador.'
-                    : 'Versão desta aba mantida (armazenamento indisponível — use "Salvar").',
+                    ? 'Versão desta janela mantida e salva no navegador.'
+                    : 'Versão desta janela mantida (armazenamento indisponível — use "Salvar").',
                 );
               }}
             >
-              Manter esta aba
+              Manter esta janela
             </button>
           </div>
         </div>
@@ -1665,6 +1761,7 @@ export function App() {
 
       <main className={styles.studioMain}>
         <HeuserCanvas
+          key={`canvas:${activeTabId}`}
           diagram={diagram}
           notation={notation}
           selectedItems={selectedItems}
@@ -1690,6 +1787,7 @@ export function App() {
         />
 
         <QuickEditBar
+          key={`inspector:${activeTabId}`}
           diagram={diagram}
           hidden={isInspectorCollapsed}
           selection={selection}
@@ -1743,7 +1841,7 @@ export function App() {
             onBlur={resumeToastTimer}
           >
             <span>{toast.message}</span>
-            {toast.canUndoAction && canUndo && (
+            {toast.undoKind === 'diagram' && canUndo && (
               <button
                 type="button"
                 className={styles.toastAction}
@@ -1752,6 +1850,25 @@ export function App() {
                   loadRequestIdRef.current += 1;
                   setImportNotice(null);
                   undo();
+                  setToast(null);
+                }}
+              >
+                Desfazer
+              </button>
+            )}
+            {toast.undoKind === 'restore-tab' && canRestoreClosedTab && (
+              <button
+                type="button"
+                className={styles.toastAction}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  clearTransientUiOnTabChange();
+                  const restored = restoreLastClosedTab();
+                  if (!restored) {
+                    setFileError(
+                      `Limite de ${maxTabs} abas abertas atingido. Feche uma aba para restaurar a anterior.`,
+                    );
+                  }
                   setToast(null);
                 }}
               >
@@ -1784,10 +1901,7 @@ export function App() {
           loadRequestIdRef.current += 1;
           commitActiveInputIfNeeded();
           setNotationArrangeBanner(null);
-          applyLoadedDiagram(
-            nextDiagram,
-            `Exemplo "${title}" carregado. Pressione Ctrl+Z para desfazer.`,
-          );
+          applyLoadedDiagram(nextDiagram, `Exemplo "${title}" aberto em aba.`);
         }}
       />
 
