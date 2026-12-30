@@ -1,5 +1,6 @@
 import {
   deserializeDiagram,
+  sanitizeDiagramForSerialization,
   type ConceptualDiagram,
   type DiagramNotation,
 } from '../core/index.ts';
@@ -241,7 +242,7 @@ function parseWorkspaceEnvelope(raw: string): AutosaveWorkspaceEnvelope | null {
 
   for (const entry of record.tabs) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      return null;
+      continue;
     }
     const item = entry as Record<string, unknown>;
     if (
@@ -253,12 +254,12 @@ function parseWorkspaceEnvelope(raw: string): AutosaveWorkspaceEnvelope | null {
       typeof item.diagram !== 'object' ||
       item.diagram === null
     ) {
-      return null;
+      continue;
     }
 
     const validated = deserializeDiagram(JSON.stringify(item.diagram));
     if (!validated.ok) {
-      return null;
+      continue;
     }
 
     seenIds.add(item.id);
@@ -268,6 +269,10 @@ function parseWorkspaceEnvelope(raw: string): AutosaveWorkspaceEnvelope | null {
       notation: item.notation,
       diagram: validated.diagram,
     });
+  }
+
+  if (tabs.length === 0) {
+    return null;
   }
 
   const activeTabId = seenIds.has(record.activeTabId) ? record.activeTabId : tabs[0]!.id;
@@ -427,11 +432,16 @@ export function writeAutosavedDiagram(
     version: 1,
     tabId,
     savedAt: now,
-    diagram,
+    diagram: sanitizeDiagramForSerialization(diagram),
   } satisfies AutosaveEnvelope);
 
   try {
     target.setItem(AUTOSAVE_STORAGE_KEY, payload);
+    try {
+      target.removeItem(AUTOSAVE_CORRUPT_BACKUP_KEY);
+    } catch {
+      // ignora erro secundário de limpeza
+    }
     return { ok: true, savedAt: now };
   } catch (error) {
     return {
@@ -453,7 +463,10 @@ export function writeAutosavedWorkspace(
     return { ok: false, reason: 'unavailable' };
   }
 
-  const safeTabs = tabs.slice(0, MAX_WORKSPACE_TABS);
+  const safeTabs = tabs.slice(0, MAX_WORKSPACE_TABS).map((tab) => ({
+    ...tab,
+    diagram: sanitizeDiagramForSerialization(tab.diagram),
+  }));
   if (safeTabs.length === 0) {
     return { ok: false, reason: 'unavailable' };
   }
@@ -472,6 +485,11 @@ export function writeAutosavedWorkspace(
 
   try {
     target.setItem(WORKSPACE_STORAGE_KEY, payload);
+    try {
+      target.removeItem(WORKSPACE_CORRUPT_BACKUP_KEY);
+    } catch {
+      // ignora erro secundário de limpeza
+    }
     return { ok: true, savedAt: now };
   } catch (error) {
     return {

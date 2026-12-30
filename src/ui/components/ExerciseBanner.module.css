@@ -1,0 +1,144 @@
+.banner {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  flex-wrap: wrap;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.modeBadge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border-control);
+}
+
+.modeAssessment {
+  background-color: var(--color-entity-soft);
+  color: var(--color-entity-text);
+  border-color: var(--color-entity);
+}
+
+.modeSelfStudy {
+  background-color: var(--color-relationship-soft);
+  color: var(--color-relationship-text);
+  border-color: var(--color-relationship);
+  border-style: dashed;
+}
+
+.title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.author {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.button {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--color-entity);
+}
+
+.buttonPrimary {
+  border-color: var(--color-relationship);
+  background-color: var(--color-relationship-soft);
+  color: var(--color-relationship-text);
+  font-weight: 600;
+}
+
+.buttonPrimary:hover {
+  border-color: var(--color-relationship-text);
+}
+
+.promptBody {
+  padding: 8px 14px 12px;
+  border-top: 1px dashed var(--border-subtle);
+  background-color: var(--bg-canvas);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.promptText {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 680px), (max-height: 760px) {
+  .promptBody {
+    max-height: 120px;
+  }
+}
+
+@media (max-width: 680px) {
+  .header {
+    padding: 6px 10px;
+  }
+
+  .author {
+    display: none;
+  }
+
+  .button {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+}
+
+@media (forced-colors: active) {
+  .banner {
+    border-bottom: 1px solid CanvasText;
+  }
+
+  .modeBadge,
+  .button {
+    border: 1px solid ButtonText;
+  }
+}

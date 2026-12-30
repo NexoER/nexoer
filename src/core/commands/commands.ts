@@ -1,9 +1,14 @@
 import { getNextUniqueName } from '../geometry/layout.ts';
 import {
+  CURRENT_SCHEMA_VERSION,
   DEFAULT_CANVAS_NOTE_WIDTH,
   MAX_CANVAS_NOTE_WIDTH,
+  MAX_EXERCISE_AUTHOR_LENGTH,
+  MAX_EXERCISE_PROMPT_LENGTH,
+  MAX_EXERCISE_TITLE_LENGTH,
   MAX_NAME_LENGTH,
   MAX_NOTES_LENGTH,
+  MAX_REFERENCE_ELEMENTS,
   MAX_ROLE_LENGTH,
   MAX_TOTAL_ELEMENTS,
   MIN_CANVAS_NOTE_WIDTH,
@@ -21,9 +26,11 @@ import {
   type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
+  type ConceptualExercise,
   type ConceptualRelationship,
   type ConceptualSpecialization,
   type EntityKind,
+  type ExerciseMode,
   type Position,
   type RelationshipConnection,
 } from '../model/diagram.ts';
@@ -32,7 +39,9 @@ function resolveTimestamp(now?: string): string {
   return now ?? new Date().toISOString();
 }
 
-const NOTE_INVALID_CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g;
+const NOTE_INVALID_CONTROL_PATTERN =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069\uFFFE\uFFFF]/g;
+const INVISIBLE_VISIBLE_CHECK_PATTERN = /[\u00AD\u034F\u180E\u200B-\u200D\u2060\uFEFF]/g;
 
 function stripLoneSurrogates(value: string): string {
   return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) =>
@@ -62,7 +71,7 @@ function normalizeOptionalNotes(
     stripLoneSurrogates(notes).replace(NOTE_INVALID_CONTROL_PATTERN, '').replace(/\r\n?/g, '\n').trim(),
     MAX_NOTES_LENGTH,
   ).trim();
-  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const visible = cleaned.replace(INVISIBLE_VISIBLE_CHECK_PATTERN, '').trim();
   return visible.length > 0 ? cleaned : undefined;
 }
 
@@ -224,6 +233,255 @@ export function renameDiagram(
     ...diagram,
     name: normalized,
     updatedAt: resolveTimestamp(now),
+  };
+}
+
+export interface SetExerciseInput {
+  readonly title: string;
+  readonly prompt: string;
+  readonly author?: string | null;
+  readonly mode: ExerciseMode;
+}
+
+export type StudentExerciseStarter = 'blank' | 'entities-only' | 'copy';
+
+export interface BuildStudentExerciseOptions {
+  readonly starter: StudentExerciseStarter;
+  readonly includeReference: boolean;
+  readonly exercise?: SetExerciseInput;
+  readonly now?: string;
+}
+
+function normalizeMultilineText(raw: string, maxLength: number): string | undefined {
+  const cleaned = truncateCodePoints(
+    stripLoneSurrogates(raw).replace(NOTE_INVALID_CONTROL_PATTERN, '').replace(/\r\n?/g, '\n').trim(),
+    maxLength,
+  ).trim();
+  const visible = cleaned.replace(INVISIBLE_VISIBLE_CHECK_PATTERN, '').trim();
+  return visible.length > 0 ? cleaned : undefined;
+}
+
+/**
+ * Remove o campo `exercise` de um diagrama para criar um snapshot seguro de gabarito (sem recursão).
+ */
+export function stripExerciseFromDiagram(diagram: ConceptualDiagram): ConceptualDiagram {
+  if (diagram.exercise === undefined) {
+    return diagram;
+  }
+  const { exercise: _ignored, ...rest } = diagram;
+  return {
+    ...rest,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+  };
+}
+
+/**
+ * Verifica se um diagrama de referência respeita os limites para ser embutido como gabarito.
+ */
+export function canEmbedReferenceDiagram(
+  diagram: ConceptualDiagram,
+  referenceDiagram: ConceptualDiagram,
+): boolean {
+  const refElements = countDiagramElements(referenceDiagram);
+  if (refElements > MAX_REFERENCE_ELEMENTS) return false;
+  return countDiagramElements(diagram) + refElements <= MAX_TOTAL_ELEMENTS;
+}
+
+/**
+ * Define ou atualiza os metadados do exercício no diagrama.
+ * Ao definir `mode: 'assessment'`, remove automaticamente qualquer `referenceDiagram` para evitar vazamento.
+ */
+export function setExercise(
+  diagram: ConceptualDiagram,
+  input: SetExerciseInput,
+  now?: string,
+): ConceptualDiagram {
+  const title = sanitizeLabelText(input.title, MAX_EXERCISE_TITLE_LENGTH);
+  const prompt = normalizeMultilineText(input.prompt, MAX_EXERCISE_PROMPT_LENGTH);
+  if (!title || !prompt) {
+    return diagram;
+  }
+
+  const authorRaw =
+    input.author === undefined
+      ? diagram.exercise?.author
+      : input.author === null
+        ? undefined
+        : sanitizeLabelText(input.author, MAX_EXERCISE_AUTHOR_LENGTH) || undefined;
+
+  const existingReference =
+    input.mode === 'self-study' ? diagram.exercise?.referenceDiagram : undefined;
+
+  const nextExercise: ConceptualExercise = {
+    title,
+    prompt,
+    ...(authorRaw ? { author: authorRaw } : {}),
+    mode: input.mode,
+    ...(existingReference ? { referenceDiagram: existingReference } : {}),
+  };
+
+  const prev = diagram.exercise;
+  if (
+    prev &&
+    prev.title === nextExercise.title &&
+    prev.prompt === nextExercise.prompt &&
+    prev.author === nextExercise.author &&
+    prev.mode === nextExercise.mode &&
+    prev.referenceDiagram === nextExercise.referenceDiagram
+  ) {
+    return diagram;
+  }
+
+  return {
+    ...diagram,
+    exercise: nextExercise,
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+/**
+ * Remove o exercício anexado ao diagrama.
+ */
+export function clearExercise(diagram: ConceptualDiagram, now?: string): ConceptualDiagram {
+  if (diagram.exercise === undefined) {
+    return diagram;
+  }
+  const { exercise: _ignored, ...rest } = diagram;
+  return {
+    ...rest,
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+/**
+ * Anexa um gabarito limpo (sem `exercise` aninhado) ao exercício no modo autoavaliação.
+ */
+export function setExerciseReferenceDiagram(
+  diagram: ConceptualDiagram,
+  referenceDiagram: ConceptualDiagram,
+  now?: string,
+): ConceptualDiagram {
+  if (!diagram.exercise) {
+    return diagram;
+  }
+  const cleanRef = stripExerciseFromDiagram(referenceDiagram);
+  if (!canEmbedReferenceDiagram(diagram, cleanRef)) {
+    return diagram;
+  }
+
+  const nextExercise: ConceptualExercise = {
+    title: diagram.exercise.title,
+    prompt: diagram.exercise.prompt,
+    ...(diagram.exercise.author ? { author: diagram.exercise.author } : {}),
+    mode: 'self-study',
+    referenceDiagram: cleanRef,
+  };
+
+  return {
+    ...diagram,
+    exercise: nextExercise,
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+/**
+ * Remove o gabarito embutido mantendo o enunciado do exercício.
+ */
+export function clearExerciseReferenceDiagram(
+  diagram: ConceptualDiagram,
+  now?: string,
+): ConceptualDiagram {
+  if (!diagram.exercise || diagram.exercise.referenceDiagram === undefined) {
+    return diagram;
+  }
+  const { referenceDiagram: _ignored, ...restExercise } = diagram.exercise;
+  return {
+    ...diagram,
+    exercise: restExercise,
+    updatedAt: resolveTimestamp(now),
+  };
+}
+
+/**
+ * Gera um diagrama pronto para distribuição aos alunos a partir do modelo do professor.
+ * Garante ausência total de `referenceDiagram` quando `includeReference === false` (modo avaliação).
+ */
+export function buildStudentExerciseDiagram(
+  source: ConceptualDiagram,
+  options: BuildStudentExerciseOptions,
+): ConceptualDiagram | undefined {
+  const exerciseInput = options.exercise ?? source.exercise;
+  if (!exerciseInput) {
+    return undefined;
+  }
+  const title = sanitizeLabelText(exerciseInput.title, MAX_EXERCISE_TITLE_LENGTH);
+  const prompt = normalizeMultilineText(exerciseInput.prompt, MAX_EXERCISE_PROMPT_LENGTH);
+  if (!title || !prompt) {
+    return undefined;
+  }
+  const author =
+    exerciseInput.author !== undefined && exerciseInput.author !== null
+      ? sanitizeLabelText(exerciseInput.author, MAX_EXERCISE_AUTHOR_LENGTH) || undefined
+      : undefined;
+
+  const timestamp = resolveTimestamp(options.now);
+  const starterEntities: readonly ConceptualEntity[] =
+    options.starter === 'blank'
+      ? []
+      : options.starter === 'entities-only'
+        ? source.entities.map((entity) => {
+            const { associatedRelationshipId: _ignoredAssoc, notes: _ignoredNotes, ...rest } =
+              entity;
+            if (entity.kind === 'associative') {
+              return { ...rest, kind: 'strong' as const };
+            }
+            return rest;
+          })
+        : source.entities;
+
+  const baseDiagram: ConceptualDiagram = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    id: createId('diag'),
+    name: title,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    entities: starterEntities,
+    relationships: options.starter === 'copy' ? source.relationships : [],
+    attributes: options.starter === 'copy' ? source.attributes : [],
+    specializations: options.starter === 'copy' ? source.specializations : [],
+    ...(options.starter === 'copy' && source.canvasNotes ? { canvasNotes: source.canvasNotes } : {}),
+  };
+
+  if (!options.includeReference) {
+    return {
+      ...baseDiagram,
+      exercise: {
+        title,
+        prompt,
+        ...(author ? { author } : {}),
+        mode: 'assessment',
+      },
+    };
+  }
+
+  const referenceCandidate =
+    source.exercise?.referenceDiagram !== undefined
+      ? stripExerciseFromDiagram(source.exercise.referenceDiagram)
+      : stripExerciseFromDiagram(source);
+
+  if (!canEmbedReferenceDiagram(baseDiagram, referenceCandidate)) {
+    return undefined;
+  }
+
+  return {
+    ...baseDiagram,
+    exercise: {
+      title,
+      prompt,
+      ...(author ? { author } : {}),
+      mode: 'self-study',
+      referenceDiagram: referenceCandidate,
+    },
   };
 }
 
@@ -1080,7 +1338,7 @@ function normalizeCanvasNoteText(text: string): string {
       .trim(),
     MAX_NOTES_LENGTH,
   ).trim();
-  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const visible = cleaned.replace(INVISIBLE_VISIBLE_CHECK_PATTERN, '').trim();
   return visible.length > 0 ? cleaned : '';
 }
 

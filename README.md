@@ -14,7 +14,7 @@
   <a href="https://nexoer.github.io/nexoer/"><img src="https://img.shields.io/badge/est%C3%BAdio-PWA%20offline-0D9488.svg" alt="Abrir estúdio online" /></a>
 </p>
 
-**Versão atual:** `v1.3.1` (Sistema de Abas, notações Heuser/brModelo e Peter Chen + importação `.brM3`/`.xml`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
+**Versão atual:** `v1.4.0` (Modo Exercício e Gabarito, Sistema de Abas, notações Heuser/brModelo e Peter Chen + importação `.brM3`/`.xml`) · **Abrir no navegador:** https://nexoer.github.io/nexoer/
 
 ---
 
@@ -28,6 +28,7 @@ O **NexoER** roda direto no navegador (inclusive offline como **PWA**), sem cont
 
 - **Notações Heuser / brModelo e Peter Chen sobre o mesmo modelo semântico:** alterne em tempo real (`Heuser | Chen` na barra superior) entre pirulitos com escadinha ortogonal `L` (`●` identificador, `◉` chave parcial, composto em garfo, `(1,1)`/`(0,1)`/`(1,n)`/`(0,n)` e derivado tracejado) e elipses clássicas de Peter Chen (elipse dupla multivalorada, elipse tracejada derivada, sublinhado para chaves e especialização em círculo `d`/`s`), com entidades (forte, fraca, associativa), relacionamentos (binário, n-ário, autorrelacionamento, identificador) e blocos de nota livres (`+ Nota`) redimensionáveis.
 - **Sistema de abas para múltiplos projetos (até 6 simultâneos):** abra e compare diagramas lado a lado na mesma janela — cada aba mantém de forma independente sua notação (`Heuser | Chen`), histórico de desfazer/refazer, seleção e viewport (`zoom`/`pan`), com restauração pelo botão **Desfazer** ao fechar aba e persistência automática (`nexoer:v2:workspace`).
+- **Modo Exercício e Gabarito para professores e alunos:** crie enunciados em `.nexoer.json` v1 retrocompatível com dois modos claros (**Avaliação / Entrega**, sem gabarito no arquivo, e **Autoavaliação**, com gabarito embutido para treino), exporte arquivos prontos para a turma (tela em branco, somente entidades ou cópia) e compare soluções contra outra aba aberta, arquivo `.nexoer.json` ou gabarito embutido — gerando relatório didático clicável e feedback exportável em Markdown (`.md`).
 - **Leitura em frase natural (Heuser / look-across):** traduz cada ponta de cardinalidade em frases objetivas (*"Cada ocorrência de Cliente pode estar associada a várias ocorrências (ou a nenhuma) de Pedido..."*), imune a concordâncias estranhas.
 - **Validador didático ao vivo:** alerta sobre entidades fortes sem identificador, entidades fracas sem proprietária `(1,1)` ou em ciclo, relacionamentos identificadores sem fraca, atributos compostos unitários, ciclos em especialização e nomes duplicados — sempre explicando o porquê e como corrigir.
 - **5 estudos de caso brasileiros prontos (`Arquivo ▾ → Exemplos didáticos`):**

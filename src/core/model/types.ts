@@ -3,6 +3,10 @@
  */
 export const CURRENT_SCHEMA_VERSION = 1 as const;
 export const MAX_NOTES_LENGTH = 4000 as const;
+export const MAX_EXERCISE_TITLE_LENGTH = 200 as const;
+export const MAX_EXERCISE_AUTHOR_LENGTH = 120 as const;
+export const MAX_EXERCISE_PROMPT_LENGTH = 8000 as const;
+export const MAX_REFERENCE_ELEMENTS = 500 as const;
 export const DEFAULT_CANVAS_NOTE_WIDTH = 240 as const;
 export const MIN_CANVAS_NOTE_WIDTH = 160 as const;
 export const MAX_CANVAS_NOTE_WIDTH = 480 as const;
@@ -13,6 +17,7 @@ export type CardinalityMin = '0' | '1';
 export type CardinalityMax = '1' | 'n';
 export type AnchorSide = 'auto' | 'top' | 'right' | 'bottom' | 'left';
 export type DiagramNotation = 'heuser' | 'chen';
+export type ExerciseMode = 'assessment' | 'self-study';
 
 export interface Cardinality {
   readonly min: CardinalityMin;
@@ -83,6 +88,17 @@ export interface ConceptualCanvasNote {
 }
 
 /**
+ * Metadados de exercício didático embutidos de forma opcional e retrocompatível no schema v1.
+ */
+export interface ConceptualExercise {
+  readonly title: string;
+  readonly prompt: string;
+  readonly author?: string;
+  readonly mode: ExerciseMode;
+  readonly referenceDiagram?: ConceptualDiagram;
+}
+
+/**
  * Representação semântica do diagrama conceitual (EER), independente de estilo visual.
  */
 export interface ConceptualDiagram {
@@ -97,6 +113,7 @@ export interface ConceptualDiagram {
   readonly attributes: readonly ConceptualAttribute[];
   readonly specializations: readonly ConceptualSpecialization[];
   readonly canvasNotes?: readonly ConceptualCanvasNote[];
+  readonly exercise?: ConceptualExercise;
 }
 
 export interface CreateDiagramOptions {

@@ -135,7 +135,8 @@ export function isTabEmptyPristine(tab: WorkspaceTab): boolean {
     d.attributes.length === 0 &&
     d.specializations.length === 0 &&
     getCanvasNotes(d).length === 0 &&
-    (d.notes?.trim().length ?? 0) === 0
+    (d.notes?.trim().length ?? 0) === 0 &&
+    d.exercise === undefined
   );
 }
 

@@ -27,6 +27,7 @@ import {
   type StorageLike,
 } from './storage.ts';
 import { MAX_WORKSPACE_TABS, type PersistedWorkspaceTab } from './workspace.ts';
+import { createSampleExerciseDiagram } from './sampleExercise.ts';
 
 function createMemoryStorage(): StorageLike & { readonly data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -337,6 +338,46 @@ describe('storage (safeStorage e auto-save)', () => {
       }
     }
     // Round-trip completo de 6 projetos grandes deve terminar bem abaixo de 1.5s.
+    expect(elapsedMs).toBeLessThan(1500);
+  });
+
+  it('teste de estresse: persiste e restaura 6 abas de exercício com gabarito embutido abaixo de 1.5 MB', () => {
+    const storage = createMemoryStorage();
+    const exerciseTabs: PersistedWorkspaceTab[] = [];
+    for (let i = 0; i < MAX_WORKSPACE_TABS; i++) {
+      exerciseTabs.push({
+        id: `ex_tab_${i}`,
+        kind: 'conceptual',
+        notation: i % 2 === 0 ? 'heuser' : 'chen',
+        diagram: createSampleExerciseDiagram(),
+      });
+    }
+
+    const startMs = performance.now();
+    const writeRes = writeAutosavedWorkspace(
+      exerciseTabs,
+      'ex_tab_2',
+      'win_ex_stress',
+      '2026-12-29T22:00:00.000Z',
+      storage,
+    );
+    expect(writeRes.ok).toBe(true);
+
+    const raw = storage.getItem(WORKSPACE_STORAGE_KEY) ?? '';
+    const payloadBytes = new TextEncoder().encode(raw).byteLength;
+    expect(payloadBytes).toBeLessThan(1.5 * 1024 * 1024);
+
+    const loaded = loadAutosavedWorkspace('heuser', storage);
+    const elapsedMs = performance.now() - startMs;
+
+    expect(loaded.status).toBe('restored');
+    if (loaded.status === 'restored') {
+      expect(loaded.tabs).toHaveLength(MAX_WORKSPACE_TABS);
+      for (let i = 0; i < MAX_WORKSPACE_TABS; i++) {
+        expect(loaded.tabs[i]!.diagram.exercise?.mode).toBe('self-study');
+        expect(loaded.tabs[i]!.diagram.exercise?.referenceDiagram?.entities).toHaveLength(3);
+      }
+    }
     expect(elapsedMs).toBeLessThan(1500);
   });
 });

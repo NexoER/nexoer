@@ -19,6 +19,9 @@ import {
   autoArrangeAllAttributes,
   autoArrangeAttributes,
   buildDiagramScene,
+  canEmbedReferenceDiagram,
+  clearExercise,
+  clearExerciseReferenceDiagram,
   connectEntityToRelationship,
   createId,
   disconnectEntityFromRelationship,
@@ -34,6 +37,8 @@ import {
   removeNodes,
   renameDiagram,
   resolveRootAttributeOwner,
+  setExercise,
+  setExerciseReferenceDiagram,
   snapPosition,
   translateNodes,
   updateAttribute,
@@ -59,6 +64,7 @@ import {
   validateIncomingFiles,
 } from '../app/fileIo.ts';
 import { createStarterDiagram } from '../app/sampleDiagram.ts';
+import { createSampleExerciseDiagram } from '../app/sampleExercise.ts';
 import {
   computeFitToScreenViewport,
   selectionExists,
@@ -69,6 +75,8 @@ import {
 import { HeuserCanvas } from './canvas/HeuserCanvas.tsx';
 import { DraftTextInput } from './components/DraftTextInput.tsx';
 import { ExamplesModal } from './components/ExamplesModal.tsx';
+import { ExerciseBanner } from './components/ExerciseBanner.tsx';
+import { ExerciseModal, type ExerciseModalTab } from './components/ExerciseModal.tsx';
 import { HelpModal } from './components/HelpModal.tsx';
 import { NexoLogo } from './components/NexoLogo.tsx';
 import { TabBar } from './components/TabBar.tsx';
@@ -165,6 +173,11 @@ export function App() {
   const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
   const [isExamplesOpen, setIsExamplesOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isExerciseOpen, setIsExerciseOpen] = useState(false);
+  const [exerciseModalTab, setExerciseModalTab] = useState<ExerciseModalTab>('setup');
+  const [exerciseBannerExpandedByTab, setExerciseBannerExpandedByTab] = useState<
+    Record<string, boolean>
+  >({});
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth <= 920,
   );
@@ -184,6 +197,8 @@ export function App() {
   const exportMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const exportMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const helpButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exerciseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lastExerciseOpenerRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastPausedRef = useRef(false);
   const dragDepthRef = useRef(0);
@@ -203,7 +218,36 @@ export function App() {
   const nextThemeFullLabel =
     theme === 'light' ? 'tema escuro' : theme === 'dark' ? 'tema P&B acadêmico' : 'tema claro';
   const nextThemeIcon = theme === 'light' ? '☾' : theme === 'dark' ? '◐' : '☀';
-  const isModalOpen = isExamplesOpen || isHelpOpen;
+  const isModalOpen = isExamplesOpen || isHelpOpen || isExerciseOpen;
+  const defaultBannerExpanded =
+    typeof window === 'undefined' || (window.innerWidth > 680 && window.innerHeight > 720);
+  const isExerciseBannerExpanded =
+    exerciseBannerExpandedByTab[activeTabId] ?? defaultBannerExpanded;
+  const otherTabs = useMemo(
+    () => tabs.filter((tab) => tab.id !== activeTabId),
+    [tabs, activeTabId],
+  );
+
+  const openExerciseModal = useCallback((tab: ExerciseModalTab) => {
+    lastExerciseOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpenMenu(null);
+    setExerciseModalTab(tab);
+    setIsExerciseOpen(true);
+  }, []);
+
+  const closeExerciseModal = useCallback((restoreFocus = true) => {
+    setIsExerciseOpen(false);
+    if (!restoreFocus) return;
+    window.requestAnimationFrame(() => {
+      const opener = lastExerciseOpenerRef.current;
+      if (opener && opener.isConnected) {
+        opener.focus();
+      } else {
+        exerciseButtonRef.current?.focus();
+      }
+    });
+  }, []);
   const issueCount = useMemo(() => validateDiagram(diagram).length, [diagram]);
   const isDiagramEmpty =
     diagram.entities.length === 0 &&
@@ -1335,7 +1379,7 @@ export function App() {
         <div className={styles.brand}>
           <NexoLogo className={styles.logo} />
           <h1 className={styles.title}>NexoER</h1>
-          <span className={styles.badge}>v1.3.1</span>
+          <span className={styles.badge}>v1.4.0</span>
           <DraftTextInput
             className={styles.diagramNameInput}
             aria-label="Nome do diagrama"
@@ -1426,6 +1470,17 @@ export function App() {
                   onClick={handleLoadExample}
                 >
                   <span>Exemplo rápido (Loja Online)</span>
+                </button>
+                <div className={styles.menuDivider} role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    openExerciseModal(diagram.exercise ? 'compare' : 'setup');
+                  }}
+                >
+                  <span>Modo exercício / Gabarito...</span>
                 </button>
               </div>
             )}
@@ -1599,6 +1654,20 @@ export function App() {
           </button>
 
           <button
+            ref={exerciseButtonRef}
+            type="button"
+            className={`${styles.topbarButton} ${diagram.exercise ? styles.topbarButtonActive : ''}`}
+            aria-haspopup="dialog"
+            aria-label={diagram.exercise ? 'Exercício (ativo nesta aba)' : 'Exercício'}
+            onClick={() => {
+              openExerciseModal(diagram.exercise ? 'compare' : 'setup');
+            }}
+            title="Criar enunciado de exercício para alunos ou comparar a aba atual com um gabarito"
+          >
+            <span>{diagram.exercise ? 'Exercício ●' : 'Exercício'}</span>
+          </button>
+
+          <button
             ref={helpButtonRef}
             type="button"
             className={styles.topbarButton}
@@ -1748,6 +1817,21 @@ export function App() {
         onFitToScreen={() => fitDiagramToScreen()}
         onResetView={handleResetView}
       />
+
+      {diagram.exercise && (
+        <ExerciseBanner
+          exercise={diagram.exercise}
+          expanded={isExerciseBannerExpanded}
+          onToggleExpanded={() =>
+            setExerciseBannerExpandedByTab((prev) => ({
+              ...prev,
+              [activeTabId]: !(prev[activeTabId] ?? defaultBannerExpanded),
+            }))
+          }
+          onOpenCompare={() => openExerciseModal('compare')}
+          onOpenManage={() => openExerciseModal('setup')}
+        />
+      )}
 
       {notationArrangeBanner && diagram.attributes.length > 0 && (
         <div className={`${styles.banner} ${styles.bannerInfo}`} role="status">
@@ -1933,6 +2017,52 @@ export function App() {
       />
 
       <HelpModal open={isHelpOpen} onClose={handleCloseHelpModal} />
+
+      <ExerciseModal
+        open={isExerciseOpen}
+        initialTab={exerciseModalTab}
+        activeTabId={activeTabId}
+        diagram={diagram}
+        otherTabs={otherTabs}
+        onClose={() => closeExerciseModal(true)}
+        onSaveExercise={(input) => {
+          dispatch((current) => setExercise(current, input));
+        }}
+        onClearExercise={() => {
+          dispatch((current) => clearExercise(current));
+        }}
+        onAttachReferenceDiagram={(refDiagram) => {
+          const latest = getLatestDiagram();
+          if (!latest.exercise || !canEmbedReferenceDiagram(latest, refDiagram)) {
+            return false;
+          }
+          dispatch((current) => setExerciseReferenceDiagram(current, refDiagram));
+          return true;
+        }}
+        onClearReferenceDiagram={() => {
+          dispatch((current) => clearExerciseReferenceDiagram(current));
+        }}
+        onOpenSampleExercise={() => {
+          loadRequestIdRef.current += 1;
+          commitActiveInputIfNeeded();
+          setNotationArrangeBanner(null);
+          const sample = createSampleExerciseDiagram();
+          applyLoadedDiagram(
+            sample,
+            (reused) =>
+              `Exercício guiado "Biblioteca Universitária" aberto ${reused ? 'na aba atual' : 'em nova aba'}.`,
+          );
+        }}
+        onSelectStudentTarget={(target) => {
+          closeExerciseModal(false);
+          handleSelectAndRevealNode(target);
+          window.requestAnimationFrame(() => {
+            canvasWrapperRef.current
+              ?.querySelector<SVGSVGElement>('[data-nexoer-canvas="true"]')
+              ?.focus();
+          });
+        }}
+      />
     </div>
   );
 }
