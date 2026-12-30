@@ -425,7 +425,7 @@ export function useAppSession(): AppSessionState {
     } else if (result.reason === 'quota') {
       setAutosaveStatus('unavailable');
       setStorageWarning(
-        'O espaço local do navegador ficou cheio. Feche abas não usadas ou use "Salvar" para baixar o arquivo .nexoer.json com segurança.',
+        'O espaço local do navegador ficou cheio. Feche abas não usadas (ou exercícios pesados com gabarito embutido) e use "Salvar" para baixar o arquivo .nexoer.json com segurança.',
       );
       return false;
     } else {

@@ -30,7 +30,7 @@ export function escapeMarkdownCell(value: string): string {
     .replace(/\r\n?|\n/g, '<br>');
 }
 
-function escapeMarkdownSingleLine(value: string): string {
+export function escapeMarkdownSingleLine(value: string): string {
   return value
     .replace(/\r\n?|\n/g, ' ')
     .replace(/\\/g, '\\\\')
@@ -62,7 +62,7 @@ function escapeMarkdownListText(value: string): string {
     .join('<br>');
 }
 
-function escapeMarkdownParagraph(value: string): string {
+export function escapeMarkdownParagraph(value: string): string {
   return value
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -124,6 +124,16 @@ export function renderDataDictionaryMarkdown(diagram: ConceptualDiagram): string
 
   lines.push(`# Dicionário de Dados — ${escapeMarkdownSingleLine(diagram.name)}`);
   lines.push('');
+
+  if (diagram.exercise) {
+    lines.push(`> **Exercício:** ${escapeMarkdownSingleLine(diagram.exercise.title)}`);
+    if (diagram.exercise.author) {
+      lines.push(`> **Autor / Disciplina:** ${escapeMarkdownSingleLine(diagram.exercise.author)}`);
+    }
+    lines.push('');
+    lines.push(escapeMarkdownParagraph(diagram.exercise.prompt));
+    lines.push('');
+  }
 
   if (diagram.notes) {
     lines.push(escapeMarkdownParagraph(diagram.notes));

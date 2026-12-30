@@ -3,10 +3,13 @@ import {
   importBrm3BinaryDiagram,
   importBrm3Diagram,
   isJavaSerializedStream,
+  renderComparisonReportMarkdown,
   renderDataDictionaryMarkdown,
   serializeDiagram,
   toSafeFilename,
   type ConceptualDiagram,
+  type DiagramComparisonReport,
+  type RenderComparisonReportOptions,
 } from '../core/index.ts';
 
 export const MAX_DIAGRAM_FILE_BYTES = 2 * 1024 * 1024;
@@ -151,7 +154,16 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
  * Serializa e baixa o diagrama atual como arquivo .nexoer.json (UTF-8 sem BOM).
  */
 export function downloadDiagramJson(diagram: ConceptualDiagram): string {
-  const json = serializeDiagram(diagram, { pretty: true });
+  const encoder = new TextEncoder();
+  let json = serializeDiagram(diagram, { pretty: true });
+  if (encoder.encode(json).byteLength > MAX_DIAGRAM_FILE_BYTES) {
+    json = serializeDiagram(diagram, { pretty: false });
+  }
+  if (encoder.encode(json).byteLength > MAX_DIAGRAM_FILE_BYTES) {
+    throw new Error(
+      'O arquivo excede o limite máximo de 2 MB mesmo compactado. Reduza observações ou exporte sem gabarito embutido.',
+    );
+  }
   const filename = toSafeFilename(diagram.name, '.nexoer.json');
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   triggerBlobDownload(blob, filename);
@@ -164,6 +176,21 @@ export function downloadDiagramJson(diagram: ConceptualDiagram): string {
 export function downloadDataDictionaryMarkdown(diagram: ConceptualDiagram): string {
   const markdown = renderDataDictionaryMarkdown(diagram);
   const filename = toSafeFilename(diagram.name, '-dicionario.md');
+  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+/**
+ * Gera e baixa o relatório de conferência do exercício em formato Markdown (.md).
+ */
+export function downloadComparisonReportMarkdown(
+  report: DiagramComparisonReport,
+  options: RenderComparisonReportOptions = {},
+): string {
+  const markdown = renderComparisonReportMarkdown(report, options);
+  const baseName = options.exerciseTitle || report.studentDiagramName || 'conferencia';
+  const filename = toSafeFilename(baseName, '-conferencia.md');
   const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
   triggerBlobDownload(blob, filename);
   return filename;

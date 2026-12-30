@@ -4,6 +4,17 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue [Semantic Versioning](https://semver.org/lang/pt-BR/) (`major.minor.patch`).
 
+## [1.4.0] - 2026-12-29
+
+### Adicionado
+- **Modo Exercício e Gabarito para professores e alunos (`src/core/`, `src/app/sampleExercise.ts`, `src/ui/components/ExerciseBanner.tsx`, `src/ui/components/ExerciseModal.tsx`):**
+  - **Extensão retrocompatível de `.nexoer.json` v1 (`CURRENT_SCHEMA_VERSION = 1`):** novo campo opcional `exercise` (`title`, `prompt`, `author?`, `mode: 'assessment' | 'self-study'`, `referenceDiagram?`) com validação estrita em `serializer.ts` (anti-recursão, `globalIds` isolado, limite de 500 elementos no gabarito embutido e proteção fail-closed que impede vazamento de gabarito no modo `assessment`).
+  - **Comandos puros com Undo/Redo (`commands.ts`):** `setExercise`, `clearExercise`, `setExerciseReferenceDiagram`, `clearExerciseReferenceDiagram` e `buildStudentExerciseDiagram` (exportação para a turma em tela em branco, somente entidades convertendo associativas com segurança, ou cópia do canvas).
+  - **Comparador semântico EER (`src/core/semantics/comparator.ts`) e relatório Markdown (`src/core/io/comparisonReport.ts`):** normalização PT-BR em dois passes (exato + flexível conservador preservando palavras invariáveis como `status`, `pais`, `mes`, `campus`), comparação recursiva de atributos compostos e suas 5 flags, emparelhamento de relacionamentos por multiconjunto de entidades participantes (incluindo auto-relacionamentos com pontas invertidas e múltiplos relacionamentos entre o mesmo par), reconhecimento de equivalência parcial entre entidade associativa e N:M, e especializações independentes da ordem dos subtipos (sem penalizar disjunção com 1 subtipo).
+  - **Interface dedicada no estúdio:** botão **Exercício** na barra superior e item no menu `Arquivo`, faixa recolhível de enunciado (`ExerciseBanner`) isolada por aba acima do canvas, modal acessível (`ExerciseModal`) para autoria, exportação para alunos e comparação contra gabarito embutido, outra aba aberta ou arquivo `.nexoer.json`, com itens clicáveis que selecionam o elemento no canvas e cópia/download de feedback em `.md`.
+  - **Exercício guiado pronto (`Biblioteca Universitária`):** acessível em 1 clique para demonstrar e praticar o fluxo completo de autoavaliação.
+  - **Proteção no Sistema de Abas e Dicionário de Dados:** `isTabEmptyPristine` preserva abas de exercício em branco; `renderDataDictionaryMarkdown` inclui o enunciado escapado sem nunca expor o gabarito embutido.
+
 ## [1.3.1] - 2026-12-25
 
 ### Corrigido

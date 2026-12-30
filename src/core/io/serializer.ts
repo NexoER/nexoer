@@ -2,11 +2,16 @@ import {
   CURRENT_SCHEMA_VERSION,
   MAX_CANVAS_NOTE_WIDTH,
   MAX_COORDINATE_ABS,
+  MAX_EXERCISE_AUTHOR_LENGTH,
+  MAX_EXERCISE_PROMPT_LENGTH,
+  MAX_EXERCISE_TITLE_LENGTH,
   MAX_NAME_LENGTH,
   MAX_NOTES_LENGTH,
+  MAX_REFERENCE_ELEMENTS,
   MAX_ROLE_LENGTH,
   MAX_TOTAL_ELEMENTS,
   MIN_CANVAS_NOTE_WIDTH,
+  countDiagramElements,
   type AnchorSide,
   type AttributeOwnerKind,
   type Cardinality,
@@ -16,9 +21,11 @@ import {
   type ConceptualCanvasNote,
   type ConceptualDiagram,
   type ConceptualEntity,
+  type ConceptualExercise,
   type ConceptualRelationship,
   type ConceptualSpecialization,
   type EntityKind,
+  type ExerciseMode,
   type Position,
   type RelationshipConnection,
 } from '../model/diagram.ts';
@@ -54,10 +61,13 @@ const VALID_ANCHOR_SIDES: ReadonlySet<AnchorSide> = new Set([
   'bottom',
   'left',
 ]);
+const VALID_EXERCISE_MODES: ReadonlySet<ExerciseMode> = new Set(['assessment', 'self-study']);
 
 const MAX_JSON_SIZE = 2 * 1024 * 1024;
 const MAX_ID_LENGTH = 128;
-const INVISIBLE_OR_CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF\uFFFE\uFFFF]/g;
+const INVISIBLE_OR_CONTROL_PATTERN =
+  /[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060\u2066-\u2069\uFEFF\uFFFE\uFFFF]/g;
+const INVISIBLE_VISIBLE_CHECK_PATTERN = /[\u00AD\u034F\u180E\u200B-\u200D\u2060\uFEFF]/g;
 
 function stripLoneSurrogates(value: string): string {
   return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) =>
@@ -111,7 +121,7 @@ function parseOptionalNotes(value: unknown, context: string): NotesParseResult {
     .replace(MULTILINE_CONTROL_PATTERN, '')
     .replace(/\r\n?/g, '\n')
     .trim();
-  const visible = cleaned.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const visible = cleaned.replace(INVISIBLE_VISIBLE_CHECK_PATTERN, '').trim();
   return visible.length > 0 ? { ok: true, notes: cleaned } : { ok: true };
 }
 
@@ -442,7 +452,8 @@ function parseSpecializations(
   return specializations;
 }
 
-const MULTILINE_CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/g;
+const MULTILINE_CONTROL_PATTERN =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069\uFFFE\uFFFF]/g;
 
 function parseCanvasNotes(
   raw: unknown,
@@ -576,51 +587,173 @@ function validateReferences(diagram: ConceptualDiagram): string | undefined {
 }
 
 /**
+ * Normaliza um diagrama antes de persistir ou serializar:
+ * - remove `referenceDiagram` se `mode === 'assessment'`
+ * - remove eventual `exercise` aninhado dentro de `referenceDiagram`
+ */
+export function sanitizeDiagramForSerialization(diagram: ConceptualDiagram): ConceptualDiagram {
+  if (!diagram.exercise) {
+    return diagram;
+  }
+  if (diagram.exercise.mode !== 'self-study' && diagram.exercise.referenceDiagram !== undefined) {
+    return {
+      ...diagram,
+      exercise: {
+        title: diagram.exercise.title,
+        prompt: diagram.exercise.prompt,
+        ...(diagram.exercise.author ? { author: diagram.exercise.author } : {}),
+        mode: 'assessment',
+      },
+    };
+  }
+  if (
+    diagram.exercise.mode === 'self-study' &&
+    diagram.exercise.referenceDiagram?.exercise !== undefined
+  ) {
+    const { exercise: _nested, ...cleanRef } = diagram.exercise.referenceDiagram;
+    return {
+      ...diagram,
+      exercise: {
+        ...diagram.exercise,
+        referenceDiagram: cleanRef,
+      },
+    };
+  }
+  return diagram;
+}
+
+/**
  * Serializa um diagrama conceitual para JSON (.nexoer.json).
+ * Garante defensivamente que um exercício em modo avaliação nunca exporte `referenceDiagram`
+ * nem permita recursão de `exercise` dentro do gabarito.
  */
 export function serializeDiagram(
   diagram: ConceptualDiagram,
   options: SerializeOptions = {},
 ): string {
-  return options.pretty === false ? JSON.stringify(diagram) : JSON.stringify(diagram, null, 2);
+  const safeDiagram = sanitizeDiagramForSerialization(diagram);
+  return options.pretty === false
+    ? JSON.stringify(safeDiagram)
+    : JSON.stringify(safeDiagram, null, 2);
 }
 
-/**
- * Lê e valida um texto JSON no formato .nexoer.json, retornando erros legíveis caso esteja inválido.
- */
-export function deserializeDiagram(raw: string): DeserializeResult {
-  if (raw.length > MAX_JSON_SIZE) {
+type ExerciseParseResult =
+  | { readonly ok: true; readonly exercise?: ConceptualExercise }
+  | { readonly ok: false; readonly error: string };
+
+function parseExercise(raw: unknown, mainElementCount: number): ExerciseParseResult {
+  if (raw === undefined) {
+    return { ok: true };
+  }
+  if (!isRecord(raw)) {
+    return { ok: false, error: 'Campo "exercise" deve ser um objeto.' };
+  }
+
+  if (!isNonEmptyString(raw.title, MAX_EXERCISE_TITLE_LENGTH)) {
     return {
       ok: false,
-      error: 'O arquivo excede o tamanho máximo suportado (2 MB).',
+      error: `Exercício: campo "title" obrigatório (até ${MAX_EXERCISE_TITLE_LENGTH} caracteres).`,
     };
   }
 
-  const cleaned = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
+  if (typeof raw.prompt !== 'string' || raw.prompt.length > MAX_EXERCISE_PROMPT_LENGTH) {
     return {
       ok: false,
-      error: 'O arquivo não contém um JSON válido.',
+      error: `Exercício: campo "prompt" deve ser texto com até ${MAX_EXERCISE_PROMPT_LENGTH} caracteres.`,
+    };
+  }
+  const cleanedPrompt = stripLoneSurrogates(raw.prompt)
+    .replace(MULTILINE_CONTROL_PATTERN, '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+  const visiblePrompt = cleanedPrompt.replace(INVISIBLE_VISIBLE_CHECK_PATTERN, '').trim();
+  if (visiblePrompt.length === 0) {
+    return { ok: false, error: 'Exercício: campo "prompt" não pode estar vazio.' };
+  }
+
+  let author: string | undefined;
+  if (raw.author !== undefined) {
+    if (typeof raw.author !== 'string' || raw.author.length > MAX_EXERCISE_AUTHOR_LENGTH) {
+      return {
+        ok: false,
+        error: `Exercício: campo "author" deve ser texto com até ${MAX_EXERCISE_AUTHOR_LENGTH} caracteres.`,
+      };
+    }
+    const sanitizedAuthor = sanitizeSingleLineText(raw.author);
+    if (sanitizedAuthor.length > 0) {
+      author = sanitizedAuthor;
+    }
+  }
+
+  if (typeof raw.mode !== 'string' || !VALID_EXERCISE_MODES.has(raw.mode as ExerciseMode)) {
+    return {
+      ok: false,
+      error: 'Exercício: campo "mode" deve ser "assessment" ou "self-study".',
+    };
+  }
+  const mode = raw.mode as ExerciseMode;
+
+  if (mode === 'assessment' && raw.referenceDiagram !== undefined) {
+    return {
+      ok: false,
+      error: 'Exercício em modo avaliação ("assessment") não pode conter gabarito embutido.',
     };
   }
 
-  if (!isRecord(parsed)) {
-    return {
-      ok: false,
-      error: 'A raiz do arquivo precisa ser um objeto JSON.',
-    };
+  let referenceDiagram: ConceptualDiagram | undefined;
+  if (raw.referenceDiagram !== undefined) {
+    if (!isRecord(raw.referenceDiagram)) {
+      return { ok: false, error: 'Exercício: campo "referenceDiagram" deve ser um objeto.' };
+    }
+    const refResult = parseDiagramCore(raw.referenceDiagram, { allowExercise: false });
+    if (!refResult.ok) {
+      return { ok: false, error: `Gabarito embutido inválido: ${refResult.error}` };
+    }
+    const refElements = countDiagramElements(refResult.diagram);
+    if (refElements > MAX_REFERENCE_ELEMENTS) {
+      return {
+        ok: false,
+        error: `O gabarito embutido excede o limite de ${MAX_REFERENCE_ELEMENTS} elementos.`,
+      };
+    }
+    if (mainElementCount + refElements > MAX_TOTAL_ELEMENTS) {
+      return {
+        ok: false,
+        error: `A soma de elementos do diagrama e do gabarito excede o limite de ${MAX_TOTAL_ELEMENTS} elementos.`,
+      };
+    }
+    referenceDiagram = refResult.diagram;
   }
 
+  return {
+    ok: true,
+    exercise: {
+      title: sanitizeSingleLineText(raw.title),
+      prompt: cleanedPrompt,
+      ...(author !== undefined ? { author } : {}),
+      mode,
+      ...(referenceDiagram !== undefined ? { referenceDiagram } : {}),
+    },
+  };
+}
+
+function parseDiagramCore(
+  parsed: JsonRecord,
+  options: { readonly allowExercise: boolean },
+): DeserializeResult {
   const migrated = migrateToCurrentSchema(parsed);
   if (!migrated.ok) {
     return migrated;
   }
 
   const record = migrated.record;
+
+  if (!options.allowExercise && 'exercise' in record && record.exercise !== undefined) {
+    return {
+      ok: false,
+      error: 'O gabarito embutido não pode conter outro exercício aninhado.',
+    };
+  }
 
   if (
     !isValidId(record.id) ||
@@ -671,6 +804,15 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     };
   }
 
+  let exercise: ConceptualExercise | undefined;
+  if (options.allowExercise && record.exercise !== undefined) {
+    const exerciseResult = parseExercise(record.exercise, totalElements);
+    if (!exerciseResult.ok) {
+      return { ok: false, error: exerciseResult.error };
+    }
+    exercise = exerciseResult.exercise;
+  }
+
   const diagram: ConceptualDiagram = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: record.id,
@@ -683,6 +825,7 @@ export function deserializeDiagram(raw: string): DeserializeResult {
     attributes,
     specializations,
     ...(canvasNotes !== undefined ? { canvasNotes } : {}),
+    ...(exercise !== undefined ? { exercise } : {}),
   };
 
   const refError = validateReferences(diagram);
@@ -691,4 +834,37 @@ export function deserializeDiagram(raw: string): DeserializeResult {
   }
 
   return { ok: true, diagram };
+}
+
+/**
+ * Lê e valida um texto JSON no formato .nexoer.json, retornando erros legíveis caso esteja inválido.
+ */
+export function deserializeDiagram(raw: string): DeserializeResult {
+  if (raw.length > MAX_JSON_SIZE) {
+    return {
+      ok: false,
+      error: 'O arquivo excede o tamanho máximo suportado (2 MB).',
+    };
+  }
+
+  const cleaned = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    return {
+      ok: false,
+      error: 'O arquivo não contém um JSON válido.',
+    };
+  }
+
+  if (!isRecord(parsed)) {
+    return {
+      ok: false,
+      error: 'A raiz do arquivo precisa ser um objeto JSON.',
+    };
+  }
+
+  return parseDiagramCore(parsed, { allowExercise: true });
 }

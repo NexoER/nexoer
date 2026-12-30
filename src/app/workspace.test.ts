@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addEntity, createEmptyDiagram, pushHistory } from '../core/index.ts';
+import { addEntity, createEmptyDiagram, pushHistory, setExercise } from '../core/index.ts';
 import {
   MAX_WORKSPACE_TABS,
   closeWorkspaceTab,
@@ -58,6 +58,14 @@ describe('workspace (sistema de abas)', () => {
       id: 't_ren',
     });
     expect(isTabEmptyPristine(renamedEmptyTab)).toBe(false);
+
+    const exerciseEmptyDiagram = setExercise(createEmptyDiagram(), {
+      title: 'Lista 01',
+      prompt: 'Modele o minimundo.',
+      mode: 'assessment',
+    });
+    const exerciseEmptyTab = createConceptualTab(exerciseEmptyDiagram, 'heuser', { id: 't_ex' });
+    expect(isTabEmptyPristine(exerciseEmptyTab)).toBe(false);
 
     let ws = createWorkspace([emptyTab], 't1');
     const firstOpen = openDiagramInWorkspace(ws, makeNonEmptyDiagram('Loja'), 'chen');

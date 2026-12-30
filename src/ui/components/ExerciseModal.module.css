@@ -1,0 +1,562 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(15, 23, 42, 0.56);
+}
+
+.dialog {
+  width: 100%;
+  max-width: 820px;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.closeBtn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.closeBtn:hover {
+  border-color: var(--color-entity);
+}
+
+.tabBar {
+  display: flex;
+  gap: 4px;
+  padding: 6px 18px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  overflow-x: auto;
+}
+
+.tabButton {
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabButtonActive {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  border-bottom-color: var(--color-entity);
+}
+
+.statusBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--color-relationship);
+  background-color: var(--color-relationship-soft);
+  color: var(--color-relationship-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sampleCallout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-control);
+  background-color: var(--bg-canvas);
+  font-size: 0.84rem;
+}
+
+.inlineDismiss {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.errorBox {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-error);
+  background-color: var(--color-error-soft);
+  color: var(--color-error-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.warnHint {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-warning-text);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.input,
+.textarea,
+.select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.fieldset {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+
+.radioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.radioOption,
+.checkboxOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.checkboxDisabled {
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.actionRow,
+.confirmRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.primaryBtn,
+.secondaryBtn,
+.dangerBtn,
+.dangerConfirmBtn {
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryBtn {
+  border: 2px solid var(--color-entity);
+  background-color: var(--color-entity-soft);
+  color: var(--color-entity-text);
+}
+
+.primaryBtn:hover {
+  border-color: var(--color-entity-text);
+}
+
+.secondaryBtn {
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.secondaryBtn:hover {
+  border-color: var(--color-entity);
+}
+
+.dangerBtn {
+  border: 1px solid var(--border-control);
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+
+.dangerBtn:hover {
+  color: var(--color-error-text);
+  border-color: var(--color-error);
+}
+
+.dangerConfirmBtn {
+  border: 1px solid var(--color-error);
+  background-color: var(--color-error-soft);
+  color: var(--color-error-text);
+}
+
+.panelBox {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+
+.boxTitle {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.boxHint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.exportControls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sourceRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.radioChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.radioChipDisabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pedagogicNote {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--color-relationship);
+  background-color: var(--bg-canvas);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metricCardPrimary {
+    grid-column: 1 / -1;
+  }
+}
+
+.metricCard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+
+.metricLabel {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.metricValue {
+  font-size: 1.15rem;
+  color: var(--color-entity-text);
+}
+
+.metricSub {
+  font-size: 0.96rem;
+}
+
+.validationHints {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.reportToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filterGroup {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filterBtn {
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.filterBtnActive {
+  border-color: var(--color-entity);
+  background-color: var(--color-entity-soft);
+  color: var(--color-entity-text);
+  font-weight: 600;
+}
+
+@media (max-width: 680px) {
+  .filterBtn {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+}
+
+.itemList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.itemRow {
+  margin: 0;
+}
+
+.itemButton,
+.itemStatic {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.itemButton {
+  cursor: pointer;
+}
+
+.itemButton:hover {
+  border-color: var(--color-entity);
+}
+
+.itemTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.statusBadge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid currentColor;
+}
+
+.statusMatch {
+  color: var(--color-relationship-text);
+}
+
+.statusPartial {
+  color: var(--color-warning-text);
+}
+
+.statusMissing {
+  color: var(--color-error-text);
+}
+
+.statusExtra {
+  color: var(--text-secondary);
+  border-style: dashed;
+}
+
+.categoryTag {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.itemTitle {
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.itemDetails {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.emptyState {
+  margin: 8px 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+@media (forced-colors: active) {
+  .dialog,
+  .panelBox,
+  .itemStatic,
+  .statusBanner,
+  .errorBox {
+    border: 1px solid CanvasText;
+  }
+
+  .itemButton,
+  .primaryBtn,
+  .secondaryBtn,
+  .dangerBtn,
+  .dangerConfirmBtn {
+    border: 1px solid ButtonText;
+  }
+
+  .tabButtonActive,
+  .filterBtnActive {
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
